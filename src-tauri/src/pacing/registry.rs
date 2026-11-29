@@ -125,7 +125,7 @@ mod tests {
             "name": id, "isWorking": true, "backgroundAgentCount": 0, "isPacingOn": true,
             "isHandingOff": false, "hasUsageLimit": false, "isSkipped": false,
             "isContinuedRun": false, "isShielded": false, "isModelSwitchApplying": false,
-            "workingSince": null, "workingShare": 1.0, "ownLoad": 1.0, "subagents": [],
+            "restEndedAt": null, "workingShare": 1.0, "ownLoad": 1.0, "subagents": [],
             "choice": null, "pace": null
         }))
         .expect("a valid session")

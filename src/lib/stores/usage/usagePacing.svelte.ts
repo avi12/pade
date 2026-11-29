@@ -239,9 +239,18 @@ const shieldedUntil = new SvelteMap<string, number | null>();
 const forecasts = new SvelteMap<string, Partial<Record<PacedWindowKind, PaceForecast>>>();
 /** The live loop's sessions, for the count of those pacing slows. */
 let sessionIdsSource: (() => string[]) | null = null;
-/** When each working session's current stretch of work began - how long a
- *  resting session has just worked, which sizes its rest. */
-const workingSince = new SvelteMap<string, number>();
+/** When each session's last rest (or stop) ended. */
+const restEndedAt = new SvelteMap<string, number>();
+
+/** Whether a session's last rest ended too recently for another: a rest right
+ *  after one ended would buy a "continue" only to cut off the first thing it
+ *  started, so it works its rhythm's stretch (`workRhythm`) first. Idle time
+ *  since counts, it spends nothing - and a session that never rested may rest
+ *  at once. */
+function isBetweenRests({ id, keep }: { id: string; keep: number }) {
+  const lastRestEnd = restEndedAt.get(id);
+  return lastRestEnd !== undefined && Date.now() - lastRestEnd < workRhythm(keep).stretch;
+}
 /** How much of the recent time each session spent working, 0 to 1 - one input
  *  to its share of its account's spend (`loadOf`). */
 const workingShares = new SvelteMap<string, number>();
@@ -329,7 +338,7 @@ registerSessionState({
       skippedUntil.delete(id);
       continuedAnyway.delete(id);
       shieldedUntil.delete(id);
-      workingSince.delete(id);
+      restEndedAt.delete(id);
       workingShares.delete(id);
       accountKeys.delete(id);
     }
@@ -1038,7 +1047,7 @@ export function createUsagePacing(host: PacingHost) {
     forgetPace(id);
     forgetTerminalStop(id);
     await syncStops();
-    workingSince.set(id, Date.now());
+    restEndedAt.set(id, Date.now());
     record({
       id,
       text: "continued"
@@ -1248,13 +1257,13 @@ export function createUsagePacing(host: PacingHost) {
         step,
         binding
       });
-      // A rest right after the last one ended would buy a "continue" only to
-      // cut off the first thing it started - so the session works its rhythm's
-      // stretch (`workRhythm`) before it rests again.
-      const workedFor = Date.now() - (workingSince.get(session.id) ?? Date.now());
-      const { stretch } = workRhythm(binding.keep);
-      const isBetweenRests = isResting && workedFor < stretch;
-      if (isBetweenRests) {
+      const isTooSoonToRest =
+        isResting &&
+        isBetweenRests({
+          id: session.id,
+          keep: binding.keep
+        });
+      if (isTooSoonToRest) {
         return;
       }
 
@@ -1402,11 +1411,22 @@ export function createUsagePacing(host: PacingHost) {
 
   // What the session's next step would save, as a fraction of its own load -
   // the same first step `climb` takes: an effort or model step that covers the
-  // shed, else a rest or stop, saving all of it while it lasts.
-  function nextStepSaving({ session, shed }: { session: AgentSession; shed: number | null }) {
+  // shed, else a rest or stop, saving all of it while it lasts - or nothing
+  // while the session is between rests, so the round picks another.
+  function nextStepSaving({ session, binding }: { session: AgentSession; binding: PaceBinding }) {
+    const shed = shedFraction(binding.keep);
     for (const step of PACING_STEP_ORDER) {
       if (!MODEL_STEPS.has(step)) {
-        return 1;
+        const isTooSoonToRest =
+          shouldRest({
+            step,
+            binding
+          }) &&
+          isBetweenRests({
+            id: session.id,
+            keep: binding.keep
+          });
+        return isTooSoonToRest ? 0 : 1;
       }
 
       if (
@@ -1446,7 +1466,7 @@ export function createUsagePacing(host: PacingHost) {
               shed: largestShed([binding]),
               saving: nextStepSaving({
                 session,
-                shed: shedFraction(binding.keep)
+                binding
               })
             },
       canStepUp: assessment.canStepUp,
@@ -1750,7 +1770,7 @@ export function createUsagePacing(host: PacingHost) {
       isSkipped: isSkipped(id),
       isContinuedRun: continuedAnyway.has(id),
       isShielded: shieldedUntil.has(id),
-      workingSince: workingSince.get(id) ?? null,
+      restEndedAt: restEndedAt.get(id) ?? null,
       workingShare: workingShares.get(id) ?? 0,
       ownLoad: ownLoads.get(id) ?? loadOf(session),
       subagents: runningSubagents.get(id) ?? [],
@@ -1852,8 +1872,8 @@ export function createUsagePacing(host: PacingHost) {
     );
   }
 
-  // Track each session's current stretch of work, and forget closed sessions.
-  function trackSessions({ sessions, now }: { sessions: readonly AgentSession[]; now: number }) {
+  // Track each session's recent share of working time, and forget closed sessions.
+  function trackSessions(sessions: readonly AgentSession[]) {
     const open = new SvelteSet(sessions.map(session => session.id));
     for (const id of paced.keys()) {
       if (!open.has(id)) {
@@ -1863,12 +1883,6 @@ export function createUsagePacing(host: PacingHost) {
 
     for (const session of sessions) {
       const isWorkingNow = isWorking(session.id);
-      if (!isWorkingNow) {
-        workingSince.delete(session.id);
-      } else if (!workingSince.has(session.id)) {
-        workingSince.set(session.id, now);
-      }
-
       const sample = isWorkingNow ? 1 : 0;
       const previous = workingShares.get(session.id) ?? sample;
       workingShares.set(session.id, previous + RECENT_SMOOTHING * (sample - previous));
@@ -1961,10 +1975,7 @@ export function createUsagePacing(host: PacingHost) {
   async function scan() {
     const sessions = host.sessions();
     const now = Date.now();
-    trackSessions({
-      sessions,
-      now
-    });
+    trackSessions(sessions);
     await measureLoads({
       sessions,
       now

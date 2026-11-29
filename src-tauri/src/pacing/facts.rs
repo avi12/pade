@@ -139,7 +139,7 @@ pub struct SessionFacts {
     pub is_continued_run: bool,
     pub is_shielded: bool,
     pub is_model_switch_applying: bool,
-    pub working_since: Option<EpochMilliseconds>,
+    pub rest_ended_at: Option<EpochMilliseconds>,
     pub working_share: Fraction,
     pub own_load: Load,
     pub subagents: Vec<SubagentReport>,
@@ -264,7 +264,7 @@ mod tests {
             "name": "work", "isWorking": true, "backgroundAgentCount": 0,
             "isPacingOn": true, "isHandingOff": false, "hasUsageLimit": false,
             "isSkipped": false, "isContinuedRun": false, "isShielded": false,
-            "isModelSwitchApplying": false, "workingSince": 500, "workingShare": 0.5,
+            "isModelSwitchApplying": false, "restEndedAt": 500, "workingShare": 0.5,
             "ownLoad": 2.0, "subagents": [{"id": "a", "description": null, "load": 1.0}],
             "choice": {
                 "model": "opus", "effort": "high",

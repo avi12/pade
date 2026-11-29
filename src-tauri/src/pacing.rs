@@ -344,7 +344,7 @@ mod tests {
                 "name": "a", "isWorking": true, "backgroundAgentCount": 0, "isPacingOn": true,
                 "isHandingOff": false, "hasUsageLimit": false, "isSkipped": false,
                 "isContinuedRun": false, "isShielded": false, "isModelSwitchApplying": false,
-                "workingSince": NOW.get() - 1_800_000.0, "workingShare": 1.0, "ownLoad": 1.0,
+                "restEndedAt": NOW.get() - 1_800_000.0, "workingShare": 1.0, "ownLoad": 1.0,
                 "subagents": [], "choice": null, "pace": null
             }],
             "observed": observed

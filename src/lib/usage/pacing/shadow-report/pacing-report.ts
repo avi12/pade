@@ -85,7 +85,7 @@ const SessionFacts = z.object({
   isContinuedRun: z.boolean(),
   isShielded: z.boolean(),
   isModelSwitchApplying: z.boolean(),
-  workingSince: EpochMilliseconds.nullable(),
+  restEndedAt: EpochMilliseconds.nullable(),
   workingShare: z.number().min(0).max(1),
   ownLoad: z.number().nonnegative(),
   subagents: z.array(SubagentReport),

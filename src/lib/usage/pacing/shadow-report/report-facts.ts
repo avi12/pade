@@ -13,14 +13,7 @@ interface RunningChoice {
 /** The facts only the pacing loop owns, per session, for the report. */
 export type OwnedFacts = Pick<
   SessionFacts,
-  | "isWorking"
-  | "isSkipped"
-  | "isContinuedRun"
-  | "isShielded"
-  | "workingSince"
-  | "workingShare"
-  | "ownLoad"
-  | "subagents"
+  "isWorking" | "isSkipped" | "isContinuedRun" | "isShielded" | "restEndedAt" | "workingShare" | "ownLoad" | "subagents"
 > & {
   /** The remembered pause, null when the session is not paused. */
   pace: PaceFacts | null;

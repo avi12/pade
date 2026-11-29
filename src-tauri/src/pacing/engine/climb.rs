@@ -12,7 +12,7 @@ use crate::pacing::engine::{
 use crate::pacing::facts::{Decision, SessionFacts, SessionId};
 use crate::pacing::load_shedding::{lightest_to_restore, shed_fraction};
 use crate::pacing::policy::PacingStep;
-use crate::pacing::units::EpochMilliseconds;
+use crate::pacing::units::{EpochMilliseconds, Fraction};
 use crate::pacing::usage_pace::{
     is_nearly_spent, slow_rest_until, work_rhythm, BindingWindow, SlowRestParams,
 };
@@ -36,7 +36,7 @@ impl<'a> Pass<'a> {
             sessions: self
                 .assessments
                 .iter()
-                .map(|each| Self::report_of(each))
+                .map(|each| Self::report_of(each, now))
                 .collect(),
         };
         let outcome = plan_round(PlanRoundParams {
@@ -75,12 +75,25 @@ impl<'a> Pass<'a> {
     /// A working session as the round sees it: its own share of the account (its
     /// running subagents apart, each with its own), and - over pace - what the
     /// account must shed and what its next step would save.
-    fn report_of(assessment: &Assessment<'_>) -> SessionReport {
+    fn report_of(assessment: &Assessment<'_>, now: EpochMilliseconds) -> SessionReport {
         let live = assessment.live;
         let session = &live.facts;
-        let over_pace = assessment.binding.as_ref().map(|binding| OverPace {
-            shed: shed_fraction(binding.keep),
-            saving: next_step_saving(session.choice.as_ref(), shed_fraction(binding.keep)),
+        let over_pace = assessment.binding.as_ref().map(|binding| {
+            let is_too_soon_to_rest = !is_nearly_spent(&binding.window)
+                && is_between_rests(session.rest_ended_at, binding.keep, now);
+            let pause_saving = if is_too_soon_to_rest {
+                Fraction::NONE
+            } else {
+                Fraction::WHOLE
+            };
+            OverPace {
+                shed: shed_fraction(binding.keep),
+                saving: next_step_saving(
+                    session.choice.as_ref(),
+                    shed_fraction(binding.keep),
+                    pause_saving,
+                ),
+            }
         });
         SessionReport {
             id: session.id.as_str().to_string(),
@@ -148,9 +161,7 @@ impl<'a> Pass<'a> {
         None
     }
 
-    /// The rest or the stop of a climb. A rest right after the last one ended
-    /// would buy a "continue" only to cut off the first thing it started - so
-    /// the session works its rhythm's stretch before it rests again.
+    /// The rest or the stop of a climb, unless the session is between rests.
     fn pause_step(&self, parameters: PauseStepParams<'_>) -> PauseStep {
         let PauseStepParams {
             step,
@@ -159,10 +170,9 @@ impl<'a> Pass<'a> {
         } = parameters;
         let now = self.inputs.now;
         let is_resting = step == PacingStep::Rest && !is_nearly_spent(&binding.window);
-        let worked_for = now - session.working_since.unwrap_or(now);
-        let stretch = work_rhythm(binding.keep).stretch;
-        let is_between_rests = is_resting && worked_for < stretch;
-        if is_between_rests {
+        let is_too_soon_to_rest =
+            is_resting && is_between_rests(session.rest_ended_at, binding.keep, now);
+        if is_too_soon_to_rest {
             return PauseStep::BetweenRests;
         }
 
@@ -218,4 +228,16 @@ impl<'a> Pass<'a> {
             }
         }
     }
+}
+
+/// Whether a session's last rest ended too recently for another: a rest right
+/// after one ended would buy a "continue" only to cut off the first thing it
+/// started, so it works its rhythm's stretch first. Idle time since counts, it
+/// spends nothing - and a session that never rested may rest at once.
+fn is_between_rests(
+    rest_ended_at: Option<EpochMilliseconds>,
+    keep: Fraction,
+    now: EpochMilliseconds,
+) -> bool {
+    rest_ended_at.is_some_and(|ended| now - ended < work_rhythm(keep).stretch)
 }

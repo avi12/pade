@@ -68,7 +68,7 @@ fn session(id: &str) -> SessionFacts {
         is_continued_run: false,
         is_shielded: false,
         is_model_switch_applying: false,
-        working_since: Some(NOW - minutes(THIRTY_MINUTES)),
+        rest_ended_at: Some(NOW - minutes(THIRTY_MINUTES)),
         working_share: Fraction::WHOLE,
         own_load: Load::new(1.0),
         subagents: Vec::new(),
@@ -295,13 +295,37 @@ fn a_session_that_resting_can_save_rests_until_its_rhythm_ends() {
 #[test]
 fn a_session_that_rested_just_now_works_its_stretch_before_resting_again() {
     let mut recent = session("a");
-    recent.working_since = Some(NOW - minutes(1.0));
+    recent.rest_ended_at = Some(NOW - minutes(1.0));
     let outcome = run(
         vec![recent],
         &session_account(MODERATE_PERCENT),
         &measured(MODERATE_PERCENT, MODERATE_RATE),
     );
     assert_eq!(steps(&outcome), Steps::new());
+}
+
+#[test]
+fn a_session_that_never_rested_rests_at_once() {
+    let mut fresh = session("a");
+    fresh.rest_ended_at = None;
+    let outcome = run(
+        vec![fresh],
+        &session_account(HIGH_PERCENT),
+        &measured(HIGH_PERCENT, 1.0),
+    );
+    assert_eq!(steps(&outcome), only("a", ObservedKind::Rest));
+}
+
+#[test]
+fn the_round_rests_another_session_while_one_is_between_rests() {
+    let mut recent = session("a");
+    recent.rest_ended_at = Some(NOW - minutes(1.0));
+    let outcome = run(
+        vec![recent, session("b")],
+        &session_account(HIGH_PERCENT),
+        &measured(HIGH_PERCENT, 1.0),
+    );
+    assert_eq!(steps(&outcome), only("b", ObservedKind::Rest));
 }
 
 #[test]

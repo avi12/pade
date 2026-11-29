@@ -157,7 +157,7 @@ struct Assessment<'a> {
 
 /// What one step of a climb does once it reaches the rest and the stop.
 enum PauseStep {
-    /// The session rests its rhythm's stretch of work before it rests again.
+    /// The session's last rest ended too recently for another.
     BetweenRests,
     Take(Decision),
     /// Not this step's to take - on to the next.
@@ -235,12 +235,17 @@ fn total_load(session: &SessionFacts) -> Load {
 
 /// What the session's next step would save, as a fraction of its own load -
 /// the same first step a climb takes: an effort or model step that covers the
-/// shed (`covers_shed`), else a rest or stop, saving all of it while it lasts.
-fn next_step_saving(choice: Option<&ChoiceFacts>, shed: Option<Fraction>) -> Fraction {
+/// shed (`covers_shed`), else a rest or stop, saving `pause_saving` (all of it
+/// while it lasts, or nothing while the session is between rests).
+fn next_step_saving(
+    choice: Option<&ChoiceFacts>,
+    shed: Option<Fraction>,
+    pause_saving: Fraction,
+) -> Fraction {
     match choice {
         Some(choice) if is_effort_step_enough(choice, shed) => choice.effort_saving,
         Some(choice) if is_model_step_enough(choice, shed) => choice.model_saving,
-        Some(_) | None => Fraction::WHOLE,
+        Some(_) | None => pause_saving,
     }
 }
 

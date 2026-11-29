@@ -158,7 +158,7 @@ describe("sessionFactsOf", () => {
     | "isSkipped"
     | "isContinuedRun"
     | "isShielded"
-    | "workingSince"
+    | "restEndedAt"
     | "workingShare"
     | "ownLoad"
     | "subagents"
@@ -173,7 +173,7 @@ describe("sessionFactsOf", () => {
         isSkipped: false,
         isContinuedRun: false,
         isShielded: false,
-        workingSince: 1000,
+        restEndedAt: 1000,
         workingShare: 0.5,
         ownLoad: 2,
         subagents: [
