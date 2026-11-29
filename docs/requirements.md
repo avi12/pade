@@ -414,7 +414,9 @@ writes.
   so a high keep share lengthens the stretch instead; no rest runs past 2
   hours, so a slow keep share still works a stretch that measures the pace
   again; after a rest it works a full stretch before the next, so a "continue"
-  is never cut off at once), and, only with next to nothing left in the window
+  is never cut off at once - the stretch counts from when the rest ended, idle
+  time included, and a session that never rested may rest at once; while one
+  is between rests the round rests another instead), and, only with next to nothing left in the window
   (2% or less) - never for a pace however far over - **stop until there's
   room**, after which the agent continues on its own. A stop taken while the
   window still has room goes back to work at the next scan.
