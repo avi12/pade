@@ -110,10 +110,13 @@ const CLAUDE_MODEL_FAMILIES: [&str; 4] = ["opus", "sonnet", "haiku", "fable"];
 const STOP_REASON: &str = "PADE usage pacing: the usage limit is close, so this session is \
     stopping now. Do not start new work: stop any background tasks, then end your turn with a \
     short note of where you left off.";
-const WRAP_UP_REASON: &str = "PADE usage pacing: the usage limit is close. Finish now with what \
-    you have: make no more tool calls and report back what you found and what is left.";
-const SPAWN_REASON: &str = "PADE usage pacing: the usage limit is close, so no new subagents \
-    can start right now. Do this work yourself, or wait for the subagents already running.";
+const WRAP_UP_REASON: &str = "PADE usage pacing: this account is spending faster than its usage \
+    budget allows, so subagents are winding down. Finish now with what you have: make no more \
+    tool calls and report back what you found and what is left, so the main agent can carry on.";
+const SPAWN_REASON: &str = "PADE usage pacing: this account is spending faster than its usage \
+    budget allows, so no new subagents can start. The usage limit is not close and nothing is \
+    waiting on it: keep going with this work yourself, in this session, without subagents. Do \
+    not stop to wait for usage to free up.";
 /// A running subagent can't change model, so one on a dearer model than its
 /// session was stepped down to hands its work back, to go on in a new subagent
 /// that starts on the cheaper one (the cap).

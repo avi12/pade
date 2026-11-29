@@ -43,7 +43,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 
 const SPAWN_TOOL = "task";
 const STOP_REASON = "PADE usage pacing: the usage limit is close, so this session is stopping now. End your turn with a short note of where you left off.";
-const SPAWN_REASON = "PADE usage pacing: the usage limit is close, so no new subagents can start right now. Do this work yourself.";
+const SPAWN_REASON = "PADE usage pacing: this account is spending faster than its usage budget allows, so no new subagents can start. The usage limit is not close and nothing is waiting on it: keep going with this work yourself, in this session, without subagents. Do not stop to wait for usage to free up.";
 
 export const PadeModel = async () => {
   const file = process.env.PADE_MODEL_STATE_FILE;
