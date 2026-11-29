@@ -7,10 +7,13 @@
 //! there is no usage level below which it looks away. Each paced window answers
 //! one question: what share of its current spend can the account keep?
 //!
-//! * `affordable = (100% - used) / time left`
+//! * `affordable = (budget - used) / time left`
 //! * `allowance = min(ALLOWANCE, max(0, ALLOWANCE - (used - even spend so far)))`
 //! * `may spend = affordable + allowance / payout time`
 //! * `keep = may spend / pace`
+//!
+//! The budget is the whole of a session window, but the weekly one keeps
+//! `WEEKLY_HEADROOM` spare: its even spend climbs to 90% by the reset, not 100%.
 //!
 //! The allowance is the room for bursts. An even spend climbs through nights and
 //! breaks while nothing is spent, so idle hours refill it (up to `ALLOWANCE`),
@@ -62,6 +65,9 @@ const ZERO_EVIDENCE_SPAN_MS: SpanMilliseconds = SpanMilliseconds::from_hours(2.0
 pub const WEEKLY_WINDOW_MS: SpanMilliseconds = SpanMilliseconds::from_days(7.0);
 /// How long a session window runs, start to reset.
 const SESSION_WINDOW_MS: SpanMilliseconds = SpanMilliseconds::from_hours(5.0);
+/// How much of the weekly window pacing keeps spare at the end of the week, for
+/// whatever comes up late.
+const WEEKLY_HEADROOM: Percentage = Percentage::new(10.0);
 /// The burst allowance: how far ahead of an even spend a window may run, in
 /// percent of the window, before the overspend has to be paid back.
 const ALLOWANCE_PERCENTAGE: Percentage = Percentage::new(10.0);
@@ -120,6 +126,16 @@ impl PacedWindowKind {
         match self {
             Self::Session => SESSION_WINDOW_MS,
             Self::Weekly => WEEKLY_WINDOW_MS,
+        }
+    }
+
+    /// How much of a window of this kind pacing spreads to its reset: all of a
+    /// session window, the weekly one less its headroom.
+    #[must_use]
+    pub fn budget(self) -> Percentage {
+        match self {
+            Self::Session => Percentage::FULL,
+            Self::Weekly => Percentage::FULL - WEEKLY_HEADROOM,
         }
     }
 }
@@ -336,11 +352,13 @@ impl PacedWindow {
         let elapsed = (moment - (self.reset_at - length))
             .longer(SpanMilliseconds::ZERO)
             .shorter(length);
-        let even = Percentage::from_ratio(elapsed / length);
+        let budget = self.kind.budget();
+        let even = Percentage::new(budget.get() * (elapsed / length));
         let allowance = ALLOWANCE_PERCENTAGE
             .get()
             .min((ALLOWANCE_PERCENTAGE - (used - even)).get().max(0.0));
-        let affordable = (Percentage::FULL - used) / (self.free_at - moment);
+        let left = Percentage::new((budget - used).get().max(0.0));
+        let affordable = left / (self.free_at - moment);
         let payout = Percentage::new(allowance) / (length * PAYOUT_SHARE);
         BurnRate::new((affordable.get() + payout.get()).max(0.0))
     }

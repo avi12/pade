@@ -300,8 +300,9 @@ describe("assessPace", () => {
       windows: midWeek(50),
       rate: perHour(4)
     });
-    // (50% over 83h 50m + the 10% allowance over 8 h) / 4% an hour
-    expect(pace?.keep).toBeCloseTo(0.4616, 4);
+    // (40% left of the 90% budget over 83h 50m + the 5% allowance left over
+    // 8 h) / 4% an hour
+    expect(pace?.keep).toBeCloseTo(0.2755, 4);
     expect(pace?.kind).toBe(PacedWindowKind.enum.weekly);
   });
 
@@ -315,7 +316,7 @@ describe("assessPace", () => {
       ],
       rate: perHour(4)
     });
-    expect(pace?.keep).toBeCloseTo(0.4649, 4);
+    expect(pace?.keep).toBeCloseTo(0.4489, 4);
   });
 
   it("spreads what is left over the time left once the allowance is spent, without stopping", () => {
@@ -323,7 +324,7 @@ describe("assessPace", () => {
       windows: midWeek(60),
       rate: perHour(1)
     });
-    expect(pace?.keep).toBeCloseTo(40 / (84 - 1 / 6), 4);
+    expect(pace?.keep).toBeCloseTo(30 / (84 - 1 / 6), 4);
     expect(pace?.window.utilization).toBe(60);
   });
 
@@ -359,21 +360,40 @@ describe("assessPace", () => {
   it("leaves a little slack under on pace, so whole-percent jitter slows nothing", () => {
     expect(
       assess({
-        windows: midWeek(50),
-        rate: perHour(1.9)
+        windows: midWeek(45),
+        rate: perHour(1.85)
       })
     ).toBeNull();
   });
 
   it("holds a paused session until its keep share is back to 1", () => {
     const pace = assess({
-      windows: midWeek(50),
-      rate: perHour(1.9),
+      windows: midWeek(45),
+      rate: perHour(1.85),
       isPaused: true
     });
-    expect(pace?.keep).toBeCloseTo(0.9718, 4);
-    // ready once 50% over the time left reaches 1.9 - 1.25 = 0.65% an hour
-    expect(((pace?.readyAt ?? NOW) - NOW) / HOUR_MS).toBeCloseTo(84 - 1 / 6 - 50 / 0.65, 2);
+    expect(pace?.keep).toBeCloseTo(0.9658, 4);
+    // ready once the 45% left of the budget over the time left reaches
+    // 1.85 - 1.25 = 0.6% an hour
+    expect(((pace?.readyAt ?? NOW) - NOW) / HOUR_MS).toBeCloseTo(84 - 1 / 6 - 45 / 0.6, 2);
+  });
+
+  it("keeps the weekly headroom spare: the even spend reaches 90% by the reset", () => {
+    const pace = assess({
+      windows: midWeek(45),
+      rate: perHour(1.85)
+    });
+    expect(pace).toBeNull();
+    const overBudget = assess({
+      windows: [
+        weeklyWindow({
+          utilization: 90,
+          resetsIn: DAY_MS
+        })
+      ],
+      rate: perHour(1)
+    });
+    expect(overBudget?.keep).toBe(0);
   });
 
   it("lets a paused session of an overspent week go within hours, as its even spend catches up", () => {
@@ -383,8 +403,8 @@ describe("assessPace", () => {
       isPaused: true
     });
     const readyIn = (pace?.readyAt ?? NOW) - NOW;
-    expect(readyIn).toBeGreaterThan(6 * HOUR_MS);
-    expect(readyIn).toBeLessThan(7 * HOUR_MS);
+    expect(readyIn).toBeGreaterThan(17 * HOUR_MS);
+    expect(readyIn).toBeLessThan(18 * HOUR_MS);
   });
 
   it("reports the window that keeps the least", () => {
@@ -468,8 +488,8 @@ describe("hasRoomToSpare", () => {
   }
 
   it("vouches only for a pace well under what the window lets it keep", () => {
-    expect(hasRoom(perHour(1))).toBe(true);
-    expect(hasRoom(perHour(1.6))).toBe(false);
+    expect(hasRoom(perHour(0.8))).toBe(true);
+    expect(hasRoom(perHour(1))).toBe(false);
   });
 
   it("can't vouch before a pace is measured", () => {

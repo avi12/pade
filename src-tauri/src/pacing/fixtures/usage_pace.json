@@ -3180,8 +3180,8 @@
       "assessPace": {
         "kind": "weekly",
         "rate": 0.0000016666666666666667,
-        "keep": 0.5393437862950058,
-        "readyAt": 1792165800000,
+        "keep": 0.504500580720093,
+        "readyAt": 1792173378947.3687,
         "continueAt": 1792237800000
       },
       "hasRoomToSpare": false
@@ -3203,8 +3203,8 @@
       "assessPace": {
         "kind": "weekly",
         "rate": 0.0000016666666666666667,
-        "keep": 0.5393437862950058,
-        "readyAt": 1792165800000,
+        "keep": 0.504500580720093,
+        "readyAt": 1792173378947.3687,
         "continueAt": 1792237800000
       },
       "hasRoomToSpare": false
@@ -3328,8 +3328,8 @@
       "assessPace": {
         "kind": "weekly",
         "rate": 0.0000016666666666666667,
-        "keep": 0.3972001325381047,
-        "readyAt": 1792295400000,
+        "keep": 0.3773194168323393,
+        "readyAt": 1792302978947.3687,
         "continueAt": 1792367400000
       },
       "hasRoomToSpare": false
@@ -3351,8 +3351,8 @@
       "assessPace": {
         "kind": "weekly",
         "rate": 0.0000016666666666666667,
-        "keep": 0.3972001325381047,
-        "readyAt": 1792295400000,
+        "keep": 0.3773194168323393,
+        "readyAt": 1792302978947.3687,
         "continueAt": 1792367400000
       },
       "hasRoomToSpare": false
@@ -3439,7 +3439,13 @@
         "rates": { "session": null, "weekly": 5.555555555555555e-7 },
         "isPaused": false
       },
-      "assessPace": null,
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 5.555555555555555e-7,
+        "keep": 0.9204808806488992,
+        "readyAt": 1792175400000,
+        "continueAt": 1792583400000
+      },
       "hasRoomToSpare": false
     },
     {
@@ -3459,8 +3465,8 @@
       "assessPace": {
         "kind": "weekly",
         "rate": 5.555555555555555e-7,
-        "keep": 0.9552433371958287,
-        "readyAt": 1792127400000,
+        "keep": 0.9204808806488992,
+        "readyAt": 1792175400000,
         "continueAt": 1792583400000
       },
       "hasRoomToSpare": false
@@ -3482,8 +3488,8 @@
       "assessPace": {
         "kind": "weekly",
         "rate": 0.0000016666666666666667,
-        "keep": 0.31841444573194283,
-        "readyAt": 1792511400000,
+        "keep": 0.3068269602162997,
+        "readyAt": 1792518978947.3687,
         "continueAt": 1792583400000
       },
       "hasRoomToSpare": false
@@ -3505,8 +3511,8 @@
       "assessPace": {
         "kind": "weekly",
         "rate": 0.0000016666666666666667,
-        "keep": 0.31841444573194283,
-        "readyAt": 1792511400000,
+        "keep": 0.3068269602162997,
+        "readyAt": 1792518978947.3687,
         "continueAt": 1792583400000
       },
       "hasRoomToSpare": false
@@ -3730,7 +3736,7 @@
         "isPaused": false
       },
       "assessPace": null,
-      "hasRoomToSpare": true
+      "hasRoomToSpare": false
     },
     {
       "inputs": {
@@ -3747,7 +3753,7 @@
         "isPaused": true
       },
       "assessPace": null,
-      "hasRoomToSpare": true
+      "hasRoomToSpare": false
     },
     {
       "inputs": {
@@ -3766,8 +3772,8 @@
       "assessPace": {
         "kind": "weekly",
         "rate": 0.0000016666666666666667,
-        "keep": 0.4522357723577236,
-        "readyAt": 1792184747368.4211,
+        "keep": 0.41739256678281067,
+        "readyAt": 1792192326315.7896,
         "continueAt": 1792237800000
       },
       "hasRoomToSpare": false
@@ -3789,8 +3795,8 @@
       "assessPace": {
         "kind": "weekly",
         "rate": 0.0000016666666666666667,
-        "keep": 0.4522357723577236,
-        "readyAt": 1792184747368.4211,
+        "keep": 0.41739256678281067,
+        "readyAt": 1792192326315.7896,
         "continueAt": 1792237800000
       },
       "hasRoomToSpare": false
@@ -3894,125 +3900,137 @@
         "rates": { "session": null, "weekly": 5.555555555555555e-7 },
         "isPaused": true
       },
-      "assessPace": null,
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 30,
-            "resetsAt": "2026-10-19T00:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 0.0000016666666666666667 },
-        "isPaused": false
-      },
       "assessPace": {
         "kind": "weekly",
-        "rate": 0.0000016666666666666667,
-        "keep": 0.34749834327369117,
-        "readyAt": 1792314347368.4211,
-        "continueAt": 1792367400000
-      },
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 30,
-            "resetsAt": "2026-10-19T00:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 0.0000016666666666666667 },
-        "isPaused": true
-      },
-      "assessPace": {
-        "kind": "weekly",
-        "rate": 0.0000016666666666666667,
-        "keep": 0.34749834327369117,
-        "readyAt": 1792314347368.4211,
-        "continueAt": 1792367400000
-      },
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 30,
-            "resetsAt": "2026-10-21T12:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": null },
-        "isPaused": false
-      },
-      "assessPace": null,
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 30,
-            "resetsAt": "2026-10-21T12:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": null },
-        "isPaused": true
-      },
-      "assessPace": null,
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 30,
-            "resetsAt": "2026-10-21T12:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 1.3888888888888888e-7 },
-        "isPaused": false
-      },
-      "assessPace": null,
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 30,
-            "resetsAt": "2026-10-21T12:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 1.3888888888888888e-7 },
-        "isPaused": true
-      },
-      "assessPace": {
-        "kind": "weekly",
-        "rate": 1.3888888888888888e-7,
-        "keep": 0.9733487833140209,
+        "rate": 5.555555555555555e-7,
+        "keep": 0.9828528827037775,
         "readyAt": 1792079400000,
+        "continueAt": 1792367400000
+      },
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 30,
+            "resetsAt": "2026-10-19T00:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 0.0000016666666666666667 },
+        "isPaused": false
+      },
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 0.0000016666666666666667,
+        "keep": 0.3276176275679258,
+        "readyAt": 1792321926315.7896,
+        "continueAt": 1792367400000
+      },
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 30,
+            "resetsAt": "2026-10-19T00:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 0.0000016666666666666667 },
+        "isPaused": true
+      },
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 0.0000016666666666666667,
+        "keep": 0.3276176275679258,
+        "readyAt": 1792321926315.7896,
+        "continueAt": 1792367400000
+      },
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 30,
+            "resetsAt": "2026-10-21T12:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": null },
+        "isPaused": false
+      },
+      "assessPace": null,
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 30,
+            "resetsAt": "2026-10-21T12:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": null },
+        "isPaused": true
+      },
+      "assessPace": null,
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 30,
+            "resetsAt": "2026-10-21T12:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 1.3888888888888888e-7 },
+        "isPaused": false
+      },
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 1.3888888888888888e-7,
+        "keep": 0.8342989571263036,
+        "readyAt": 1792115654207.4746,
+        "continueAt": 1792583400000
+      },
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 30,
+            "resetsAt": "2026-10-21T12:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 1.3888888888888888e-7 },
+        "isPaused": true
+      },
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 1.3888888888888888e-7,
+        "keep": 0.8342989571263036,
+        "readyAt": 1792115654207.4746,
         "continueAt": 1792583400000
       },
       "hasRoomToSpare": false
@@ -4034,8 +4052,8 @@
       "assessPace": {
         "kind": "weekly",
         "rate": 5.555555555555555e-7,
-        "keep": 0.24333719582850522,
-        "readyAt": 1792247400000,
+        "keep": 0.2085747392815759,
+        "readyAt": 1792295400000,
         "continueAt": 1792583400000
       },
       "hasRoomToSpare": false
@@ -4057,8 +4075,8 @@
       "assessPace": {
         "kind": "weekly",
         "rate": 5.555555555555555e-7,
-        "keep": 0.24333719582850522,
-        "readyAt": 1792247400000,
+        "keep": 0.2085747392815759,
+        "readyAt": 1792295400000,
         "continueAt": 1792583400000
       },
       "hasRoomToSpare": false
@@ -4080,1824 +4098,1884 @@
       "assessPace": {
         "kind": "weekly",
         "rate": 0.0000016666666666666667,
-        "keep": 0.08111239860950173,
-        "readyAt": 1792530347368.4214,
-        "continueAt": 1792583400000
-      },
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 30,
-            "resetsAt": "2026-10-21T12:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 0.0000016666666666666667 },
-        "isPaused": true
-      },
-      "assessPace": {
-        "kind": "weekly",
-        "rate": 0.0000016666666666666667,
-        "keep": 0.08111239860950173,
-        "readyAt": 1792530347368.4214,
-        "continueAt": 1792583400000
-      },
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 59,
-            "resetsAt": "2026-10-15T12:30:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": null },
-        "isPaused": false
-      },
-      "assessPace": null,
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 59,
-            "resetsAt": "2026-10-15T12:30:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": null },
-        "isPaused": true
-      },
-      "assessPace": null,
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 59,
-            "resetsAt": "2026-10-15T12:30:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 1.3888888888888888e-7 },
-        "isPaused": false
-      },
-      "assessPace": null,
-      "hasRoomToSpare": true
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 59,
-            "resetsAt": "2026-10-15T12:30:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 1.3888888888888888e-7 },
-        "isPaused": true
-      },
-      "assessPace": null,
-      "hasRoomToSpare": true
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 59,
-            "resetsAt": "2026-10-15T12:30:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 5.555555555555555e-7 },
-        "isPaused": false
-      },
-      "assessPace": null,
-      "hasRoomToSpare": true
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 59,
-            "resetsAt": "2026-10-15T12:30:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 5.555555555555555e-7 },
-        "isPaused": true
-      },
-      "assessPace": null,
-      "hasRoomToSpare": true
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 59,
-            "resetsAt": "2026-10-15T12:30:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 0.0000016666666666666667 },
-        "isPaused": false
-      },
-      "assessPace": null,
-      "hasRoomToSpare": true
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 59,
-            "resetsAt": "2026-10-15T12:30:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 0.0000016666666666666667 },
-        "isPaused": true
-      },
-      "assessPace": null,
-      "hasRoomToSpare": true
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 59,
-            "resetsAt": "2026-10-17T12:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": null },
-        "isPaused": false
-      },
-      "assessPace": null,
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 59,
-            "resetsAt": "2026-10-17T12:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": null },
-        "isPaused": true
-      },
-      "assessPace": null,
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 59,
-            "resetsAt": "2026-10-17T12:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 1.3888888888888888e-7 },
-        "isPaused": false
-      },
-      "assessPace": null,
-      "hasRoomToSpare": true
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 59,
-            "resetsAt": "2026-10-17T12:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 1.3888888888888888e-7 },
-        "isPaused": true
-      },
-      "assessPace": null,
-      "hasRoomToSpare": true
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 59,
-            "resetsAt": "2026-10-17T12:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 5.555555555555555e-7 },
-        "isPaused": false
-      },
-      "assessPace": null,
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 59,
-            "resetsAt": "2026-10-17T12:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 5.555555555555555e-7 },
-        "isPaused": true
-      },
-      "assessPace": null,
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 59,
-            "resetsAt": "2026-10-17T12:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 0.0000016666666666666667 },
-        "isPaused": false
-      },
-      "assessPace": {
-        "kind": "weekly",
-        "rate": 0.0000016666666666666667,
-        "keep": 0.35119047619047616,
-        "readyAt": 1792206726315.7896,
-        "continueAt": 1792237800000
-      },
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 59,
-            "resetsAt": "2026-10-17T12:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 0.0000016666666666666667 },
-        "isPaused": true
-      },
-      "assessPace": {
-        "kind": "weekly",
-        "rate": 0.0000016666666666666667,
-        "keep": 0.35119047619047616,
-        "readyAt": 1792206726315.7896,
-        "continueAt": 1792237800000
-      },
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 59,
-            "resetsAt": "2026-10-19T00:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": null },
-        "isPaused": false
-      },
-      "assessPace": null,
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 59,
-            "resetsAt": "2026-10-19T00:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": null },
-        "isPaused": true
-      },
-      "assessPace": null,
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 59,
-            "resetsAt": "2026-10-19T00:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 1.3888888888888888e-7 },
-        "isPaused": false
-      },
-      "assessPace": null,
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 59,
-            "resetsAt": "2026-10-19T00:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 1.3888888888888888e-7 },
-        "isPaused": true
-      },
-      "assessPace": null,
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 59,
-            "resetsAt": "2026-10-19T00:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 5.555555555555555e-7 },
-        "isPaused": false
-      },
-      "assessPace": {
-        "kind": "weekly",
-        "rate": 5.555555555555555e-7,
-        "keep": 0.30703280318091447,
-        "readyAt": 1792170600000,
-        "continueAt": 1792367400000
-      },
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 59,
-            "resetsAt": "2026-10-19T00:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 5.555555555555555e-7 },
-        "isPaused": true
-      },
-      "assessPace": {
-        "kind": "weekly",
-        "rate": 5.555555555555555e-7,
-        "keep": 0.30703280318091447,
-        "readyAt": 1792170600000,
-        "continueAt": 1792367400000
-      },
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 59,
-            "resetsAt": "2026-10-19T00:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 0.0000016666666666666667 },
-        "isPaused": false
-      },
-      "assessPace": {
-        "kind": "weekly",
-        "rate": 0.0000016666666666666667,
-        "keep": 0.10234426772697149,
-        "readyAt": 1792336326315.7896,
-        "continueAt": 1792367400000
-      },
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 59,
-            "resetsAt": "2026-10-19T00:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 0.0000016666666666666667 },
-        "isPaused": true
-      },
-      "assessPace": {
-        "kind": "weekly",
-        "rate": 0.0000016666666666666667,
-        "keep": 0.10234426772697149,
-        "readyAt": 1792336326315.7896,
-        "continueAt": 1792367400000
-      },
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 59,
-            "resetsAt": "2026-10-21T12:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": null },
-        "isPaused": false
-      },
-      "assessPace": null,
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 59,
-            "resetsAt": "2026-10-21T12:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": null },
-        "isPaused": true
-      },
-      "assessPace": null,
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 59,
-            "resetsAt": "2026-10-21T12:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 1.3888888888888888e-7 },
-        "isPaused": false
-      },
-      "assessPace": {
-        "kind": "weekly",
-        "rate": 1.3888888888888888e-7,
-        "keep": 0.5701042873696408,
-        "readyAt": 1792276476088.5308,
-        "continueAt": 1792583400000
-      },
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 59,
-            "resetsAt": "2026-10-21T12:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 1.3888888888888888e-7 },
-        "isPaused": true
-      },
-      "assessPace": {
-        "kind": "weekly",
-        "rate": 1.3888888888888888e-7,
-        "keep": 0.5701042873696408,
-        "readyAt": 1792276476088.5308,
-        "continueAt": 1792583400000
-      },
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 59,
-            "resetsAt": "2026-10-21T12:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 5.555555555555555e-7 },
-        "isPaused": false
-      },
-      "assessPace": {
-        "kind": "weekly",
-        "rate": 5.555555555555555e-7,
-        "keep": 0.1425260718424102,
-        "readyAt": 1792386600000,
-        "continueAt": 1792583400000
-      },
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 59,
-            "resetsAt": "2026-10-21T12:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 5.555555555555555e-7 },
-        "isPaused": true
-      },
-      "assessPace": {
-        "kind": "weekly",
-        "rate": 5.555555555555555e-7,
-        "keep": 0.1425260718424102,
-        "readyAt": 1792386600000,
-        "continueAt": 1792583400000
-      },
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 59,
-            "resetsAt": "2026-10-21T12:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 0.0000016666666666666667 },
-        "isPaused": false
-      },
-      "assessPace": {
-        "kind": "weekly",
-        "rate": 0.0000016666666666666667,
-        "keep": 0.047508690614136734,
-        "readyAt": 1792552326315.7896,
-        "continueAt": 1792583400000
-      },
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 59,
-            "resetsAt": "2026-10-21T12:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 0.0000016666666666666667 },
-        "isPaused": true
-      },
-      "assessPace": {
-        "kind": "weekly",
-        "rate": 0.0000016666666666666667,
-        "keep": 0.047508690614136734,
-        "readyAt": 1792552326315.7896,
-        "continueAt": 1792583400000
-      },
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 75,
-            "resetsAt": "2026-10-15T12:30:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": null },
-        "isPaused": false
-      },
-      "assessPace": null,
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 75,
-            "resetsAt": "2026-10-15T12:30:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": null },
-        "isPaused": true
-      },
-      "assessPace": null,
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 75,
-            "resetsAt": "2026-10-15T12:30:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 1.3888888888888888e-7 },
-        "isPaused": false
-      },
-      "assessPace": null,
-      "hasRoomToSpare": true
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 75,
-            "resetsAt": "2026-10-15T12:30:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 1.3888888888888888e-7 },
-        "isPaused": true
-      },
-      "assessPace": null,
-      "hasRoomToSpare": true
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 75,
-            "resetsAt": "2026-10-15T12:30:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 5.555555555555555e-7 },
-        "isPaused": false
-      },
-      "assessPace": null,
-      "hasRoomToSpare": true
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 75,
-            "resetsAt": "2026-10-15T12:30:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 5.555555555555555e-7 },
-        "isPaused": true
-      },
-      "assessPace": null,
-      "hasRoomToSpare": true
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 75,
-            "resetsAt": "2026-10-15T12:30:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 0.0000016666666666666667 },
-        "isPaused": false
-      },
-      "assessPace": null,
-      "hasRoomToSpare": true
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 75,
-            "resetsAt": "2026-10-15T12:30:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 0.0000016666666666666667 },
-        "isPaused": true
-      },
-      "assessPace": null,
-      "hasRoomToSpare": true
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 75,
-            "resetsAt": "2026-10-17T12:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": null },
-        "isPaused": false
-      },
-      "assessPace": null,
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 75,
-            "resetsAt": "2026-10-17T12:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": null },
-        "isPaused": true
-      },
-      "assessPace": null,
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 75,
-            "resetsAt": "2026-10-17T12:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 1.3888888888888888e-7 },
-        "isPaused": false
-      },
-      "assessPace": null,
-      "hasRoomToSpare": true
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 75,
-            "resetsAt": "2026-10-17T12:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 1.3888888888888888e-7 },
-        "isPaused": true
-      },
-      "assessPace": null,
-      "hasRoomToSpare": true
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 75,
-            "resetsAt": "2026-10-17T12:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 5.555555555555555e-7 },
-        "isPaused": false
-      },
-      "assessPace": {
-        "kind": "weekly",
-        "rate": 5.555555555555555e-7,
-        "keep": 0.6631097560975612,
-        "readyAt": 1792117800000,
-        "continueAt": 1792237800000
-      },
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 75,
-            "resetsAt": "2026-10-17T12:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 5.555555555555555e-7 },
-        "isPaused": true
-      },
-      "assessPace": {
-        "kind": "weekly",
-        "rate": 5.555555555555555e-7,
-        "keep": 0.6631097560975612,
-        "readyAt": 1792117800000,
-        "continueAt": 1792237800000
-      },
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 75,
-            "resetsAt": "2026-10-17T12:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 0.0000016666666666666667 },
-        "isPaused": false
-      },
-      "assessPace": {
-        "kind": "weekly",
-        "rate": 0.0000016666666666666667,
-        "keep": 0.2210365853658537,
-        "readyAt": 1792218852631.579,
-        "continueAt": 1792237800000
-      },
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 75,
-            "resetsAt": "2026-10-17T12:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 0.0000016666666666666667 },
-        "isPaused": true
-      },
-      "assessPace": {
-        "kind": "weekly",
-        "rate": 0.0000016666666666666667,
-        "keep": 0.2210365853658537,
-        "readyAt": 1792218852631.579,
-        "continueAt": 1792237800000
-      },
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 75,
-            "resetsAt": "2026-10-19T00:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": null },
-        "isPaused": false
-      },
-      "assessPace": null,
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 75,
-            "resetsAt": "2026-10-19T00:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": null },
-        "isPaused": true
-      },
-      "assessPace": null,
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 75,
-            "resetsAt": "2026-10-19T00:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 1.3888888888888888e-7 },
-        "isPaused": false
-      },
-      "assessPace": {
-        "kind": "weekly",
-        "rate": 1.3888888888888888e-7,
-        "keep": 0.5964214711729623,
-        "readyAt": 1792159560453.1638,
-        "continueAt": 1792367400000
-      },
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 75,
-            "resetsAt": "2026-10-19T00:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 1.3888888888888888e-7 },
-        "isPaused": true
-      },
-      "assessPace": {
-        "kind": "weekly",
-        "rate": 1.3888888888888888e-7,
-        "keep": 0.5964214711729623,
-        "readyAt": 1792159560453.1638,
-        "continueAt": 1792367400000
-      },
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 75,
-            "resetsAt": "2026-10-19T00:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 5.555555555555555e-7 },
-        "isPaused": false
-      },
-      "assessPace": {
-        "kind": "weekly",
-        "rate": 5.555555555555555e-7,
-        "keep": 0.14910536779324057,
-        "readyAt": 1792247400000,
-        "continueAt": 1792367400000
-      },
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 75,
-            "resetsAt": "2026-10-19T00:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 5.555555555555555e-7 },
-        "isPaused": true
-      },
-      "assessPace": {
-        "kind": "weekly",
-        "rate": 5.555555555555555e-7,
-        "keep": 0.14910536779324057,
-        "readyAt": 1792247400000,
-        "continueAt": 1792367400000
-      },
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 75,
-            "resetsAt": "2026-10-19T00:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 0.0000016666666666666667 },
-        "isPaused": false
-      },
-      "assessPace": {
-        "kind": "weekly",
-        "rate": 0.0000016666666666666667,
-        "keep": 0.04970178926441352,
-        "readyAt": 1792348452631.579,
-        "continueAt": 1792367400000
-      },
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 75,
-            "resetsAt": "2026-10-19T00:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 0.0000016666666666666667 },
-        "isPaused": true
-      },
-      "assessPace": {
-        "kind": "weekly",
-        "rate": 0.0000016666666666666667,
-        "keep": 0.04970178926441352,
-        "readyAt": 1792348452631.579,
-        "continueAt": 1792367400000
-      },
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 75,
-            "resetsAt": "2026-10-21T12:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": null },
-        "isPaused": false
-      },
-      "assessPace": null,
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 75,
-            "resetsAt": "2026-10-21T12:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": null },
-        "isPaused": true
-      },
-      "assessPace": null,
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 75,
-            "resetsAt": "2026-10-21T12:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 1.3888888888888888e-7 },
-        "isPaused": false
-      },
-      "assessPace": {
-        "kind": "weekly",
-        "rate": 1.3888888888888888e-7,
-        "keep": 0.3476245654692932,
-        "readyAt": 1792375560453.164,
-        "continueAt": 1792583400000
-      },
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 75,
-            "resetsAt": "2026-10-21T12:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 1.3888888888888888e-7 },
-        "isPaused": true
-      },
-      "assessPace": {
-        "kind": "weekly",
-        "rate": 1.3888888888888888e-7,
-        "keep": 0.3476245654692932,
-        "readyAt": 1792375560453.164,
-        "continueAt": 1792583400000
-      },
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 75,
-            "resetsAt": "2026-10-21T12:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 5.555555555555555e-7 },
-        "isPaused": false
-      },
-      "assessPace": {
-        "kind": "weekly",
-        "rate": 5.555555555555555e-7,
-        "keep": 0.0869061413673233,
-        "readyAt": 1792463400000,
-        "continueAt": 1792583400000
-      },
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 75,
-            "resetsAt": "2026-10-21T12:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 5.555555555555555e-7 },
-        "isPaused": true
-      },
-      "assessPace": {
-        "kind": "weekly",
-        "rate": 5.555555555555555e-7,
-        "keep": 0.0869061413673233,
-        "readyAt": 1792463400000,
-        "continueAt": 1792583400000
-      },
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 75,
-            "resetsAt": "2026-10-21T12:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 0.0000016666666666666667 },
-        "isPaused": false
-      },
-      "assessPace": {
-        "kind": "weekly",
-        "rate": 0.0000016666666666666667,
-        "keep": 0.028968713789107765,
-        "readyAt": 1792564452631.579,
-        "continueAt": 1792583400000
-      },
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 75,
-            "resetsAt": "2026-10-21T12:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 0.0000016666666666666667 },
-        "isPaused": true
-      },
-      "assessPace": {
-        "kind": "weekly",
-        "rate": 0.0000016666666666666667,
-        "keep": 0.028968713789107765,
-        "readyAt": 1792564452631.579,
-        "continueAt": 1792583400000
-      },
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 95,
-            "resetsAt": "2026-10-15T12:30:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": null },
-        "isPaused": false
-      },
-      "assessPace": null,
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 95,
-            "resetsAt": "2026-10-15T12:30:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": null },
-        "isPaused": true
-      },
-      "assessPace": null,
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 95,
-            "resetsAt": "2026-10-15T12:30:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 1.3888888888888888e-7 },
-        "isPaused": false
-      },
-      "assessPace": null,
-      "hasRoomToSpare": true
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 95,
-            "resetsAt": "2026-10-15T12:30:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 1.3888888888888888e-7 },
-        "isPaused": true
-      },
-      "assessPace": null,
-      "hasRoomToSpare": true
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 95,
-            "resetsAt": "2026-10-15T12:30:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 5.555555555555555e-7 },
-        "isPaused": false
-      },
-      "assessPace": null,
-      "hasRoomToSpare": true
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 95,
-            "resetsAt": "2026-10-15T12:30:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 5.555555555555555e-7 },
-        "isPaused": true
-      },
-      "assessPace": null,
-      "hasRoomToSpare": true
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 95,
-            "resetsAt": "2026-10-15T12:30:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 0.0000016666666666666667 },
-        "isPaused": false
-      },
-      "assessPace": null,
-      "hasRoomToSpare": true
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 95,
-            "resetsAt": "2026-10-15T12:30:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 0.0000016666666666666667 },
-        "isPaused": true
-      },
-      "assessPace": null,
-      "hasRoomToSpare": true
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 95,
-            "resetsAt": "2026-10-17T12:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": null },
-        "isPaused": false
-      },
-      "assessPace": null,
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 95,
-            "resetsAt": "2026-10-17T12:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": null },
-        "isPaused": true
-      },
-      "assessPace": null,
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 95,
-            "resetsAt": "2026-10-17T12:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 1.3888888888888888e-7 },
-        "isPaused": false
-      },
-      "assessPace": {
-        "kind": "weekly",
-        "rate": 1.3888888888888888e-7,
-        "keep": 0.20905923344947738,
-        "readyAt": 1792160591934.9065,
-        "continueAt": 1792237800000
-      },
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 95,
-            "resetsAt": "2026-10-17T12:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 1.3888888888888888e-7 },
-        "isPaused": true
-      },
-      "assessPace": {
-        "kind": "weekly",
-        "rate": 1.3888888888888888e-7,
-        "keep": 0.20905923344947738,
-        "readyAt": 1792160591934.9065,
-        "continueAt": 1792237800000
-      },
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 95,
-            "resetsAt": "2026-10-17T12:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 5.555555555555555e-7 },
-        "isPaused": false
-      },
-      "assessPace": {
-        "kind": "weekly",
-        "rate": 5.555555555555555e-7,
-        "keep": 0.052264808362369346,
-        "readyAt": 1792213800000,
-        "continueAt": 1792237800000
-      },
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 95,
-            "resetsAt": "2026-10-17T12:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 5.555555555555555e-7 },
-        "isPaused": true
-      },
-      "assessPace": {
-        "kind": "weekly",
-        "rate": 5.555555555555555e-7,
-        "keep": 0.052264808362369346,
-        "readyAt": 1792213800000,
-        "continueAt": 1792237800000
-      },
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 95,
-            "resetsAt": "2026-10-17T12:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 0.0000016666666666666667 },
-        "isPaused": false
-      },
-      "assessPace": {
-        "kind": "weekly",
-        "rate": 0.0000016666666666666667,
-        "keep": 0.017421602787456445,
-        "readyAt": 1792234010526.316,
-        "continueAt": 1792237800000
-      },
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 95,
-            "resetsAt": "2026-10-17T12:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 0.0000016666666666666667 },
-        "isPaused": true
-      },
-      "assessPace": {
-        "kind": "weekly",
-        "rate": 0.0000016666666666666667,
-        "keep": 0.017421602787456445,
-        "readyAt": 1792234010526.316,
-        "continueAt": 1792237800000
-      },
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 95,
-            "resetsAt": "2026-10-19T00:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": null },
-        "isPaused": false
-      },
-      "assessPace": null,
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 95,
-            "resetsAt": "2026-10-19T00:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": null },
-        "isPaused": true
-      },
-      "assessPace": null,
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 95,
-            "resetsAt": "2026-10-19T00:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 1.3888888888888888e-7 },
-        "isPaused": false
-      },
-      "assessPace": {
-        "kind": "weekly",
-        "rate": 1.3888888888888888e-7,
-        "keep": 0.11928429423459247,
-        "readyAt": 1792290191934.9065,
-        "continueAt": 1792367400000
-      },
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 95,
-            "resetsAt": "2026-10-19T00:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 1.3888888888888888e-7 },
-        "isPaused": true
-      },
-      "assessPace": {
-        "kind": "weekly",
-        "rate": 1.3888888888888888e-7,
-        "keep": 0.11928429423459247,
-        "readyAt": 1792290191934.9065,
-        "continueAt": 1792367400000
-      },
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 95,
-            "resetsAt": "2026-10-19T00:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 5.555555555555555e-7 },
-        "isPaused": false
-      },
-      "assessPace": {
-        "kind": "weekly",
-        "rate": 5.555555555555555e-7,
-        "keep": 0.029821073558648117,
-        "readyAt": 1792343400000,
-        "continueAt": 1792367400000
-      },
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 95,
-            "resetsAt": "2026-10-19T00:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 5.555555555555555e-7 },
-        "isPaused": true
-      },
-      "assessPace": {
-        "kind": "weekly",
-        "rate": 5.555555555555555e-7,
-        "keep": 0.029821073558648117,
-        "readyAt": 1792343400000,
-        "continueAt": 1792367400000
-      },
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 95,
-            "resetsAt": "2026-10-19T00:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 0.0000016666666666666667 },
-        "isPaused": false
-      },
-      "assessPace": {
-        "kind": "weekly",
-        "rate": 0.0000016666666666666667,
-        "keep": 0.009940357852882704,
-        "readyAt": 1792363610526.316,
-        "continueAt": 1792367400000
-      },
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 95,
-            "resetsAt": "2026-10-19T00:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 0.0000016666666666666667 },
-        "isPaused": true
-      },
-      "assessPace": {
-        "kind": "weekly",
-        "rate": 0.0000016666666666666667,
-        "keep": 0.009940357852882704,
-        "readyAt": 1792363610526.316,
-        "continueAt": 1792367400000
-      },
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 95,
-            "resetsAt": "2026-10-21T12:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": null },
-        "isPaused": false
-      },
-      "assessPace": null,
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 95,
-            "resetsAt": "2026-10-21T12:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": null },
-        "isPaused": true
-      },
-      "assessPace": null,
-      "hasRoomToSpare": false
-    },
-    {
-      "inputs": {
-        "windows": [
-          {
-            "key": "weekly",
-            "kind": "weekly",
-            "label": "weekly",
-            "utilization": 95,
-            "resetsAt": "2026-10-21T12:00:00.000Z"
-          }
-        ],
-        "rates": { "session": null, "weekly": 1.3888888888888888e-7 },
-        "isPaused": false
-      },
-      "assessPace": {
-        "kind": "weekly",
-        "rate": 1.3888888888888888e-7,
         "keep": 0.06952491309385864,
-        "readyAt": 1792506191934.9067,
+        "readyAt": 1792537926315.7896,
+        "continueAt": 1792583400000
+      },
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 30,
+            "resetsAt": "2026-10-21T12:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 0.0000016666666666666667 },
+        "isPaused": true
+      },
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 0.0000016666666666666667,
+        "keep": 0.06952491309385864,
+        "readyAt": 1792537926315.7896,
+        "continueAt": 1792583400000
+      },
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 59,
+            "resetsAt": "2026-10-15T12:30:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": null },
+        "isPaused": false
+      },
+      "assessPace": null,
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 59,
+            "resetsAt": "2026-10-15T12:30:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": null },
+        "isPaused": true
+      },
+      "assessPace": null,
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 59,
+            "resetsAt": "2026-10-15T12:30:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 1.3888888888888888e-7 },
+        "isPaused": false
+      },
+      "assessPace": null,
+      "hasRoomToSpare": true
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 59,
+            "resetsAt": "2026-10-15T12:30:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 1.3888888888888888e-7 },
+        "isPaused": true
+      },
+      "assessPace": null,
+      "hasRoomToSpare": true
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 59,
+            "resetsAt": "2026-10-15T12:30:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 5.555555555555555e-7 },
+        "isPaused": false
+      },
+      "assessPace": null,
+      "hasRoomToSpare": true
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 59,
+            "resetsAt": "2026-10-15T12:30:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 5.555555555555555e-7 },
+        "isPaused": true
+      },
+      "assessPace": null,
+      "hasRoomToSpare": true
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 59,
+            "resetsAt": "2026-10-15T12:30:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 0.0000016666666666666667 },
+        "isPaused": false
+      },
+      "assessPace": null,
+      "hasRoomToSpare": true
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 59,
+            "resetsAt": "2026-10-15T12:30:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 0.0000016666666666666667 },
+        "isPaused": true
+      },
+      "assessPace": null,
+      "hasRoomToSpare": true
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 59,
+            "resetsAt": "2026-10-17T12:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": null },
+        "isPaused": false
+      },
+      "assessPace": null,
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 59,
+            "resetsAt": "2026-10-17T12:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": null },
+        "isPaused": true
+      },
+      "assessPace": null,
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 59,
+            "resetsAt": "2026-10-17T12:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 1.3888888888888888e-7 },
+        "isPaused": false
+      },
+      "assessPace": null,
+      "hasRoomToSpare": true
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 59,
+            "resetsAt": "2026-10-17T12:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 1.3888888888888888e-7 },
+        "isPaused": true
+      },
+      "assessPace": null,
+      "hasRoomToSpare": true
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 59,
+            "resetsAt": "2026-10-17T12:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 5.555555555555555e-7 },
+        "isPaused": false
+      },
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 5.555555555555555e-7,
+        "keep": 0.9490418118466899,
+        "readyAt": 1792089000000,
+        "continueAt": 1792237800000
+      },
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 59,
+            "resetsAt": "2026-10-17T12:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 5.555555555555555e-7 },
+        "isPaused": true
+      },
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 5.555555555555555e-7,
+        "keep": 0.9490418118466899,
+        "readyAt": 1792089000000,
+        "continueAt": 1792237800000
+      },
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 59,
+            "resetsAt": "2026-10-17T12:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 0.0000016666666666666667 },
+        "isPaused": false
+      },
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 0.0000016666666666666667,
+        "keep": 0.3163472706155633,
+        "readyAt": 1792214305263.158,
+        "continueAt": 1792237800000
+      },
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 59,
+            "resetsAt": "2026-10-17T12:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 0.0000016666666666666667 },
+        "isPaused": true
+      },
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 0.0000016666666666666667,
+        "keep": 0.3163472706155633,
+        "readyAt": 1792214305263.158,
+        "continueAt": 1792237800000
+      },
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 59,
+            "resetsAt": "2026-10-19T00:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": null },
+        "isPaused": false
+      },
+      "assessPace": null,
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 59,
+            "resetsAt": "2026-10-19T00:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": null },
+        "isPaused": true
+      },
+      "assessPace": null,
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 59,
+            "resetsAt": "2026-10-19T00:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 1.3888888888888888e-7 },
+        "isPaused": false
+      },
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 1.3888888888888888e-7,
+        "keep": 0.7395626242544732,
+        "readyAt": 1792097159015.186,
+        "continueAt": 1792367400000
+      },
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 59,
+            "resetsAt": "2026-10-19T00:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 1.3888888888888888e-7 },
+        "isPaused": true
+      },
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 1.3888888888888888e-7,
+        "keep": 0.7395626242544732,
+        "readyAt": 1792097159015.186,
+        "continueAt": 1792367400000
+      },
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 59,
+            "resetsAt": "2026-10-19T00:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 5.555555555555555e-7 },
+        "isPaused": false
+      },
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 5.555555555555555e-7,
+        "keep": 0.1848906560636183,
+        "readyAt": 1792218600000,
+        "continueAt": 1792367400000
+      },
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 59,
+            "resetsAt": "2026-10-19T00:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 5.555555555555555e-7 },
+        "isPaused": true
+      },
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 5.555555555555555e-7,
+        "keep": 0.1848906560636183,
+        "readyAt": 1792218600000,
+        "continueAt": 1792367400000
+      },
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 59,
+            "resetsAt": "2026-10-19T00:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 0.0000016666666666666667 },
+        "isPaused": false
+      },
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 0.0000016666666666666667,
+        "keep": 0.06163021868787276,
+        "readyAt": 1792343905263.1582,
+        "continueAt": 1792367400000
+      },
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 59,
+            "resetsAt": "2026-10-19T00:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 0.0000016666666666666667 },
+        "isPaused": true
+      },
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 0.0000016666666666666667,
+        "keep": 0.06163021868787276,
+        "readyAt": 1792343905263.1582,
+        "continueAt": 1792367400000
+      },
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 59,
+            "resetsAt": "2026-10-21T12:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": null },
+        "isPaused": false
+      },
+      "assessPace": null,
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 59,
+            "resetsAt": "2026-10-21T12:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": null },
+        "isPaused": true
+      },
+      "assessPace": null,
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 59,
+            "resetsAt": "2026-10-21T12:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 1.3888888888888888e-7 },
+        "isPaused": false
+      },
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 1.3888888888888888e-7,
+        "keep": 0.4310544611819236,
+        "readyAt": 1792313159015.186,
+        "continueAt": 1792583400000
+      },
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 59,
+            "resetsAt": "2026-10-21T12:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 1.3888888888888888e-7 },
+        "isPaused": true
+      },
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 1.3888888888888888e-7,
+        "keep": 0.4310544611819236,
+        "readyAt": 1792313159015.186,
+        "continueAt": 1792583400000
+      },
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 59,
+            "resetsAt": "2026-10-21T12:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 5.555555555555555e-7 },
+        "isPaused": false
+      },
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 5.555555555555555e-7,
+        "keep": 0.1077636152954809,
+        "readyAt": 1792434600000,
+        "continueAt": 1792583400000
+      },
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 59,
+            "resetsAt": "2026-10-21T12:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 5.555555555555555e-7 },
+        "isPaused": true
+      },
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 5.555555555555555e-7,
+        "keep": 0.1077636152954809,
+        "readyAt": 1792434600000,
+        "continueAt": 1792583400000
+      },
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 59,
+            "resetsAt": "2026-10-21T12:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 0.0000016666666666666667 },
+        "isPaused": false
+      },
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 0.0000016666666666666667,
+        "keep": 0.03592120509849363,
+        "readyAt": 1792559905263.1582,
+        "continueAt": 1792583400000
+      },
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 59,
+            "resetsAt": "2026-10-21T12:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 0.0000016666666666666667 },
+        "isPaused": true
+      },
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 0.0000016666666666666667,
+        "keep": 0.03592120509849363,
+        "readyAt": 1792559905263.1582,
+        "continueAt": 1792583400000
+      },
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 75,
+            "resetsAt": "2026-10-15T12:30:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": null },
+        "isPaused": false
+      },
+      "assessPace": null,
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 75,
+            "resetsAt": "2026-10-15T12:30:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": null },
+        "isPaused": true
+      },
+      "assessPace": null,
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 75,
+            "resetsAt": "2026-10-15T12:30:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 1.3888888888888888e-7 },
+        "isPaused": false
+      },
+      "assessPace": null,
+      "hasRoomToSpare": true
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 75,
+            "resetsAt": "2026-10-15T12:30:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 1.3888888888888888e-7 },
+        "isPaused": true
+      },
+      "assessPace": null,
+      "hasRoomToSpare": true
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 75,
+            "resetsAt": "2026-10-15T12:30:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 5.555555555555555e-7 },
+        "isPaused": false
+      },
+      "assessPace": null,
+      "hasRoomToSpare": true
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 75,
+            "resetsAt": "2026-10-15T12:30:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 5.555555555555555e-7 },
+        "isPaused": true
+      },
+      "assessPace": null,
+      "hasRoomToSpare": true
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 75,
+            "resetsAt": "2026-10-15T12:30:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 0.0000016666666666666667 },
+        "isPaused": false
+      },
+      "assessPace": null,
+      "hasRoomToSpare": true
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 75,
+            "resetsAt": "2026-10-15T12:30:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 0.0000016666666666666667 },
+        "isPaused": true
+      },
+      "assessPace": null,
+      "hasRoomToSpare": true
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 75,
+            "resetsAt": "2026-10-17T12:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": null },
+        "isPaused": false
+      },
+      "assessPace": null,
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 75,
+            "resetsAt": "2026-10-17T12:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": null },
+        "isPaused": true
+      },
+      "assessPace": null,
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 75,
+            "resetsAt": "2026-10-17T12:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 1.3888888888888888e-7 },
+        "isPaused": false
+      },
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 1.3888888888888888e-7,
+        "keep": 0.6271777003484321,
+        "readyAt": 1792078999006.1047,
+        "continueAt": 1792237800000
+      },
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 75,
+            "resetsAt": "2026-10-17T12:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 1.3888888888888888e-7 },
+        "isPaused": true
+      },
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 1.3888888888888888e-7,
+        "keep": 0.6271777003484321,
+        "readyAt": 1792078999006.1047,
+        "continueAt": 1792237800000
+      },
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 75,
+            "resetsAt": "2026-10-17T12:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 5.555555555555555e-7 },
+        "isPaused": false
+      },
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 5.555555555555555e-7,
+        "keep": 0.15679442508710803,
+        "readyAt": 1792165800000,
+        "continueAt": 1792237800000
+      },
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 75,
+            "resetsAt": "2026-10-17T12:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 5.555555555555555e-7 },
+        "isPaused": true
+      },
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 5.555555555555555e-7,
+        "keep": 0.15679442508710803,
+        "readyAt": 1792165800000,
+        "continueAt": 1792237800000
+      },
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 75,
+            "resetsAt": "2026-10-17T12:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 0.0000016666666666666667 },
+        "isPaused": false
+      },
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 0.0000016666666666666667,
+        "keep": 0.05226480836236934,
+        "readyAt": 1792226431578.9475,
+        "continueAt": 1792237800000
+      },
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 75,
+            "resetsAt": "2026-10-17T12:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 0.0000016666666666666667 },
+        "isPaused": true
+      },
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 0.0000016666666666666667,
+        "keep": 0.05226480836236934,
+        "readyAt": 1792226431578.9475,
+        "continueAt": 1792237800000
+      },
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 75,
+            "resetsAt": "2026-10-19T00:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": null },
+        "isPaused": false
+      },
+      "assessPace": null,
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 75,
+            "resetsAt": "2026-10-19T00:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": null },
+        "isPaused": true
+      },
+      "assessPace": null,
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 75,
+            "resetsAt": "2026-10-19T00:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 1.3888888888888888e-7 },
+        "isPaused": false
+      },
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 1.3888888888888888e-7,
+        "keep": 0.35785288270377735,
+        "readyAt": 1792208599006.1047,
+        "continueAt": 1792367400000
+      },
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 75,
+            "resetsAt": "2026-10-19T00:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 1.3888888888888888e-7 },
+        "isPaused": true
+      },
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 1.3888888888888888e-7,
+        "keep": 0.35785288270377735,
+        "readyAt": 1792208599006.1047,
+        "continueAt": 1792367400000
+      },
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 75,
+            "resetsAt": "2026-10-19T00:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 5.555555555555555e-7 },
+        "isPaused": false
+      },
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 5.555555555555555e-7,
+        "keep": 0.08946322067594434,
+        "readyAt": 1792295400000,
+        "continueAt": 1792367400000
+      },
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 75,
+            "resetsAt": "2026-10-19T00:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 5.555555555555555e-7 },
+        "isPaused": true
+      },
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 5.555555555555555e-7,
+        "keep": 0.08946322067594434,
+        "readyAt": 1792295400000,
+        "continueAt": 1792367400000
+      },
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 75,
+            "resetsAt": "2026-10-19T00:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 0.0000016666666666666667 },
+        "isPaused": false
+      },
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 0.0000016666666666666667,
+        "keep": 0.02982107355864811,
+        "readyAt": 1792356031578.9478,
+        "continueAt": 1792367400000
+      },
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 75,
+            "resetsAt": "2026-10-19T00:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 0.0000016666666666666667 },
+        "isPaused": true
+      },
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 0.0000016666666666666667,
+        "keep": 0.02982107355864811,
+        "readyAt": 1792356031578.9478,
+        "continueAt": 1792367400000
+      },
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 75,
+            "resetsAt": "2026-10-21T12:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": null },
+        "isPaused": false
+      },
+      "assessPace": null,
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 75,
+            "resetsAt": "2026-10-21T12:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": null },
+        "isPaused": true
+      },
+      "assessPace": null,
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 75,
+            "resetsAt": "2026-10-21T12:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 1.3888888888888888e-7 },
+        "isPaused": false
+      },
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 1.3888888888888888e-7,
+        "keep": 0.2085747392815759,
+        "readyAt": 1792424599006.105,
+        "continueAt": 1792583400000
+      },
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 75,
+            "resetsAt": "2026-10-21T12:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 1.3888888888888888e-7 },
+        "isPaused": true
+      },
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 1.3888888888888888e-7,
+        "keep": 0.2085747392815759,
+        "readyAt": 1792424599006.105,
+        "continueAt": 1792583400000
+      },
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 75,
+            "resetsAt": "2026-10-21T12:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 5.555555555555555e-7 },
+        "isPaused": false
+      },
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 5.555555555555555e-7,
+        "keep": 0.05214368482039398,
+        "readyAt": 1792511400000,
+        "continueAt": 1792583400000
+      },
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 75,
+            "resetsAt": "2026-10-21T12:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 5.555555555555555e-7 },
+        "isPaused": true
+      },
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 5.555555555555555e-7,
+        "keep": 0.05214368482039398,
+        "readyAt": 1792511400000,
+        "continueAt": 1792583400000
+      },
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 75,
+            "resetsAt": "2026-10-21T12:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 0.0000016666666666666667 },
+        "isPaused": false
+      },
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 0.0000016666666666666667,
+        "keep": 0.01738122827346466,
+        "readyAt": 1792572031578.9478,
+        "continueAt": 1792583400000
+      },
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 75,
+            "resetsAt": "2026-10-21T12:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 0.0000016666666666666667 },
+        "isPaused": true
+      },
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 0.0000016666666666666667,
+        "keep": 0.01738122827346466,
+        "readyAt": 1792572031578.9478,
+        "continueAt": 1792583400000
+      },
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 95,
+            "resetsAt": "2026-10-15T12:30:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": null },
+        "isPaused": false
+      },
+      "assessPace": null,
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 95,
+            "resetsAt": "2026-10-15T12:30:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": null },
+        "isPaused": true
+      },
+      "assessPace": null,
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 95,
+            "resetsAt": "2026-10-15T12:30:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 1.3888888888888888e-7 },
+        "isPaused": false
+      },
+      "assessPace": null,
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 95,
+            "resetsAt": "2026-10-15T12:30:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 1.3888888888888888e-7 },
+        "isPaused": true
+      },
+      "assessPace": null,
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 95,
+            "resetsAt": "2026-10-15T12:30:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 5.555555555555555e-7 },
+        "isPaused": false
+      },
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 5.555555555555555e-7,
+        "keep": 0.2957589285714288,
+        "readyAt": 1792066800000,
+        "continueAt": 1792066800000
+      },
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 95,
+            "resetsAt": "2026-10-15T12:30:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 5.555555555555555e-7 },
+        "isPaused": true
+      },
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 5.555555555555555e-7,
+        "keep": 0.2957589285714288,
+        "readyAt": 1792066800000,
+        "continueAt": 1792066800000
+      },
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 95,
+            "resetsAt": "2026-10-15T12:30:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 0.0000016666666666666667 },
+        "isPaused": false
+      },
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 0.0000016666666666666667,
+        "keep": 0.0985863095238096,
+        "readyAt": 1792066800000,
+        "continueAt": 1792066800000
+      },
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 95,
+            "resetsAt": "2026-10-15T12:30:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 0.0000016666666666666667 },
+        "isPaused": true
+      },
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 0.0000016666666666666667,
+        "keep": 0.0985863095238096,
+        "readyAt": 1792066800000,
+        "continueAt": 1792066800000
+      },
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 95,
+            "resetsAt": "2026-10-17T12:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": null },
+        "isPaused": false
+      },
+      "assessPace": null,
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 95,
+            "resetsAt": "2026-10-17T12:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": null },
+        "isPaused": true
+      },
+      "assessPace": null,
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 95,
+            "resetsAt": "2026-10-17T12:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 1.3888888888888888e-7 },
+        "isPaused": false
+      },
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 1.3888888888888888e-7,
+        "keep": 0,
+        "readyAt": 1792231680000,
+        "continueAt": 1792237800000
+      },
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 95,
+            "resetsAt": "2026-10-17T12:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 1.3888888888888888e-7 },
+        "isPaused": true
+      },
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 1.3888888888888888e-7,
+        "keep": 0,
+        "readyAt": 1792231680000,
+        "continueAt": 1792237800000
+      },
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 95,
+            "resetsAt": "2026-10-17T12:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 5.555555555555555e-7 },
+        "isPaused": false
+      },
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 5.555555555555555e-7,
+        "keep": 0,
+        "readyAt": 1792237800000,
+        "continueAt": 1792237800000
+      },
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 95,
+            "resetsAt": "2026-10-17T12:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 5.555555555555555e-7 },
+        "isPaused": true
+      },
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 5.555555555555555e-7,
+        "keep": 0,
+        "readyAt": 1792237800000,
+        "continueAt": 1792237800000
+      },
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 95,
+            "resetsAt": "2026-10-17T12:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 0.0000016666666666666667 },
+        "isPaused": false
+      },
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 0.0000016666666666666667,
+        "keep": 0,
+        "readyAt": 1792237800000,
+        "continueAt": 1792237800000
+      },
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 95,
+            "resetsAt": "2026-10-17T12:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 0.0000016666666666666667 },
+        "isPaused": true
+      },
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 0.0000016666666666666667,
+        "keep": 0,
+        "readyAt": 1792237800000,
+        "continueAt": 1792237800000
+      },
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 95,
+            "resetsAt": "2026-10-19T00:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": null },
+        "isPaused": false
+      },
+      "assessPace": null,
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 95,
+            "resetsAt": "2026-10-19T00:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": null },
+        "isPaused": true
+      },
+      "assessPace": null,
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 95,
+            "resetsAt": "2026-10-19T00:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 1.3888888888888888e-7 },
+        "isPaused": false
+      },
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 1.3888888888888888e-7,
+        "keep": 0,
+        "readyAt": 1792361280000,
+        "continueAt": 1792367400000
+      },
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 95,
+            "resetsAt": "2026-10-19T00:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 1.3888888888888888e-7 },
+        "isPaused": true
+      },
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 1.3888888888888888e-7,
+        "keep": 0,
+        "readyAt": 1792361280000,
+        "continueAt": 1792367400000
+      },
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 95,
+            "resetsAt": "2026-10-19T00:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 5.555555555555555e-7 },
+        "isPaused": false
+      },
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 5.555555555555555e-7,
+        "keep": 0,
+        "readyAt": 1792367400000,
+        "continueAt": 1792367400000
+      },
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 95,
+            "resetsAt": "2026-10-19T00:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 5.555555555555555e-7 },
+        "isPaused": true
+      },
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 5.555555555555555e-7,
+        "keep": 0,
+        "readyAt": 1792367400000,
+        "continueAt": 1792367400000
+      },
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 95,
+            "resetsAt": "2026-10-19T00:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 0.0000016666666666666667 },
+        "isPaused": false
+      },
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 0.0000016666666666666667,
+        "keep": 0,
+        "readyAt": 1792367400000,
+        "continueAt": 1792367400000
+      },
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 95,
+            "resetsAt": "2026-10-19T00:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 0.0000016666666666666667 },
+        "isPaused": true
+      },
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 0.0000016666666666666667,
+        "keep": 0,
+        "readyAt": 1792367400000,
+        "continueAt": 1792367400000
+      },
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 95,
+            "resetsAt": "2026-10-21T12:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": null },
+        "isPaused": false
+      },
+      "assessPace": null,
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 95,
+            "resetsAt": "2026-10-21T12:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": null },
+        "isPaused": true
+      },
+      "assessPace": null,
+      "hasRoomToSpare": false
+    },
+    {
+      "inputs": {
+        "windows": [
+          {
+            "key": "weekly",
+            "kind": "weekly",
+            "label": "weekly",
+            "utilization": 95,
+            "resetsAt": "2026-10-21T12:00:00.000Z"
+          }
+        ],
+        "rates": { "session": null, "weekly": 1.3888888888888888e-7 },
+        "isPaused": false
+      },
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 1.3888888888888888e-7,
+        "keep": 0,
+        "readyAt": 1792577280000,
         "continueAt": 1792583400000
       },
       "hasRoomToSpare": false
@@ -5919,8 +5997,8 @@
       "assessPace": {
         "kind": "weekly",
         "rate": 1.3888888888888888e-7,
-        "keep": 0.06952491309385864,
-        "readyAt": 1792506191934.9067,
+        "keep": 0,
+        "readyAt": 1792577280000,
         "continueAt": 1792583400000
       },
       "hasRoomToSpare": false
@@ -5942,8 +6020,8 @@
       "assessPace": {
         "kind": "weekly",
         "rate": 5.555555555555555e-7,
-        "keep": 0.01738122827346466,
-        "readyAt": 1792559400000,
+        "keep": 0,
+        "readyAt": 1792583400000,
         "continueAt": 1792583400000
       },
       "hasRoomToSpare": false
@@ -5965,8 +6043,8 @@
       "assessPace": {
         "kind": "weekly",
         "rate": 5.555555555555555e-7,
-        "keep": 0.01738122827346466,
-        "readyAt": 1792559400000,
+        "keep": 0,
+        "readyAt": 1792583400000,
         "continueAt": 1792583400000
       },
       "hasRoomToSpare": false
@@ -5988,8 +6066,8 @@
       "assessPace": {
         "kind": "weekly",
         "rate": 0.0000016666666666666667,
-        "keep": 0.005793742757821553,
-        "readyAt": 1792579610526.316,
+        "keep": 0,
+        "readyAt": 1792583400000,
         "continueAt": 1792583400000
       },
       "hasRoomToSpare": false
@@ -6011,8 +6089,8 @@
       "assessPace": {
         "kind": "weekly",
         "rate": 0.0000016666666666666667,
-        "keep": 0.005793742757821553,
-        "readyAt": 1792579610526.316,
+        "keep": 0,
+        "readyAt": 1792583400000,
         "continueAt": 1792583400000
       },
       "hasRoomToSpare": false
@@ -6032,7 +6110,7 @@
         "isPaused": false
       },
       "assessPace": null,
-      "hasRoomToSpare": true
+      "hasRoomToSpare": false
     },
     {
       "inputs": {
@@ -6048,8 +6126,14 @@
         "rates": { "session": null, "weekly": 1.25e-7 },
         "isPaused": true
       },
-      "assessPace": null,
-      "hasRoomToSpare": true
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 1.25e-7,
+        "keep": 0.9277667329357191,
+        "readyAt": 1792067225896.1519,
+        "continueAt": 1792367400000
+      },
+      "hasRoomToSpare": false
     },
     {
       "inputs": {
@@ -6065,8 +6149,14 @@
         "rates": { "session": null, "weekly": 1.3888888888888888e-7 },
         "isPaused": false
       },
-      "assessPace": null,
-      "hasRoomToSpare": true
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 1.3888888888888888e-7,
+        "keep": 0.8349900596421472,
+        "readyAt": 1792069724483.8977,
+        "continueAt": 1792367400000
+      },
+      "hasRoomToSpare": false
     },
     {
       "inputs": {
@@ -6082,8 +6172,14 @@
         "rates": { "session": null, "weekly": 1.527777777777778e-7 },
         "isPaused": true
       },
-      "assessPace": null,
-      "hasRoomToSpare": true
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 1.527777777777778e-7,
+        "keep": 0.7590818724019519,
+        "readyAt": 1792072220096.3135,
+        "continueAt": 1792367400000
+      },
+      "hasRoomToSpare": false
     },
     {
       "inputs": {
@@ -6099,8 +6195,14 @@
         "rates": { "session": null, "weekly": 1.666666666666667e-7 },
         "isPaused": false
       },
-      "assessPace": null,
-      "hasRoomToSpare": true
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 1.666666666666667e-7,
+        "keep": 0.6958250497017892,
+        "readyAt": 1792074712668.3062,
+        "continueAt": 1792367400000
+      },
+      "hasRoomToSpare": false
     },
     {
       "inputs": {
@@ -6116,8 +6218,14 @@
         "rates": { "session": null, "weekly": 1.8055555555555556e-7 },
         "isPaused": true
       },
-      "assessPace": null,
-      "hasRoomToSpare": true
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 1.8055555555555556e-7,
+        "keep": 0.6423000458785747,
+        "readyAt": 1792077202133.0486,
+        "continueAt": 1792367400000
+      },
+      "hasRoomToSpare": false
     },
     {
       "inputs": {
@@ -6133,8 +6241,14 @@
         "rates": { "session": null, "weekly": 1.9444444444444447e-7 },
         "isPaused": false
       },
-      "assessPace": null,
-      "hasRoomToSpare": true
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 1.9444444444444447e-7,
+        "keep": 0.5964214711729622,
+        "readyAt": 1792079688421.93,
+        "continueAt": 1792367400000
+      },
+      "hasRoomToSpare": false
     },
     {
       "inputs": {
@@ -6150,8 +6264,14 @@
         "rates": { "session": null, "weekly": 2.0833333333333333e-7 },
         "isPaused": true
       },
-      "assessPace": null,
-      "hasRoomToSpare": true
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 2.0833333333333333e-7,
+        "keep": 0.5566600397614314,
+        "readyAt": 1792082171464.5032,
+        "continueAt": 1792367400000
+      },
+      "hasRoomToSpare": false
     },
     {
       "inputs": {
@@ -6167,8 +6287,14 @@
         "rates": { "session": null, "weekly": 2.2222222222222224e-7 },
         "isPaused": false
       },
-      "assessPace": null,
-      "hasRoomToSpare": true
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 2.2222222222222224e-7,
+        "keep": 0.5218687872763419,
+        "readyAt": 1792084651188.4314,
+        "continueAt": 1792367400000
+      },
+      "hasRoomToSpare": false
     },
     {
       "inputs": {
@@ -6184,8 +6310,14 @@
         "rates": { "session": null, "weekly": 2.3611111111111113e-7 },
         "isPaused": true
       },
-      "assessPace": null,
-      "hasRoomToSpare": true
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 2.3611111111111113e-7,
+        "keep": 0.49117062331891004,
+        "readyAt": 1792087127519.4336,
+        "continueAt": 1792367400000
+      },
+      "hasRoomToSpare": false
     },
     {
       "inputs": {
@@ -6201,7 +6333,13 @@
         "rates": { "session": null, "weekly": 2.5e-7 },
         "isPaused": false
       },
-      "assessPace": null,
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 2.5e-7,
+        "keep": 0.46388336646785955,
+        "readyAt": 1792089600381.2253,
+        "continueAt": 1792367400000
+      },
       "hasRoomToSpare": false
     },
     {
@@ -6218,7 +6356,13 @@
         "rates": { "session": null, "weekly": 2.6388888888888893e-7 },
         "isPaused": true
       },
-      "assessPace": null,
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 2.6388888888888893e-7,
+        "keep": 0.4394684524432353,
+        "readyAt": 1792092069695.4648,
+        "continueAt": 1792367400000
+      },
       "hasRoomToSpare": false
     },
     {
@@ -6235,7 +6379,13 @@
         "rates": { "session": null, "weekly": 2.7777777777777776e-7 },
         "isPaused": false
       },
-      "assessPace": null,
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 2.7777777777777776e-7,
+        "keep": 0.4174950298210736,
+        "readyAt": 1792094535381.6897,
+        "continueAt": 1792367400000
+      },
       "hasRoomToSpare": false
     },
     {
@@ -6252,7 +6402,13 @@
         "rates": { "session": null, "weekly": 2.916666666666667e-7 },
         "isPaused": true
       },
-      "assessPace": null,
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 2.916666666666667e-7,
+        "keep": 0.3976143141153081,
+        "readyAt": 1792096997357.2576,
+        "continueAt": 1792367400000
+      },
       "hasRoomToSpare": false
     },
     {
@@ -6269,7 +6425,13 @@
         "rates": { "session": null, "weekly": 3.055555555555556e-7 },
         "isPaused": false
       },
-      "assessPace": null,
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 3.055555555555556e-7,
+        "keep": 0.37954093620097595,
+        "readyAt": 1792099455537.283,
+        "continueAt": 1792367400000
+      },
       "hasRoomToSpare": false
     },
     {
@@ -6286,7 +6448,13 @@
         "rates": { "session": null, "weekly": 3.194444444444444e-7 },
         "isPaused": true
       },
-      "assessPace": null,
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 3.194444444444444e-7,
+        "keep": 0.363039156366151,
+        "readyAt": 1792101909834.5732,
+        "continueAt": 1792367400000
+      },
       "hasRoomToSpare": false
     },
     {
@@ -6303,7 +6471,13 @@
         "rates": { "session": null, "weekly": 3.333333333333334e-7 },
         "isPaused": false
       },
-      "assessPace": null,
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 3.333333333333334e-7,
+        "keep": 0.3479125248508946,
+        "readyAt": 1792104360159.5615,
+        "continueAt": 1792367400000
+      },
       "hasRoomToSpare": false
     },
     {
@@ -6323,8 +6497,8 @@
       "assessPace": {
         "kind": "weekly",
         "rate": 3.4722222222222224e-7,
-        "keep": 0.9294234592445327,
-        "readyAt": 1792069526149.4072,
+        "keep": 0.33399602385685884,
+        "readyAt": 1792106806420.2417,
         "continueAt": 1792367400000
       },
       "hasRoomToSpare": false
@@ -6346,8 +6520,8 @@
       "assessPace": {
         "kind": "weekly",
         "rate": 3.611111111111111e-7,
-        "keep": 0.8936764031197431,
-        "readyAt": 1792071747631.5615,
+        "keep": 0.32115002293928735,
+        "readyAt": 1792109248522.0974,
         "continueAt": 1792367400000
       },
       "hasRoomToSpare": false
@@ -6369,8 +6543,8 @@
       "assessPace": {
         "kind": "weekly",
         "rate": 3.75e-7,
-        "keep": 0.8605772770782711,
-        "readyAt": 1792073966369.774,
+        "keep": 0.3092555776452397,
+        "readyAt": 1792111686368.0322,
         "continueAt": 1792367400000
       },
       "hasRoomToSpare": false
@@ -6392,8 +6566,8 @@
       "assessPace": {
         "kind": "weekly",
         "rate": 3.8888888888888884e-7,
-        "keep": 0.8298423743254758,
-        "readyAt": 1792076182311.8215,
+        "keep": 0.29821073558648115,
+        "readyAt": 1792114119858.298,
         "continueAt": 1792367400000
       },
       "hasRoomToSpare": false
@@ -6415,8 +6589,8 @@
       "assessPace": {
         "kind": "weekly",
         "rate": 4.0277777777777783e-7,
-        "keep": 0.8012271200383903,
-        "readyAt": 1792078395404.2974,
+        "keep": 0.28792760677315415,
+        "readyAt": 1792116548890.4214,
         "continueAt": 1792367400000
       },
       "hasRoomToSpare": false
@@ -6438,8 +6612,8 @@
       "assessPace": {
         "kind": "weekly",
         "rate": 4.1666666666666667e-7,
-        "keep": 0.774519549370444,
-        "readyAt": 1792080605592.582,
+        "keep": 0.2783300198807157,
+        "readyAt": 1792118973359.127,
         "continueAt": 1792367400000
       },
       "hasRoomToSpare": false
@@ -6461,8 +6635,8 @@
       "assessPace": {
         "kind": "weekly",
         "rate": 4.305555555555556e-7,
-        "keep": 0.749535047777849,
-        "readyAt": 1792082812820.8162,
+        "keep": 0.2693516321426281,
+        "readyAt": 1792121393156.2651,
         "continueAt": 1792367400000
       },
       "hasRoomToSpare": false
@@ -6484,8 +6658,8 @@
       "assessPace": {
         "kind": "weekly",
         "rate": 4.444444444444445e-7,
-        "keep": 0.7261120775347912,
-        "readyAt": 1792085017031.87,
+        "keep": 0.26093439363817095,
+        "readyAt": 1792123808170.7297,
         "continueAt": 1792367400000
       },
       "hasRoomToSpare": false
@@ -6507,8 +6681,8 @@
       "assessPace": {
         "kind": "weekly",
         "rate": 4.583333333333333e-7,
-        "keep": 0.7041086812458582,
-        "readyAt": 1792087218167.3147,
+        "keep": 0.2530272908006507,
+        "readyAt": 1792126218288.3823,
         "continueAt": 1792367400000
       },
       "hasRoomToSpare": false
@@ -6530,8 +6704,8 @@
       "assessPace": {
         "kind": "weekly",
         "rate": 4.7222222222222226e-7,
-        "keep": 0.6833996023856859,
-        "readyAt": 1792089416167.389,
+        "keep": 0.24558531165945502,
+        "readyAt": 1792128623391.97,
         "continueAt": 1792367400000
       },
       "hasRoomToSpare": false
@@ -6553,8 +6727,8 @@
       "assessPace": {
         "kind": "weekly",
         "rate": 4.861111111111111e-7,
-        "keep": 0.6638738994603806,
-        "readyAt": 1792091610970.971,
+        "keep": 0.2385685884691849,
+        "readyAt": 1792131023361.045,
         "continueAt": 1792367400000
       },
       "hasRoomToSpare": false
@@ -6576,8 +6750,8 @@
       "assessPace": {
         "kind": "weekly",
         "rate": 5.000000000000001e-7,
-        "keep": 0.6454329578087032,
-        "readyAt": 1792093802515.545,
+        "keep": 0.23194168323392972,
+        "readyAt": 1792138309090.9092,
         "continueAt": 1792367400000
       },
       "hasRoomToSpare": false
@@ -6599,8 +6773,8 @@
       "assessPace": {
         "kind": "weekly",
         "rate": 5.138888888888889e-7,
-        "keep": 0.6279888238138736,
-        "readyAt": 1792097400000,
+        "keep": 0.22567298909247221,
+        "readyAt": 1792157400000,
         "continueAt": 1792367400000
       },
       "hasRoomToSpare": false
@@ -6622,8 +6796,8 @@
       "assessPace": {
         "kind": "weekly",
         "rate": 5.277777777777777e-7,
-        "keep": 0.6114628021345611,
-        "readyAt": 1792118169230.7693,
+        "keep": 0.21973422622161767,
+        "readyAt": 1792173553846.154,
         "continueAt": 1792367400000
       },
       "hasRoomToSpare": false
@@ -6645,8 +6819,8 @@
       "assessPace": {
         "kind": "weekly",
         "rate": 5.416666666666667e-7,
-        "keep": 0.5957842687464953,
-        "readyAt": 1792135971428.5715,
+        "keep": 0.21410001529285821,
+        "readyAt": 1792187400000.0002,
         "continueAt": 1792367400000
       },
       "hasRoomToSpare": false
@@ -6668,8 +6842,8 @@
       "assessPace": {
         "kind": "weekly",
         "rate": 5.555555555555555e-7,
-        "keep": 0.5808896620278331,
-        "readyAt": 1792151400000,
+        "keep": 0.2087475149105368,
+        "readyAt": 1792199400000,
         "continueAt": 1792367400000
       },
       "hasRoomToSpare": false
@@ -6722,8 +6896,8 @@
       "assessPace": {
         "kind": "weekly",
         "rate": 0.000001111111111111111,
-        "keep": 0.6263157894736843,
-        "readyAt": 1792189527272.7273,
+        "keep": 0.5868421052631579,
+        "readyAt": 1792202618181.8184,
         "continueAt": 1792293600000
       },
       "hasRoomToSpare": false
@@ -6769,8 +6943,8 @@
       "assessPace": {
         "kind": "weekly",
         "rate": 0.000001111111111111111,
-        "keep": 0.48456477732793535,
-        "readyAt": 1792398927272.7273,
+        "keep": 0.4643218623481781,
+        "readyAt": 1792412018181.8184,
         "continueAt": 1792510200000
       },
       "hasRoomToSpare": false
@@ -6806,8 +6980,8 @@
       "assessPace": {
         "kind": "weekly",
         "rate": 1.3888888888888888e-7,
-        "keep": 0.7169373549883991,
-        "readyAt": 1792211481763.9404,
+        "keep": 0.5777262180974478,
+        "readyAt": 1792240720805.3418,
         "continueAt": 1792582800000
       },
       "hasRoomToSpare": false
@@ -6843,8 +7017,8 @@
       "assessPace": {
         "kind": "weekly",
         "rate": 0.000001111111111111111,
-        "keep": 0.8178475935828878,
-        "readyAt": 1792095327272.7273,
+        "keep": 0.7376336898395722,
+        "readyAt": 1792108418181.8184,
         "continueAt": 1792177800000
       },
       "hasRoomToSpare": false
@@ -6897,8 +7071,8 @@
       "assessPace": {
         "kind": "weekly",
         "rate": 0.000001111111111111111,
-        "keep": 0.4625,
-        "readyAt": 1792429145454.5457,
+        "keep": 0.3873415898617511,
+        "readyAt": 1792442236363.6367,
         "continueAt": 1792530600000
       },
       "hasRoomToSpare": false
@@ -6944,8 +7118,8 @@
       "assessPace": {
         "kind": "weekly",
         "rate": 0.000001111111111111111,
-        "keep": 0.42469553318233716,
-        "readyAt": 1792472181818.1821,
+        "keep": 0.36234126408684125,
+        "readyAt": 1792485272727.273,
         "continueAt": 1792582800000
       },
       "hasRoomToSpare": false
@@ -6998,8 +7172,8 @@
       "assessPace": {
         "kind": "weekly",
         "rate": 0.000001111111111111111,
-        "keep": 0.11157024793388431,
-        "readyAt": 1792430509090.9092,
+        "keep": 0.09090909090909091,
+        "readyAt": 1792443600000,
         "continueAt": 1792501200000
       },
       "hasRoomToSpare": false
@@ -7099,8 +7273,8 @@
       "assessPace": {
         "kind": "weekly",
         "rate": 0.000001111111111111111,
-        "keep": 0.6019456289978679,
-        "readyAt": 1792228527272.7273,
+        "keep": 0.5699626865671642,
+        "readyAt": 1792241618181.8184,
         "continueAt": 1792347000000
       },
       "hasRoomToSpare": false
@@ -7122,8 +7296,8 @@
       "assessPace": {
         "kind": "weekly",
         "rate": 0.000001111111111111111,
-        "keep": 0.0029683377308707126,
-        "readyAt": 1792518436363.6367,
+        "keep": 0,
+        "readyAt": 1792520400000,
         "continueAt": 1792520400000
       },
       "hasRoomToSpare": false
@@ -7189,8 +7363,8 @@
       "assessPace": {
         "kind": "weekly",
         "rate": 1.3888888888888888e-7,
-        "keep": 0.6794871794871795,
-        "readyAt": 1792129189492.1592,
+        "keep": 0.42307692307692313,
+        "readyAt": 1792176954187.56,
         "continueAt": 1792346400000
       },
       "hasRoomToSpare": false
@@ -7308,8 +7482,8 @@
       "assessPace": {
         "kind": "weekly",
         "rate": 2.7777777777777776e-7,
-        "keep": 0.11229946524064173,
-        "readyAt": 1792307821487.3613,
+        "keep": 0.005347593582887701,
+        "readyAt": 1792381357237.3484,
         "continueAt": 1792402200000
       },
       "hasRoomToSpare": false
@@ -7555,8 +7729,14 @@
         "rates": { "session": 0.000002777777777777778, "weekly": 1.3888888888888888e-7 },
         "isPaused": false
       },
-      "assessPace": null,
-      "hasRoomToSpare": true
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 1.3888888888888888e-7,
+        "keep": 0.24870466321243523,
+        "readyAt": 1792104706060.331,
+        "continueAt": 1792181400000
+      },
+      "hasRoomToSpare": false
     },
     {
       "inputs": {
@@ -7636,8 +7816,8 @@
       "assessPace": {
         "kind": "weekly",
         "rate": 0.000001111111111111111,
-        "keep": 0.8198529411764707,
-        "readyAt": 1792092327272.7273,
+        "keep": 0.7316176470588236,
+        "readyAt": 1792105418181.8184,
         "continueAt": 1792167600000
       },
       "hasRoomToSpare": false
@@ -7690,8 +7870,8 @@
       "assessPace": {
         "kind": "weekly",
         "rate": 2.7777777777777776e-7,
-        "keep": 0.45308924485125857,
-        "readyAt": 1792092311122.3596,
+        "keep": 0.31578947368421056,
+        "readyAt": 1792137062539.2678,
         "continueAt": 1792327800000
       },
       "hasRoomToSpare": false
@@ -7720,8 +7900,8 @@
       "assessPace": {
         "kind": "weekly",
         "rate": 1.3888888888888888e-7,
-        "keep": 0.026865671641791045,
-        "readyAt": 1792417613153.0234,
+        "keep": 0,
+        "readyAt": 1792467600000,
         "continueAt": 1792467600000
       },
       "hasRoomToSpare": false
@@ -7798,8 +7978,8 @@
       "assessPace": {
         "kind": "weekly",
         "rate": 1.3888888888888888e-7,
-        "keep": 0.33717579250720464,
-        "readyAt": 1792308768914.0056,
+        "keep": 0.16426512968299714,
+        "readyAt": 1792362990836.6855,
         "continueAt": 1792482000000
       },
       "hasRoomToSpare": false
@@ -7828,8 +8008,8 @@
       "assessPace": {
         "kind": "weekly",
         "rate": 1.3888888888888888e-7,
-        "keep": 0.10848400556328236,
-        "readyAt": 1792409117110.0474,
+        "keep": 0,
+        "readyAt": 1792480800000,
         "continueAt": 1792497000000
       },
       "hasRoomToSpare": false
@@ -7858,8 +8038,8 @@
       "assessPace": {
         "kind": "weekly",
         "rate": 0.000001111111111111111,
-        "keep": 0.018505079825834544,
-        "readyAt": 1792467872727.273,
+        "keep": 0,
+        "readyAt": 1792479000000,
         "continueAt": 1792479000000
       },
       "hasRoomToSpare": false
@@ -7888,8 +8068,8 @@
       "assessPace": {
         "kind": "weekly",
         "rate": 2.7777777777777776e-7,
-        "keep": 0.9254729980926519,
-        "readyAt": 1792069048409.0732,
+        "keep": 0.8333712176316557,
+        "readyAt": 1792074167785.7065,
         "continueAt": 1792654800000
       },
       "hasRoomToSpare": false
@@ -7918,8 +8098,8 @@
       "assessPace": {
         "kind": "weekly",
         "rate": 1.3888888888888888e-7,
-        "keep": 0.5257393209200438,
-        "readyAt": 1792312627341.2544,
+        "keep": 0.3943044906900329,
+        "readyAt": 1792350034304.2485,
         "continueAt": 1792613400000
       },
       "hasRoomToSpare": false
@@ -7945,7 +8125,13 @@
         "rates": { "session": 0.000016666666666666667, "weekly": 1.3888888888888888e-7 },
         "isPaused": true
       },
-      "assessPace": null,
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 1.3888888888888888e-7,
+        "keep": 0.717948717948718,
+        "readyAt": 1792075145320.0847,
+        "continueAt": 1792276200000
+      },
       "hasRoomToSpare": false
     },
     {
@@ -8003,8 +8189,8 @@
       "assessPace": {
         "kind": "weekly",
         "rate": 2.7777777777777776e-7,
-        "keep": 0.16770186335403728,
-        "readyAt": 1792309619540.1475,
+        "keep": 0.07453416149068323,
+        "readyAt": 1792367152177.544,
         "continueAt": 1792452000000
       },
       "hasRoomToSpare": false
@@ -8205,7 +8391,7 @@
         "isPaused": false
       },
       "assessPace": null,
-      "hasRoomToSpare": true
+      "hasRoomToSpare": false
     },
     {
       "inputs": {
@@ -8231,8 +8417,8 @@
       "assessPace": {
         "kind": "weekly",
         "rate": 2.7777777777777776e-7,
-        "keep": 0.30876216968011133,
-        "readyAt": 1792236945682.021,
+        "keep": 0.22531293463143257,
+        "readyAt": 1792278774692.8818,
         "continueAt": 1792497000000
       },
       "hasRoomToSpare": false
@@ -8261,8 +8447,8 @@
       "assessPace": {
         "kind": "weekly",
         "rate": 0.000001111111111111111,
-        "keep": 0.10313630880579011,
-        "readyAt": 1792488381818.1821,
+        "keep": 0.08504221954161642,
+        "readyAt": 1792501472727.273,
         "continueAt": 1792563000000
       },
       "hasRoomToSpare": false
@@ -8289,7 +8475,7 @@
         "isPaused": false
       },
       "assessPace": null,
-      "hasRoomToSpare": true
+      "hasRoomToSpare": false
     },
     {
       "inputs": {
@@ -8650,7 +8836,7 @@
           "resetAt": 1792182000000,
           "runOutAt": 1792145106976.7441,
           "isMeasured": true,
-          "keep": 2.058958384735587
+          "keep": 0.24870466321243523
         }
       }
     },
@@ -8701,7 +8887,7 @@
           "resetAt": 1792129800000,
           "runOutAt": 1793731530612.2449,
           "isMeasured": true,
-          "keep": 5.523584905660377
+          "keep": 4.9575471698113205
         },
         "session": {
           "window": {
@@ -8733,7 +8919,7 @@
           "resetAt": 1792168200000,
           "runOutAt": 1792570478048.7805,
           "isMeasured": true,
-          "keep": 0.8198529411764707
+          "keep": 0.7316176470588236
         }
       }
     },
@@ -8752,7 +8938,7 @@
           "resetAt": 1792089600000,
           "runOutAt": 1820524800000,
           "isMeasured": true,
-          "keep": 32.65384615384615
+          "keep": 29.57692307692308
         },
         "session": {
           "window": {
@@ -8784,7 +8970,7 @@
           "resetAt": 1792328400000,
           "runOutAt": 1792355356097.561,
           "isMeasured": true,
-          "keep": 0.45308924485125857
+          "keep": 0.31578947368421056
         }
       }
     },
@@ -8803,7 +8989,7 @@
           "resetAt": 1792468200000,
           "runOutAt": 1792068679187.8171,
           "isMeasured": true,
-          "keep": 0.026865671641791045
+          "keep": 0
         },
         "session": {
           "window": {
@@ -8867,7 +9053,7 @@
           "resetAt": 1792337400000,
           "runOutAt": 1794029151724.138,
           "isMeasured": true,
-          "keep": 2.38495575221239
+          "keep": 2.252212389380531
         },
         "session": {
           "window": {
@@ -8899,7 +9085,7 @@
           "resetAt": 1792482600000,
           "runOutAt": 1792236819512.195,
           "isMeasured": true,
-          "keep": 0.33717579250720464
+          "keep": 0.16426512968299714
         },
         "session": {
           "window": {
@@ -8944,7 +9130,7 @@
           "resetAt": 1792497600000,
           "runOutAt": 1792077612834.2246,
           "isMeasured": true,
-          "keep": 0.10848400556328236
+          "keep": 0
         }
       }
     },
@@ -8963,7 +9149,7 @@
           "resetAt": 1792479600000,
           "runOutAt": 1792140234146.3416,
           "isMeasured": true,
-          "keep": 0.018505079825834544
+          "keep": 0
         },
         "session": {
           "window": {
@@ -8995,7 +9181,7 @@
           "resetAt": 1792655400000,
           "runOutAt": 1792208494736.842,
           "isMeasured": true,
-          "keep": 0.9254729980926519
+          "keep": 0.8333712176316557
         },
         "session": {
           "window": {
@@ -9040,7 +9226,7 @@
           "resetAt": 1792614000000,
           "runOutAt": 1792416819512.195,
           "isMeasured": true,
-          "keep": 0.5257393209200438
+          "keep": 0.3943044906900329
         }
       }
     },
@@ -9059,7 +9245,7 @@
           "resetAt": 1792276800000,
           "runOutAt": 1792242434782.6086,
           "isMeasured": true,
-          "keep": 2.579670329670329
+          "keep": 0.717948717948718
         },
         "session": {
           "window": {
@@ -9104,7 +9290,7 @@
           "resetAt": 1792104000000,
           "runOutAt": 1792482673170.7317,
           "isMeasured": true,
-          "keep": 5.773809523809524
+          "keep": 4.821428571428572
         }
       }
     },
@@ -9136,7 +9322,7 @@
           "resetAt": 1792452600000,
           "runOutAt": 1792113409756.0977,
           "isMeasured": true,
-          "keep": 0.16770186335403728
+          "keep": 0.07453416149068323
         }
       }
     },
@@ -9200,7 +9386,7 @@
           "resetAt": 1792436400000,
           "runOutAt": 1792221600000,
           "isMeasured": true,
-          "keep": 0.7779578606158833
+          "keep": 0.5834683954619125
         }
       }
     },
@@ -9219,7 +9405,7 @@
           "resetAt": 1792233600000,
           "runOutAt": 1792917307317.0732,
           "isMeasured": true,
-          "keep": 3.3360215053763445
+          "keep": 3.120967741935484
         }
       }
     },
@@ -9366,7 +9552,7 @@
           "resetAt": 1792567800000,
           "runOutAt": 1792489153846.1538,
           "isMeasured": true,
-          "keep": 1.5107869104579632
+          "keep": 1.2269630041011623
         }
       }
     },
@@ -9398,7 +9584,7 @@
           "resetAt": 1792497600000,
           "runOutAt": 1792390478048.7805,
           "isMeasured": true,
-          "keep": 0.30876216968011133
+          "keep": 0.22531293463143257
         }
       }
     },
@@ -9430,7 +9616,7 @@
           "resetAt": 1792563600000,
           "runOutAt": 1792207172093.0232,
           "isMeasured": true,
-          "keep": 0.10313630880579011
+          "keep": 0.08504221954161642
         }
       }
     },
@@ -9449,7 +9635,7 @@
           "resetAt": 1792114800000,
           "runOutAt": 1792570478048.7805,
           "isMeasured": true,
-          "keep": 1.3773148148148149
+          "keep": 1.1921296296296298
         },
         "session": {
           "window": {
@@ -9494,7 +9680,7 @@
           "resetAt": 1792105200000,
           "runOutAt": 1792419424390.244,
           "isMeasured": true,
-          "keep": 9.607692307692309
+          "keep": 7.7615384615384615
         }
       }
     },
@@ -9577,7 +9763,7 @@
           "resetAt": 1792114800000,
           "runOutAt": 1792530965853.6584,
           "isMeasured": true,
-          "keep": 1.2939814814814816
+          "keep": 1.1087962962962965
         }
       }
     },
@@ -9596,7 +9782,7 @@
           "resetAt": 1792580400000,
           "runOutAt": 1793775600000,
           "isMeasured": true,
-          "keep": 1.915110851808635
+          "keep": 1.8450991831972
         },
         "session": {
           "window": {
@@ -9628,7 +9814,7 @@
           "resetAt": 1792152000000,
           "runOutAt": 1792232429268.2927,
           "isMeasured": true,
-          "keep": 4.094405594405595
+          "keep": 2.29095904095904
         },
         "session": {
           "window": {
@@ -9673,7 +9859,7 @@
           "resetAt": 1792285800000,
           "runOutAt": 1794757800000,
           "isMeasured": true,
-          "keep": 5.368852459016394
+          "keep": 5.040983606557378
         }
       }
     },
@@ -9705,7 +9891,7 @@
           "resetAt": 1792365600000,
           "runOutAt": 1792574868292.6829,
           "isMeasured": true,
-          "keep": 3.894789579158317
+          "keep": 3.654308617234469
         }
       }
     },
@@ -9788,7 +9974,7 @@
           "resetAt": 1792255200000,
           "runOutAt": 1793726400000,
           "isMeasured": true,
-          "keep": 5.5476190476190474
+          "keep": 5.166666666666668
         }
       }
     }
@@ -9838,9 +10024,9 @@
         "resetAt": 1792182000000,
         "runOutAt": 1792145106976.7441,
         "isMeasured": true,
-        "keep": 2.058958384735587
+        "keep": 0.24870466321243523
       },
-      "expected": false
+      "expected": true
     },
     {
       "forecast": {
@@ -9902,7 +10088,7 @@
         "resetAt": 1792129800000,
         "runOutAt": 1793731530612.2449,
         "isMeasured": true,
-        "keep": 5.523584905660377
+        "keep": 4.9575471698113205
       },
       "expected": false
     },
@@ -9918,7 +10104,7 @@
         "resetAt": 1792168200000,
         "runOutAt": 1792570478048.7805,
         "isMeasured": true,
-        "keep": 0.8198529411764707
+        "keep": 0.7316176470588236
       },
       "expected": true
     },
@@ -9950,7 +10136,7 @@
         "resetAt": 1792089600000,
         "runOutAt": 1820524800000,
         "isMeasured": true,
-        "keep": 32.65384615384615
+        "keep": 29.57692307692308
       },
       "expected": false
     },
@@ -9966,7 +10152,7 @@
         "resetAt": 1792328400000,
         "runOutAt": 1792355356097.561,
         "isMeasured": true,
-        "keep": 0.45308924485125857
+        "keep": 0.31578947368421056
       },
       "expected": true
     },
@@ -9998,7 +10184,7 @@
         "resetAt": 1792468200000,
         "runOutAt": 1792068679187.8171,
         "isMeasured": true,
-        "keep": 0.026865671641791045
+        "keep": 0
       },
       "expected": true
     },
@@ -10062,7 +10248,7 @@
         "resetAt": 1792337400000,
         "runOutAt": 1794029151724.138,
         "isMeasured": true,
-        "keep": 2.38495575221239
+        "keep": 2.252212389380531
       },
       "expected": false
     },
@@ -10094,7 +10280,7 @@
         "resetAt": 1792482600000,
         "runOutAt": 1792236819512.195,
         "isMeasured": true,
-        "keep": 0.33717579250720464
+        "keep": 0.16426512968299714
       },
       "expected": true
     },
@@ -10126,7 +10312,7 @@
         "resetAt": 1792497600000,
         "runOutAt": 1792077612834.2246,
         "isMeasured": true,
-        "keep": 0.10848400556328236
+        "keep": 0
       },
       "expected": true
     }

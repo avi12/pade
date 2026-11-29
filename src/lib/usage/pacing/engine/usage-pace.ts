@@ -6,10 +6,13 @@
 // there is no usage level below which it looks away. Each paced window answers
 // one question: what share of its current spend can the account keep?
 //
-//     affordable = (100% - used) / time left
+//     affordable = (budget - used) / time left
 //     allowance  = ALLOWANCE - (used - even spend so far), within 0..ALLOWANCE
 //     may spend  = affordable + allowance / payout time
 //     keep       = may spend / pace
+//
+// The budget is the whole of a session window, but the weekly one keeps
+// WEEKLY_HEADROOM spare: its even spend climbs to 90% by the reset, not 100%.
 //
 // The allowance is the room for bursts. An even spend climbs through nights and
 // breaks while nothing is spent, so idle hours refill it (up to ALLOWANCE), and
@@ -77,6 +80,13 @@ const SESSION_WINDOW_MS = 5 * 60 * 60_000;
 const WINDOW_MS: Record<PacedWindowKind, number> = {
   [PacedWindowKind.enum.session]: SESSION_WINDOW_MS,
   [PacedWindowKind.enum.weekly]: WEEKLY_WINDOW_MS
+};
+/** How much of each window pacing spreads to its reset: the weekly one keeps
+ *  this headroom spare at the end of the week, for whatever comes up late. */
+const WEEKLY_HEADROOM_PERCENTAGE = 10;
+const PACED_BUDGET_PERCENTAGE: Record<PacedWindowKind, number> = {
+  [PacedWindowKind.enum.session]: FULL_PERCENTAGE,
+  [PacedWindowKind.enum.weekly]: FULL_PERCENTAGE - WEEKLY_HEADROOM_PERCENTAGE
 };
 /** The burst allowance: how far ahead of an even spend a window may run, in
  *  percent of the window, before the overspend has to be paid back. */
@@ -331,10 +341,11 @@ type PacedWindow = NonNullable<ReturnType<typeof pacedWindow>>;
  *  with `used` spent by then (see the top of this file). */
 function maySpendAt({ paced, used, at }: { paced: PacedWindow; used: number; at: number }) {
   const length = WINDOW_MS[paced.kind];
+  const budget = PACED_BUDGET_PERCENTAGE[paced.kind];
   const elapsed = Math.min(length, Math.max(0, at - (paced.resetAt - length)));
-  const even = (elapsed / length) * FULL_PERCENTAGE;
+  const even = (elapsed / length) * budget;
   const allowance = Math.min(ALLOWANCE_PERCENTAGE, Math.max(0, ALLOWANCE_PERCENTAGE - (used - even)));
-  const affordable = (FULL_PERCENTAGE - used) / (paced.freeAt - at);
+  const affordable = Math.max(0, budget - used) / (paced.freeAt - at);
   return Math.max(0, affordable + allowance / (PAYOUT_SHARE * length));
 }
 
