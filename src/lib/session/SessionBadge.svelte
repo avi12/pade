@@ -3,9 +3,12 @@
 
   // Reusable across the terminal session and, later, every node in the agent
   // tree - one place defines how a session's state looks and reads.
-  const { status, label }: {
+  const { status, label, pausedNote }: {
     status: SessionStatus;
     label?: string;
+    /** Set while usage pacing has paused the session: said in place of its
+     *  status, so a pause never reads as done and waiting on you. */
+    pausedNote?: string;
   } = $props();
 
   const STATUS_TEXT: Record<SessionStatus, string> = {
@@ -17,12 +20,12 @@
 </script>
 
 <!-- <output> carries role="status" + aria-live="polite" natively (rule 7). -->
-<output class="badge {status}">
+<output class="badge {status}" class:paused={pausedNote !== undefined}>
   <span class="dot"></span>
   {#if label}
     <span class="label">{label}</span>
   {/if}
-  <span class="state">{STATUS_TEXT[status]}</span>
+  <span class="state">{pausedNote ?? STATUS_TEXT[status]}</span>
 </output>
 
 <style>
@@ -94,6 +97,19 @@
 
     &.exited .dot {
       background: var(--on-surface-variant);
+    }
+
+    /* Paused by usage pacing: a steady warning dot and its note, whatever
+       the agent's own status - it continues on its own. */
+    &.paused .dot {
+      background: var(--warning);
+      box-shadow: none;
+      animation: none;
+    }
+
+    &.paused .state {
+      color: var(--warning);
+      text-shadow: none;
     }
   }
 </style>

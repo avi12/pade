@@ -2,6 +2,7 @@
   import Icon from "@/lib/Icon.svelte";
   import ModelChip from "@/lib/model/readout/ModelChip.svelte";
   import SessionBadge from "@/lib/session/SessionBadge.svelte";
+  import { pacingPause } from "@/lib/stores/usage/pacingPause.svelte";
   import type { AgentSession, SessionStatus } from "@/lib/types/agent";
   import { beginReorder } from "@/lib/ui/drag/reorder/drag-reorder";
   import { Axis } from "@/lib/ui/drag/reorder/reorder-types";
@@ -24,6 +25,7 @@
     ondraghint?: (hint: DragHint | null) => void;
   } = $props();
 
+  const pause = $derived(pacingPause(session.id));
   const label = $derived.by(() => {
     if (session.branch) {
       return `${session.agent.label} · ${session.branch}`;
@@ -64,7 +66,7 @@
     });
   }}
 >
-  <SessionBadge {label} {status} />
+  <SessionBadge {label} pausedNote={pause?.note} {status} />
   <div class="trailing">
     <ModelChip {session} />
     {#if isRemovable}

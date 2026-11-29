@@ -1,0 +1,32 @@
+// Whether usage pacing has paused a session, in the words every surface shows
+// it with - the rail's row, its head's count and the pane's status - so a
+// paused session never reads as one that finished and waits on you.
+
+import { pacingStatus } from "@/lib/stores/usage/usagePacing.svelte";
+import { spokenTime } from "@/lib/usage/pacing/engine/pacing-policy";
+
+const PAUSED_NOTE = "Paused by usage pacing";
+const STEP_FINISHING_NOTE = "finishing its step first";
+
+/** A session pacing paused: when it continues on its own, spoken (empty while
+ *  it is still finishing its step), and the sentence that says so - null when
+ *  pacing hasn't paused it (reactive). */
+export function pacingPause(id: string) {
+  const status = pacingStatus(id);
+  if (status?.isStopped !== true) {
+    return null;
+  }
+
+  const until =
+    status.continuesAt === null
+      ? ""
+      : spokenTime({
+          time: status.continuesAt,
+          now: Date.now()
+        });
+  const note = until === "" ? `${PAUSED_NOTE} - ${STEP_FINISHING_NOTE}` : `${PAUSED_NOTE} - continues around ${until}`;
+  return {
+    until,
+    note
+  };
+}

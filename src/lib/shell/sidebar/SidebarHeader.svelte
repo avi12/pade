@@ -1,7 +1,7 @@
 <script lang="ts">
   import Icon from "@/lib/Icon.svelte";
   import { Command, sendMessage } from "@/lib/ipc/messaging";
-  import { NEEDS_YOU } from "@/lib/shell/sidebar/chats/chat-activity";
+  import { NEEDS_YOU, PAUSED } from "@/lib/shell/sidebar/chats/chat-activity";
   import { WindowMode } from "@/lib/types/window";
   import { rovingMenu } from "@/lib/ui/keyboard/roving-menu";
   import { formatCount } from "@/lib/util/format";
@@ -15,7 +15,7 @@
   // workspace, or spawn an empty window or the agents dashboard) and the
   // button that folds the rail to a strip and back. Folded, only that button
   // shows.
-  const { onswitch, onopenthrowaway, workingCount, needsYouCount, isCollapsed, ontogglecollapse }: {
+  const { onswitch, onopenthrowaway, workingCount, needsYouCount, pausedCount, isCollapsed, ontogglecollapse }: {
     onswitch?: ActionsProps["onswitch"];
     /** Start a throwaway workspace in this window. */
     onopenthrowaway: () => void;
@@ -23,6 +23,8 @@
     workingCount: number;
     /** How many chats across the rail wait on the user. */
     needsYouCount: number;
+    /** How many chats across the rail usage pacing paused. */
+    pausedCount: number;
     /** The rail is folded to a strip. */
     isCollapsed: boolean;
     ontogglecollapse: () => void;
@@ -64,6 +66,10 @@
         <span class="working">{formatCount(workingCount)} working</span>
         ·
         <span class="needs-you">{formatCount(needsYouCount)} {needsYouNoun}</span>
+        {#if pausedCount > 0}
+          ·
+          <span class="paused">{formatCount(pausedCount)} {PAUSED}</span>
+        {/if}
       </p>
     </div>
     <button

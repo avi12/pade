@@ -5,17 +5,21 @@
 
 import type { SidebarChat } from "@/lib/session/chats/chat-registry";
 import { sessionStatus } from "@/lib/stores/session/sessions.svelte";
+import { pacingPause } from "@/lib/stores/usage/pacingPause.svelte";
 import { SessionStatus } from "@/lib/types/agent";
 
 export const ChatActivity = {
   WORKING: "working",
   NEEDS_YOU: "needs-you",
+  PAUSED: "paused",
   IDLE: "idle"
 } as const;
 export type ChatActivity = (typeof ChatActivity)[keyof typeof ChatActivity];
 
 /** What a chat waiting on the user says, on its row and in the rail's head. */
 export const NEEDS_YOU = "needs you";
+/** What a chat usage pacing paused says, on its row and in the rail's head. */
+export const PAUSED = "paused";
 
 /** How many chats a project lists before the rest wait behind "Show N more". */
 const SHOWN_CHAT_LIMIT = 5;
@@ -26,12 +30,26 @@ export function chatStatus(chat: Pick<SidebarChat, "id" | "status">) {
   return chat.status ?? sessionStatus(chat.id);
 }
 
-/** What a chat is doing: a live agent at its prompt waits on the user, one
- *  starting up or mid-turn is working, and anything not running is idle. */
-export function chatActivity({ isLive, status }: { isLive: boolean; status: SessionStatus }) {
+/** What a chat is doing: a live agent usage pacing paused is paused (it
+ *  continues on its own, nothing waits on the user), one at its prompt waits
+ *  on the user, one starting up or mid-turn is working, and anything not
+ *  running is idle. */
+export function chatActivity({
+  isLive,
+  status,
+  isPaused = false
+}: {
+  isLive: boolean;
+  status: SessionStatus;
+  isPaused?: boolean;
+}) {
   const isInactive = !isLive || status === SessionStatus.enum.exited;
   if (isInactive) {
     return ChatActivity.IDLE;
+  }
+
+  if (isPaused) {
+    return ChatActivity.PAUSED;
   }
 
   if (status === SessionStatus.enum.ready) {
@@ -41,11 +59,26 @@ export function chatActivity({ isLive, status }: { isLive: boolean; status: Sess
   return ChatActivity.WORKING;
 }
 
-/** How many of `activities` are working and how many wait on the user. */
+/** What a rail chat is doing now, read from its status and its pacing
+ *  (reactive). */
+export function liveChatActivity(chat: Pick<SidebarChat, "id" | "isLive" | "status">) {
+  return chatActivity({
+    isLive: chat.isLive,
+    status: chatStatus(chat),
+    isPaused: pacingPause(chat.id) !== null
+  });
+}
+
+/** How many of `activities` are working, wait on the user, and are paused. */
 export function activityCounts(activities: Iterable<ChatActivity>) {
   let working = 0;
   let needsYou = 0;
+  let paused = 0;
   for (const activity of activities) {
+    if (activity === ChatActivity.PAUSED) {
+      paused += 1;
+    }
+
     if (activity === ChatActivity.WORKING) {
       working += 1;
     }
@@ -57,7 +90,8 @@ export function activityCounts(activities: Iterable<ChatActivity>) {
 
   return {
     working,
-    needsYou
+    needsYou,
+    paused
   };
 }
 

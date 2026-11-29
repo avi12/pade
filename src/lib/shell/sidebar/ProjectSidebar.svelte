@@ -6,7 +6,7 @@
   import { sendSettingsMessage } from "@/lib/settings/settings-requests";
   import { settings } from "@/lib/settings/settings.svelte";
   import { PROJECT_SEARCH_ID } from "@/lib/shell/shortcuts/window-shortcut-actions";
-  import { activityCounts, chatActivity, chatStatus } from "@/lib/shell/sidebar/chats/chat-activity";
+  import { activityCounts, liveChatActivity } from "@/lib/shell/sidebar/chats/chat-activity";
   import type { ChatPick, ConversationPick } from "@/lib/shell/sidebar/chats/chat-click";
   import {
     firstListedProject,
@@ -131,10 +131,7 @@
   // the head's totals, whatever the search narrows.
   const counts = $derived(
     activityCounts(
-      groups.flatMap(group => group.chats.map(chat => chatActivity({
-        isLive: chat.isLive,
-        status: chatStatus(chat)
-      })))
+      groups.flatMap(group => group.chats.map(chat => liveChatActivity(chat)))
     )
   );
 
@@ -247,6 +244,7 @@
     ontogglecollapse={() => {
       isCollapsed = !isCollapsed;
     }}
+    pausedCount={counts.paused}
     workingCount={counts.working}
   />
 

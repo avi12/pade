@@ -32,6 +32,23 @@ describe("chatActivity", () => {
     ).toBe(ChatActivity.WORKING);
   });
 
+  it("reads a live agent usage pacing paused as paused, whatever its status", () => {
+    expect(
+      chatActivity({
+        isLive: true,
+        status: SessionStatus.enum.ready,
+        isPaused: true
+      })
+    ).toBe(ChatActivity.PAUSED);
+    expect(
+      chatActivity({
+        isLive: true,
+        status: SessionStatus.enum.working,
+        isPaused: true
+      })
+    ).toBe(ChatActivity.PAUSED);
+  });
+
   it("reads anything not running as idle", () => {
     expect(
       chatActivity({
@@ -49,12 +66,19 @@ describe("chatActivity", () => {
 });
 
 describe("activityCounts", () => {
-  it("counts the working chats and the ones waiting on the user", () => {
+  it("counts the working chats, the ones waiting on the user and the paused ones", () => {
     expect(
-      activityCounts([ChatActivity.WORKING, ChatActivity.NEEDS_YOU, ChatActivity.IDLE, ChatActivity.NEEDS_YOU])
+      activityCounts([
+        ChatActivity.WORKING,
+        ChatActivity.NEEDS_YOU,
+        ChatActivity.IDLE,
+        ChatActivity.NEEDS_YOU,
+        ChatActivity.PAUSED
+      ])
     ).toEqual({
       working: 1,
-      needsYou: 2
+      needsYou: 2,
+      paused: 1
     });
   });
 });

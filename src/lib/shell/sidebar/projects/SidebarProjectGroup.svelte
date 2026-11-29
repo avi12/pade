@@ -14,7 +14,7 @@
 <script lang="ts">
   import Icon from "@/lib/Icon.svelte";
   import type { SidebarProject } from "@/lib/session/chats/chat-registry";
-  import { activityCounts, chatActivity, chatStatus } from "@/lib/shell/sidebar/chats/chat-activity";
+  import { activityCounts, liveChatActivity } from "@/lib/shell/sidebar/chats/chat-activity";
   import ProjectChatList from "@/lib/shell/sidebar/chats/ProjectChatList.svelte";
   import { displayName } from "@/lib/util/paths";
   import { isNewWindowClick } from "@/lib/workspace/open-windows";
@@ -106,10 +106,7 @@
   });
   const counts = $derived(
     activityCounts(
-      group.chats.map(chat => chatActivity({
-        isLive: chat.isLive,
-        status: chatStatus(chat)
-      }))
+      group.chats.map(chat => liveChatActivity(chat))
     )
   );
   const caretLabel = $derived.by(() => {

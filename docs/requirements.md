@@ -359,7 +359,9 @@ writes.
   doubling each further step up to 45 s), then **wrap up** - its next tool call
   is refused with "finish now with what you have and report back". While the
   account must shed 30% or more, **no new subagents** start on it (the spawn is
-  refused with a reason the parent can act on). As room comes back on every
+  refused with a reason the parent can act on: the account is spending faster
+  than its budget, the limit is not close, so it carries on itself without
+  subagents rather than stop and wait). As room comes back on every
   session of the account, each hold halves until it lifts
   (`lib/usage/pacing/engine/subagent-steps.ts`, `account-round.ts`). A session pacing
   is **stopping** (stop or rest, until it has stopped) has every tool call -

@@ -4,13 +4,12 @@
   import { runningModelLook } from "@/lib/model/readout/running-model";
   import AgentStatusGlyph from "@/lib/session/AgentStatusGlyph.svelte";
   import type { SidebarChat } from "@/lib/session/chats/chat-registry";
-  import { ChatActivity, chatActivity, chatStatus, NEEDS_YOU } from "@/lib/shell/sidebar/chats/chat-activity";
+  import { ChatActivity, chatStatus, liveChatActivity, NEEDS_YOU, PAUSED } from "@/lib/shell/sidebar/chats/chat-activity";
   import ProjectChatMenu, { STOP_SESSION } from "@/lib/shell/sidebar/chats/ProjectChatMenu.svelte";
   import { sessionModel } from "@/lib/stores/agent/context.svelte";
-  import { pacingStatus } from "@/lib/stores/usage/usagePacing.svelte";
+  import { pacingPause } from "@/lib/stores/usage/pacingPause.svelte";
   import type { RecordedConversation } from "@/lib/types/chat-storage";
   import { truncationTooltip } from "@/lib/ui/tooltip/truncation-tooltip";
-  import { spokenTime } from "@/lib/usage/pacing/engine/pacing-policy";
   import { formatAge } from "@/lib/util/format";
   import { isNewWindowClick } from "@/lib/workspace/open-windows";
 
@@ -44,10 +43,8 @@
   } = $props();
 
   const ELSEWHERE_NOTE = "Running in another window";
-  const PAUSED_NOTE = "Paused by usage pacing";
-  const STEP_FINISHING_NOTE = "finishing its step first";
   const isElsewhere = $derived(chat.windowLabel !== undefined);
-  const pacing = $derived(pacingStatus(chat.id));
+  const pause = $derived(pacingPause(chat.id));
   // The model and effort in words, for the tooltip.
   const modelNote = $derived.by(() => {
     const running = sessionModel(chat.id);
@@ -59,34 +56,13 @@
       running
     }).label;
   });
-  const isPaused = $derived(chat.isLive && !isElsewhere && pacing?.isStopped === true);
+  const isPaused = $derived(chat.isLive && !isElsewhere && pause !== null);
   // When it continues on its own - the time the pause strip on its pane names.
-  const pausedUntil = $derived.by(() => {
-    const continuesAt = pacing?.continuesAt ?? null;
-    if (continuesAt === null) {
-      return "";
-    }
-
-    return spokenTime({
-      time: continuesAt,
-      now: Date.now()
-    });
-  });
-  const pausedNote = $derived.by(() => {
-    if (pausedUntil === "") {
-      return `${PAUSED_NOTE} - ${STEP_FINISHING_NOTE}`;
-    }
-
-    return `${PAUSED_NOTE} - continues around ${pausedUntil}`;
-  });
+  const pausedUntil = $derived(pause?.until ?? "");
+  const pausedNote = $derived(pause?.note ?? "");
   const isStoppable = $derived(chat.isLive && !isElsewhere);
   const status = $derived(chatStatus(chat));
-  const activity = $derived(
-    chatActivity({
-      isLive: chat.isLive,
-      status
-    })
-  );
+  const activity = $derived(liveChatActivity(chat));
   // What the row says it is doing: a chat waiting on you says so, an idle one
   // how long ago it last moved (when that is known), a working one nothing -
   // its dot says it.
@@ -104,6 +80,10 @@
   const statusText = $derived.by(() => {
     if (activity === ChatActivity.NEEDS_YOU) {
       return NEEDS_YOU;
+    }
+
+    if (activity === ChatActivity.PAUSED) {
+      return PAUSED;
     }
 
     if (activity === ChatActivity.IDLE) {
@@ -339,6 +319,10 @@
 
     &.needs-you {
       color: var(--warning);
+    }
+
+    &.paused {
+      color: var(--on-surface-variant);
     }
 
     &[hidden] {
