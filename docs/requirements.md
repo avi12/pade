@@ -310,7 +310,13 @@ writes.
   the **weekly** one) answers one question, from the first percent on: what
   share of its current spend can the account keep
   (`lib/usage/pacing/engine/usage-pace.ts`)? The **affordable pace** is what is
-  left over the time left until the reset. On top of it sits a **burst
+  left over the time left until the reset - of the whole session window, but
+  of only 90% of the weekly one, which keeps a **10% headroom** spare at the
+  end of the week (its even spend climbs to 90% by the reset). An effort or
+  model step is taken only when it alone saves the share the account must
+  shed; a deeper shed goes straight to rests, since a notch at a time leaves
+  the account over pace for the hours its pace takes to be measured again.
+  On top of it sits a **burst
   allowance** of 10% of the window: the room left between what is used and an
   even spend so far, within 0 to 10%. Nights and breaks refill it, and every
   rise in usage - from any session on the account - drains it, paid out over 8
