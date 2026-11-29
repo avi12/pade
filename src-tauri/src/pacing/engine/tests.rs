@@ -93,6 +93,15 @@ fn choice(can_effort: bool, can_model: bool) -> ChoiceFacts {
     }
 }
 
+/// A choice whose every step saves all of its load, so a step covers any shed.
+fn covering_choice(can_effort: bool, can_model: bool) -> ChoiceFacts {
+    ChoiceFacts {
+        effort_saving: Fraction::WHOLE,
+        model_saving: Fraction::WHOLE,
+        ..choice(can_effort, can_model)
+    }
+}
+
 /// A session pacing has stepped down, going back at `restore_at`.
 fn stepped_down(id: &str, load: f64, restore_at: EpochMilliseconds) -> SessionFacts {
     let mut stepped = session(id);
@@ -104,7 +113,7 @@ fn stepped_down(id: &str, load: f64, restore_at: EpochMilliseconds) -> SessionFa
             model: Some("opus".to_string()),
             effort: Some("xhigh".to_string()),
         }),
-        ..choice(true, true)
+        ..covering_choice(true, true)
     });
     stepped
 }
@@ -308,7 +317,7 @@ fn a_session_with_room_left_to_spend_rests_rather_than_stops() {
 #[test]
 fn effort_steps_down_first() {
     let mut stepping = session("a");
-    stepping.choice = Some(choice(true, true));
+    stepping.choice = Some(covering_choice(true, true));
     let outcome = run(
         vec![stepping],
         &session_account(HIGH_PERCENT),
@@ -318,9 +327,21 @@ fn effort_steps_down_first() {
 }
 
 #[test]
+fn a_shed_no_single_step_covers_goes_straight_to_a_rest() {
+    let mut stepping = session("a");
+    stepping.choice = Some(choice(true, true));
+    let outcome = run(
+        vec![stepping],
+        &session_account(HIGH_PERCENT),
+        &measured(HIGH_PERCENT, 1.0),
+    );
+    assert_eq!(steps(&outcome), only("a", ObservedKind::Rest));
+}
+
+#[test]
 fn the_model_steps_down_once_effort_has_nowhere_to_go() {
     let mut stepping = session("a");
-    stepping.choice = Some(choice(false, true));
+    stepping.choice = Some(covering_choice(false, true));
     let outcome = run(
         vec![stepping],
         &session_account(HIGH_PERCENT),

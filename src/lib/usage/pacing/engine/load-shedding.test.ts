@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   costWeight,
+  coversShed,
   lightestToRestore,
   measuredPerEstimated,
   planShedding,
@@ -125,6 +126,38 @@ describe("sessionLoad", () => {
         subagents: 0
       })
     ).toBe(1);
+  });
+});
+
+describe("coversShed", () => {
+  it("takes an effort or model step only when it saves the whole shed on its own", () => {
+    expect(
+      coversShed({
+        saving: 0.3,
+        shed: 0.2
+      })
+    ).toBe(true);
+    expect(
+      coversShed({
+        saving: 0.3,
+        shed: 0.8
+      })
+    ).toBe(false);
+  });
+
+  it("lets any saving step go first while the shed is unknown, never a step that saves nothing", () => {
+    expect(
+      coversShed({
+        saving: 0.1,
+        shed: null
+      })
+    ).toBe(true);
+    expect(
+      coversShed({
+        saving: 0,
+        shed: null
+      })
+    ).toBe(false);
   });
 });
 

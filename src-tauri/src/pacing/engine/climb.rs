@@ -6,8 +6,8 @@ use crate::pacing::account_round::{
     is_throttling, plan_round, OverPace, PlanRoundParams, SessionReport, WindowReport,
 };
 use crate::pacing::engine::{
-    is_stepped_down, next_step_saving, Assessment, EngineMemory, Pass, PauseStep, Round,
-    RELEASE_SPACING, ROUND_LEADER,
+    is_effort_step_enough, is_model_step_enough, is_stepped_down, next_step_saving, Assessment,
+    EngineMemory, Pass, PauseStep, Round, RELEASE_SPACING, ROUND_LEADER,
 };
 use crate::pacing::facts::{Decision, SessionFacts, SessionId};
 use crate::pacing::load_shedding::{lightest_to_restore, shed_fraction};
@@ -80,7 +80,7 @@ impl<'a> Pass<'a> {
         let session = &live.facts;
         let over_pace = assessment.binding.as_ref().map(|binding| OverPace {
             shed: shed_fraction(binding.keep),
-            saving: next_step_saving(session.choice.as_ref()),
+            saving: next_step_saving(session.choice.as_ref(), shed_fraction(binding.keep)),
         });
         SessionReport {
             id: session.id.as_str().to_string(),
@@ -116,32 +116,30 @@ impl<'a> Pass<'a> {
         let assessment = self.assessment_of(id)?;
         let binding = assessment.binding.as_ref()?;
         let session = &assessment.live.facts;
-        let can_step_down = session.choice.as_ref().map(|choice| choice.can_step_down);
+        let shed = shed_fraction(binding.keep);
+        let choice = session.choice.as_ref();
         for step in PacingStep::ORDER {
-            let taken =
-                match step {
-                    PacingStep::Effort => can_step_down
-                        .is_some_and(|can| can.can_lower_effort)
-                        .then(|| Decision::StepEffortDown {
-                            session: session.id.clone(),
-                        }),
-                    PacingStep::Model => {
-                        can_step_down
-                            .is_some_and(|can| can.can_lower_model)
-                            .then(|| Decision::StepModelDown {
-                                session: session.id.clone(),
-                            })
-                    }
-                    PacingStep::Rest | PacingStep::Stop => match self.pause_step(PauseStepParams {
-                        step,
-                        session,
-                        binding,
-                    }) {
-                        PauseStep::BetweenRests => return None,
-                        PauseStep::Take(decision) => Some(decision),
-                        PauseStep::Pass => None,
-                    },
-                };
+            let taken = match step {
+                PacingStep::Effort => choice
+                    .is_some_and(|choice| is_effort_step_enough(choice, shed))
+                    .then(|| Decision::StepEffortDown {
+                        session: session.id.clone(),
+                    }),
+                PacingStep::Model => choice
+                    .is_some_and(|choice| is_model_step_enough(choice, shed))
+                    .then(|| Decision::StepModelDown {
+                        session: session.id.clone(),
+                    }),
+                PacingStep::Rest | PacingStep::Stop => match self.pause_step(PauseStepParams {
+                    step,
+                    session,
+                    binding,
+                }) {
+                    PauseStep::BetweenRests => return None,
+                    PauseStep::Take(decision) => Some(decision),
+                    PauseStep::Pass => None,
+                },
+            };
             if taken.is_some() {
                 return taken;
             }

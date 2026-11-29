@@ -26,7 +26,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::pacing::account_round::{RoundPlan, SubagentSteps};
 use crate::pacing::facts::{AccountKey, AgentId, ChoiceFacts, Decision, SessionFacts, SessionId};
-use crate::pacing::load_shedding::{Load, RestoreCandidate};
+use crate::pacing::load_shedding::{covers_shed, Load, RestoreCandidate};
 use crate::pacing::registry::LiveSession;
 use crate::pacing::samples::SampleBook;
 use crate::pacing::units::{EpochMilliseconds, Fraction, SpanMilliseconds};
@@ -234,14 +234,24 @@ fn total_load(session: &SessionFacts) -> Load {
 }
 
 /// What the session's next step would save, as a fraction of its own load -
-/// the same first step a climb takes: an effort or model step priced by its
-/// cost weight, a rest or stop saving all of it while it lasts.
-fn next_step_saving(choice: Option<&ChoiceFacts>) -> Fraction {
+/// the same first step a climb takes: an effort or model step that covers the
+/// shed (`covers_shed`), else a rest or stop, saving all of it while it lasts.
+fn next_step_saving(choice: Option<&ChoiceFacts>, shed: Option<Fraction>) -> Fraction {
     match choice {
-        Some(choice) if choice.can_step_down.can_lower_effort => choice.effort_saving,
-        Some(choice) if choice.can_step_down.can_lower_model => choice.model_saving,
+        Some(choice) if is_effort_step_enough(choice, shed) => choice.effort_saving,
+        Some(choice) if is_model_step_enough(choice, shed) => choice.model_saving,
         Some(_) | None => Fraction::WHOLE,
     }
+}
+
+/// Whether a session can turn its effort down a notch and that alone covers the shed.
+pub(super) fn is_effort_step_enough(choice: &ChoiceFacts, shed: Option<Fraction>) -> bool {
+    choice.can_step_down.can_lower_effort && covers_shed(choice.effort_saving, shed)
+}
+
+/// Whether a session can move to a cheaper model and that alone covers the shed.
+pub(super) fn is_model_step_enough(choice: &ChoiceFacts, shed: Option<Fraction>) -> bool {
+    choice.can_step_down.can_lower_model && covers_shed(choice.model_saving, shed)
 }
 
 #[cfg(test)]

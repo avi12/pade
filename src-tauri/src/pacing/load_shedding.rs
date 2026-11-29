@@ -201,6 +201,17 @@ pub fn shed_fraction(keep: Fraction) -> Option<Fraction> {
     (fraction > 0.0).then(|| Fraction::new(fraction.min(1.0)))
 }
 
+/// Whether an effort or model step saving `saving` of a session's load is worth
+/// taking against the `shed` its account must lose: one that can't cover it
+/// alone would leave the account over pace for the hours its pace takes to be
+/// measured again, a notch at a time, so the shed goes to rests instead. With
+/// the shed unknown, any step that saves something goes first.
+#[must_use]
+pub fn covers_shed(saving: Fraction, shed: Option<Fraction>) -> bool {
+    let is_saving = saving.get() > 0.0;
+    is_saving && shed.is_none_or(|shed| saving.get() >= shed.get())
+}
+
 /// One session that could take a step, and what that step would save. `Id` says
 /// whose step it is.
 #[derive(Debug, Clone, PartialEq)]

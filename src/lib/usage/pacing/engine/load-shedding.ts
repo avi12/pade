@@ -112,6 +112,15 @@ export function shedFraction(keep: number) {
   return fraction > 0 ? Math.min(1, fraction) : null;
 }
 
+/** Whether an effort or model step saving `saving` of a session's load is worth
+ *  taking against the `shed` its account must lose: one that can't cover it
+ *  alone would leave the account over pace for the hours its pace takes to be
+ *  measured again, a notch at a time, so the shed goes to rests instead. With
+ *  the shed unknown, any step that saves something goes first. */
+export function coversShed({ saving, shed }: { saving: number; shed: number | null }) {
+  return saving > 0 && (shed === null || saving >= shed);
+}
+
 /** One session that could take a step, and what that step would save. */
 export interface ShedCandidate {
   id: string;

@@ -87,6 +87,7 @@ import { isThrottling } from "@/lib/usage/pacing/engine/account-round";
 import type { RoundPlan } from "@/lib/usage/pacing/engine/account-round";
 import {
   costWeight,
+  coversShed,
   lightestToRestore,
   measuredPerEstimated,
   sessionLoad,
@@ -1219,8 +1220,18 @@ export function createUsagePacing(host: PacingHost) {
 
   // Take the first step that still has somewhere to go.
   async function climb({ session, binding }: { session: AgentSession; binding: PaceBinding }) {
+    const shed = shedFraction(binding.keep);
     for (const step of PACING_STEP_ORDER) {
       if (MODEL_STEPS.has(step)) {
+        const isWorthStepping = isModelStepEnough({
+          session,
+          step,
+          shed
+        });
+        if (!isWorthStepping) {
+          continue;
+        }
+
         const hasStepped = await stepModel({
           session,
           binding,
@@ -1336,38 +1347,79 @@ export function createUsagePacing(host: PacingHost) {
     });
   }
 
-  // What the session's next step would save, as a fraction of its own load -
-  // the same first step `climb` takes: an effort or model step priced by its
-  // cost weight, a rest or stop saving all of it while it lasts.
-  function nextStepSaving(session: AgentSession) {
+  // What an effort or model step would save, as a fraction of the session's
+  // own load, priced by its cost weight - 0 when it has nowhere to go or what
+  // the session runs is unknown.
+  function modelStepSaving({ session, step }: { session: AgentSession; step: PacingStep }) {
     const running = sessionModel(session.id);
+    if (running === null) {
+      return 0;
+    }
+
     const options = modelOptions(session.agent.command);
+    const next =
+      step === PacingStep.enum.effort
+        ? lowerEffortChoice({
+            model: running.id,
+            effort: running.effort ?? null,
+            options
+          })
+        : cheaperModelChoice({
+            model: running.id,
+            options
+          });
+    if (next === null) {
+      return 0;
+    }
+
+    return (
+      1 -
+      costWeight(next) /
+        costWeight({
+          model: running.id,
+          effort: running.effort ?? undefined
+        })
+    );
+  }
+
+  function isModelStepEnough({
+    session,
+    step,
+    shed
+  }: {
+    session: AgentSession;
+    step: PacingStep;
+    shed: number | null;
+  }) {
+    return coversShed({
+      saving: modelStepSaving({
+        session,
+        step
+      }),
+      shed
+    });
+  }
+
+  // What the session's next step would save, as a fraction of its own load -
+  // the same first step `climb` takes: an effort or model step that covers the
+  // shed, else a rest or stop, saving all of it while it lasts.
+  function nextStepSaving({ session, shed }: { session: AgentSession; shed: number | null }) {
     for (const step of PACING_STEP_ORDER) {
       if (!MODEL_STEPS.has(step)) {
         return 1;
       }
 
-      if (running === null) {
-        continue;
-      }
-
-      const current = {
-        model: running.id,
-        effort: running.effort ?? undefined
-      };
-      const next =
-        step === PacingStep.enum.effort
-          ? lowerEffortChoice({
-              model: running.id,
-              effort: running.effort ?? null,
-              options
-            })
-          : cheaperModelChoice({
-              model: running.id,
-              options
-            });
-      if (next !== null) {
-        return 1 - costWeight(next) / costWeight(current);
+      if (
+        isModelStepEnough({
+          session,
+          step,
+          shed
+        })
+      ) {
+        return modelStepSaving({
+          session,
+          step
+        });
       }
     }
 
@@ -1392,7 +1444,10 @@ export function createUsagePacing(host: PacingHost) {
           ? null
           : {
               shed: largestShed([binding]),
-              saving: nextStepSaving(session)
+              saving: nextStepSaving({
+                session,
+                shed: shedFraction(binding.keep)
+              })
             },
       canStepUp: assessment.canStepUp,
       hasRoom: assessment.hasRoom,
