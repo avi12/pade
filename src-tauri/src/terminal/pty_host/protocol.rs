@@ -241,8 +241,22 @@ where
     R: AsyncBufRead + Unpin,
     T: DeserializeOwned,
 {
+    read_bounded_frame(reader, buffer, MAXIMUM_FRAME_BYTES).await
+}
+
+/// Read one message of at most `maximum_bytes` (its line end included),
+/// reusing `buffer`. `None` when the peer closed cleanly between messages.
+pub(crate) async fn read_bounded_frame<R, T>(
+    reader: &mut R,
+    buffer: &mut Vec<u8>,
+    maximum_bytes: usize,
+) -> Result<Option<T>, FrameError>
+where
+    R: AsyncBufRead + Unpin,
+    T: DeserializeOwned,
+{
     buffer.clear();
-    let limit = u64::try_from(MAXIMUM_FRAME_BYTES).unwrap_or(u64::MAX);
+    let limit = u64::try_from(maximum_bytes).unwrap_or(u64::MAX);
     let read = (&mut *reader)
         .take(limit)
         .read_until(FRAME_END, buffer)

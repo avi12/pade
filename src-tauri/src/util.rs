@@ -1,6 +1,7 @@
 //! Small cross-cutting helpers shared by multiple modules (DRY). Each concern lives in its own
 //! module; this file re-exports them so every caller keeps the one `util::` path.
 
+mod digest;
 mod encoding;
 mod executables;
 mod files;
@@ -15,6 +16,7 @@ mod registry;
 mod tests;
 mod time;
 
+pub(crate) use self::digest::{instance_key, short_digest};
 pub(crate) use self::encoding::{lowercase_hex, percent_encode};
 pub(crate) use self::executables::{find_in, is_on_path, resolve, search_directories};
 pub(crate) use self::files::{newest_in_tail, write_if_stale};
@@ -22,7 +24,7 @@ pub(crate) use self::ipc::{
     owner_access, OwnerAccess, MAXIMUM_PATH_BYTES, MAXIMUM_SESSION_ID_BYTES,
 };
 pub(crate) use self::json::json_string_field;
-pub(crate) use self::json::{read_json, read_jsonc};
+pub(crate) use self::json::{read_json, read_jsonc, write_json_atomically};
 pub(crate) use self::paths::{comparable_path, same_path};
 pub(crate) use self::paths::{home_directory, is_noise_directory, pade_data_directory};
 pub(crate) use self::process::{capture_within, COMMAND_SHELL, COMMAND_SHELL_RUN_FLAG};

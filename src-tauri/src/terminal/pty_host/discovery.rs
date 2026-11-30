@@ -10,7 +10,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
+
+use crate::util::short_digest;
 
 /// PADE's data folder holds every host under this name.
 const HOST_DIRECTORY: &str = "pty-host";
@@ -20,10 +21,6 @@ const STATE_FILE: &str = "host.json";
 const LOG_FILE: &str = "host.log";
 /// A copy's file name: this prefix, the build fingerprint, the platform suffix.
 const COPY_PREFIX: &str = "pade-pty-host-";
-/// How many hex digits of a digest name a build or an instance.
-const DIGEST_HEX_DIGITS: usize = 16;
-/// The folder-name stem for a launch directory with no name (a drive root).
-const UNNAMED_INSTANCE: &str = "project";
 
 /// The folders one app instance's host uses.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -72,24 +69,6 @@ impl HostPaths {
     }
 }
 
-/// The instance key for an app launched into `launch_directory`: its name (for
-/// a human reading the folder) plus a stable digest of its lowercased path. A
-/// sha256 digest rather than std's hasher, whose output may change between Rust
-/// releases - a key that moved would orphan a running host's agents.
-pub(crate) fn instance_key(launch_directory: &Path) -> String {
-    // Lowercased whole, name included: Windows paths ignore case, so two
-    // spellings of one folder are one instance.
-    let identity = PathBuf::from(launch_directory.to_string_lossy().to_lowercase());
-    let name = identity.file_name().map_or_else(
-        || UNNAMED_INSTANCE.to_string(),
-        |name| name.to_string_lossy().into_owned(),
-    );
-    format!(
-        "{name}-{}",
-        short_digest(identity.as_os_str().as_encoded_bytes())
-    )
-}
-
 /// What the state file records about a running host, written by the host once
 /// it listens. The token lives only here, in the user's own data folder.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -109,13 +88,9 @@ pub(crate) fn read_state(path: &Path) -> Option<HostState> {
     serde_json::from_str(&text).ok()
 }
 
-/// Write the state file atomically (a temporary file renamed over it), so a
-/// reader never sees half of one.
+/// Write the state file atomically, so a reader never sees half of one.
 pub(crate) fn write_state(path: &Path, state: &HostState) -> io::Result<()> {
-    let text = serde_json::to_string(state).map_err(io::Error::other)?;
-    let temporary = path.with_extension(format!("{}.tmp", state.process_id));
-    std::fs::write(&temporary, text)?;
-    std::fs::rename(&temporary, path)
+    crate::util::write_json_atomically(path, state)
 }
 
 /// Remove the state file only when it still describes host `process_id` - a
@@ -199,11 +174,6 @@ pub(crate) fn prune_host_copies(paths: &HostPaths, keep: &[&str]) {
     }
 }
 
-fn short_digest(bytes: &[u8]) -> String {
-    let digest = crate::util::lowercase_hex(&Sha256::digest(bytes));
-    digest[..DIGEST_HEX_DIGITS].to_string()
-}
-
 #[cfg(test)]
 mod tests {
     use crate::terminal::pty_host::discovery::*;
@@ -227,14 +197,6 @@ mod tests {
             process_id,
             executable_fingerprint: "f".into(),
         }
-    }
-
-    #[test]
-    fn instance_keys_are_stable_and_case_blind() {
-        let key = instance_key(Path::new(r"C:\Work\Pade"));
-        assert_eq!(key, instance_key(Path::new(r"c:\work\pade")));
-        assert!(key.starts_with("pade-"));
-        assert_ne!(key, instance_key(Path::new(r"C:\Work\Other")));
     }
 
     #[test]

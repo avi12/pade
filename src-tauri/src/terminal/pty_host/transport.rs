@@ -11,16 +11,37 @@ use std::time::Duration;
 const BUSY_RETRY_WINDOW: Duration = Duration::from_secs(2);
 const BUSY_RETRY_INTERVAL: Duration = Duration::from_millis(50);
 
-/// A fresh, unguessable endpoint for a host starting in `instance_directory`.
-/// Random rather than derived, so another local account can neither squat on
-/// it ahead of the host nor find it without reading the user's own state file.
-pub(crate) fn new_endpoint(instance_directory: &Path) -> String {
-    let suffix = uuid::Uuid::new_v4().simple().to_string();
-    if cfg!(windows) {
-        return format!(r"\\.\pipe\pade-pty-host-{suffix}");
+/// The pipe name of every endpoint PADE creates starts with this.
+const WINDOWS_PIPE_PREFIX: &str = r"\\.\pipe\pade-";
+
+/// What an endpoint serves, which names it: `\\.\pipe\pade-<purpose>-<random>`
+/// on Windows, `<directory>/<purpose>-<random>.sock` elsewhere.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum EndpointPurpose {
+    /// The PTY host an app attaches to.
+    PtyHost,
+}
+
+impl EndpointPurpose {
+    const fn name(self) -> &'static str {
+        match self {
+            Self::PtyHost => "pty-host",
+        }
     }
-    instance_directory
-        .join(format!("host-{suffix}.sock"))
+}
+
+/// A fresh, unguessable endpoint for `purpose`, its socket (off Windows) in
+/// `directory`. Random rather than derived, so another local account can
+/// neither squat on it ahead of the listener nor find it without reading the
+/// user's own state file.
+pub(crate) fn new_endpoint(purpose: EndpointPurpose, directory: &Path) -> String {
+    let suffix = uuid::Uuid::new_v4().simple().to_string();
+    let name = purpose.name();
+    if cfg!(windows) {
+        return format!("{WINDOWS_PIPE_PREFIX}{name}-{suffix}");
+    }
+    directory
+        .join(format!("{name}-{suffix}.sock"))
         .to_string_lossy()
         .into_owned()
 }
@@ -128,7 +149,10 @@ mod tests {
     #[test]
     fn every_endpoint_is_fresh() {
         let directory = std::env::temp_dir();
-        assert_ne!(new_endpoint(&directory), new_endpoint(&directory));
+        assert_ne!(
+            new_endpoint(EndpointPurpose::PtyHost, &directory),
+            new_endpoint(EndpointPurpose::PtyHost, &directory)
+        );
     }
 
     #[test]
@@ -137,7 +161,7 @@ mod tests {
             .enable_all()
             .build()
             .expect("runtime");
-        let endpoint = new_endpoint(&std::env::temp_dir());
+        let endpoint = new_endpoint(EndpointPurpose::PtyHost, &std::env::temp_dir());
         let opened = runtime.block_on(connect(&endpoint));
         assert!(opened.as_ref().is_err_and(is_absent), "{opened:?}");
     }

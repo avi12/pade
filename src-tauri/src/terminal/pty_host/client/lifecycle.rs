@@ -8,8 +8,7 @@ use tauri::AppHandle;
 use tokio::io::BufReader;
 
 use crate::terminal::pty_host::discovery::{
-    ensure_host_copy, executable_fingerprint, instance_key, prune_host_copies, read_state,
-    HostPaths, HostState,
+    ensure_host_copy, executable_fingerprint, prune_host_copies, read_state, HostPaths, HostState,
 };
 use crate::terminal::pty_host::protocol::{
     read_frame, write_frame, Greeting, Opening, PROTOCOL_VERSION,
@@ -54,7 +53,7 @@ pub(super) async fn establish(app: &AppHandle) -> Result<Arc<Connection>, HostEr
             tauri::async_runtime::spawn_blocking(crate::workspace::canonical_launch_directory)
                 .await
                 .map_err(|error| HostError::Unavailable(error.to_string()))?;
-        instance_key(launch)
+        crate::util::instance_key(launch)
     };
 
     // A host attached to another live app of this same instance (the same

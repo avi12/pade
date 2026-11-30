@@ -218,7 +218,10 @@ async fn serve(paths: &HostPaths, log: &Arc<HostLog>) {
         }
     }
 
-    let endpoint = transport::new_endpoint(paths.instance_directory());
+    let endpoint = transport::new_endpoint(
+        transport::EndpointPurpose::PtyHost,
+        paths.instance_directory(),
+    );
     let listener = match Listener::bind(&endpoint) {
         Ok(listener) => listener,
         Err(error) => {

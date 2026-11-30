@@ -1,6 +1,19 @@
-//! JSON and JSONC files read leniently from disk.
+//! JSON and JSONC files read leniently from disk, and JSON written atomically.
 
+use std::io;
 use std::path::Path;
+
+use serde::Serialize;
+
+/// Write `value` to `path` as JSON atomically: a temporary file beside it,
+/// named by this process so two writers never share one, renamed over it - so
+/// a reader never sees half a file.
+pub(crate) fn write_json_atomically(path: &Path, value: &impl Serialize) -> io::Result<()> {
+    let text = serde_json::to_string(value).map_err(io::Error::other)?;
+    let temporary = path.with_extension(format!("{}.tmp", std::process::id()));
+    std::fs::write(&temporary, text)?;
+    std::fs::rename(&temporary, path)
+}
 
 /// Parse a JSON file into a `serde_json::Value`, or `None` when it can't be read
 /// or isn't valid JSON. The single home for the read-then-parse pair every local
