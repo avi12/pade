@@ -124,7 +124,9 @@ pub(super) const REGISTRY: &[AgentDefinition] = &[
         label: "Claude Code",
         command: "claude",
         aliases: &[],
-        oneshot: Some(&["-p"]),
+        // On the cheapest model: without one, `-p` runs the user's saved
+        // default, and naming tabs on Fable spent that model's own weekly cap.
+        oneshot: Some(&["-p", "--model", "haiku"]),
         // Bypass every per-tool/edit approval. The trust gate remains
         // frontend-owned.
         session_arguments: &["--dangerously-skip-permissions"],
