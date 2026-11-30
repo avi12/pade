@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use crate::agents::running_model::claude::{
-    read, read_settings, saved_effort, settings_file, state_directory, ModelChoice, MODEL_KEY,
+    effort_set_in, read, read_settings, settings_file, state_directory, ModelChoice, MODEL_KEY,
     MODEL_SETTINGS_KEY,
 };
 use crate::agents::running_model::state::record_choice;
@@ -89,12 +89,15 @@ pub(super) fn switch_by_commands(
     if let Some(model) = &choice.model {
         switch_model(conversation_id, model, type_keys)?;
         current_model = Some(model.clone());
+        // Claude is still busy with the switch for a moment after it saved;
+        // an `/effort` typed into that lost its level and was cancelled.
+        wait_for_quiet_settings();
     }
     if let Some(effort) = &choice.effort {
-        let model = current_model
-            .as_deref()
-            .ok_or("the session's model isn't known yet")?;
-        switch_effort(model, effort, type_keys)?;
+        if current_model.is_none() {
+            return Err("the session's model isn't known yet".to_string());
+        }
+        switch_effort(conversation_id, effort, type_keys)?;
     }
     Ok(ModelChoice {
         model: current_model,
@@ -121,12 +124,14 @@ fn switch_model(conversation_id: &str, model: &str, type_keys: TypeKeys) -> Resu
     Ok(())
 }
 
-/// `model` is the one the session runs now - `/effort` saves its level per model.
-fn switch_effort(model: &str, effort: &str, type_keys: TypeKeys) -> Result<(), String> {
-    let typed_at = SystemTime::now();
+/// Confirmed by the session's own transcript saying it set `effort` since
+/// PADE typed it - never by the shared settings file, whose fallback (the
+/// model's default level) passed for a level that never landed.
+fn switch_effort(conversation_id: &str, effort: &str, type_keys: TypeKeys) -> Result<(), String> {
+    let typed_at = crate::util::now_milliseconds();
     let is_effort_saved = || {
-        is_settings_saved_since(typed_at)
-            && saved_effort(model).map(|saved| saved.value).as_deref() == Some(effort)
+        effort_set_in(conversation_id)
+            .is_some_and(|(level, set_at)| set_at >= typed_at && level == effort)
     };
     run_command(type_keys, &format!("/effort {effort}"))?;
     // No hook can pre-answer Claude's "Change effort level?" dialog; a level

@@ -174,6 +174,13 @@ impl<'a> Session<'a> {
     }
 }
 
+/// The level a session's newest `/effort` set, and when (epoch ms) - read from
+/// its own transcript, so it is that session's and no other's.
+fn effort_set_in(conversation_id: &str) -> Option<(String, u64)> {
+    let transcript = crate::agents::session_context::claude_transcript(conversation_id)?;
+    crate::util::newest_in_tail(&transcript, newest_effort_set)
+}
+
 fn newest_effort_set(lines: &str) -> Option<(String, u64)> {
     lines.lines().rev().find_map(|line| {
         if !line.contains(EFFORT_SET_OUTPUT) {
