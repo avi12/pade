@@ -6,6 +6,7 @@
   import { EmptyWorkspaceOutcome, emptyWorkspaceOutcome } from "@/lib/session/lifecycle/session-exit";
   import { effective } from "@/lib/settings/prefs.svelte";
   import { settings } from "@/lib/settings/settings.svelte";
+  import { followIdeBridge } from "@/lib/ide/ideBridge.svelte";
   import { createActiveRepository } from "@/lib/shell/activeRepository.svelte";
   import { createAgentDetection } from "@/lib/shell/app/agentDetection.svelte";
   import { startAppBoot } from "@/lib/shell/app/appBoot.svelte";
@@ -124,6 +125,10 @@
     windowSessions,
     activeProject: () => activeProject
   });
+
+  // A folder this window opens in an editor offers it the session in front
+  // (lib/ide/ideBridge).
+  followIdeBridge(windowSessions);
 
   // Handoff, model switching, usage resume and pacing, API-error retry, MCP
   // restarts and tab attention (lib/shell/sessionAutomation).

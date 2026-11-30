@@ -18,9 +18,9 @@
 pub(crate) mod client;
 mod discovery;
 mod launcher;
-mod protocol;
+pub(crate) mod protocol;
 mod server;
-mod transport;
+pub(crate) mod transport;
 
 use std::path::PathBuf;
 

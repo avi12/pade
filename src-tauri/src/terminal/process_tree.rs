@@ -168,6 +168,38 @@ pub(crate) fn task_running(root: u32, command: &str) -> Result<bool, String> {
     Ok(!task_processes(&processes, root, command).is_empty())
 }
 
+/// Whether an executable's file name is a PADE app's (`pade.exe`, a dev or
+/// renamed `pade-<something>.exe`), compared without case as Windows does.
+fn is_pade_executable(executable_name: &str) -> bool {
+    let path = std::path::Path::new(executable_name);
+    let is_executable = path
+        .extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("exe"));
+    let is_named_pade = path
+        .file_stem()
+        .is_some_and(|stem| stem.to_string_lossy().to_lowercase().starts_with("pade"));
+    is_executable && is_named_pade
+}
+
+/// The ids of every running PADE process, `None` when the process table cannot
+/// be read (or off Windows) - then nobody can tell a live PADE from a dead one.
+#[cfg(windows)]
+pub(crate) fn live_pade_process_ids() -> Option<HashSet<u32>> {
+    let entries = process_snapshot::processes().ok()?;
+    Some(
+        entries
+            .into_iter()
+            .filter(|entry| is_pade_executable(&entry.executable_name))
+            .map(|entry| entry.process_id)
+            .collect(),
+    )
+}
+
+#[cfg(not(windows))]
+pub(crate) fn live_pade_process_ids() -> Option<HashSet<u32>> {
+    None
+}
+
 #[cfg(not(windows))]
 pub(crate) fn task_running(_root: u32, _command: &str) -> Result<bool, String> {
     Ok(false)
@@ -235,5 +267,20 @@ mod tests {
     fn task_processes_never_returns_the_agent_root() {
         let processes = vec![process(100, 1, "claude pnpm dev")];
         assert_empty(&task_processes(&processes, SHELL_PROCESS_ID, "pnpm dev"));
+    }
+
+    #[test]
+    fn a_pade_executable_is_known_by_its_name() {
+        assert!(is_pade_executable("pade.exe"));
+        assert!(is_pade_executable("PADE.EXE"));
+        assert!(is_pade_executable("pade-dev.exe"));
+        assert!(!is_pade_executable("code.exe"));
+        assert!(!is_pade_executable("pade"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_live_pade_set_reads_the_process_table() {
+        assert!(live_pade_process_ids().is_some());
     }
 }

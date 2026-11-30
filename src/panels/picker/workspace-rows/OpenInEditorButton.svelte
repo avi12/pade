@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from "@/lib/Icon.svelte";
+  import { publishIdeBridge } from "@/lib/ide/ideBridge.svelte";
   import { Command, sendMessage } from "@/lib/ipc/messaging";
   import {
     hasWindowedEditor,
@@ -51,6 +52,7 @@
           return;
         }
 
+        await publishIdeBridge(path);
         await sendMessage(Command.IDE_OPEN, {
           command: editor.command,
           path

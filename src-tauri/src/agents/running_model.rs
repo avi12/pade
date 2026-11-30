@@ -290,6 +290,17 @@ pub(crate) fn resume_arguments(command: &str, conversation_id: &str) -> Option<V
     session_resume_arguments(command, agent_session)
 }
 
+/// The id `command` itself resumes PADE's conversation `conversation_id` by:
+/// PADE's own id for an agent pinned to it (Claude, Copilot), else the session
+/// id the agent reported, `None` while it has not.
+pub(crate) fn resumable_conversation_id(command: &str, conversation_id: &str) -> Option<String> {
+    let is_pinned_to_pade = crate::agents::session_id_flag(command).is_some();
+    if is_pinned_to_pade {
+        return Some(conversation_id.to_string());
+    }
+    read_session_state(conversation_id)?.agent_session
+}
+
 /// The arguments that reopen `command`'s session `agent_session` by the
 /// agent's own id - the one place each agent's resume flag is spelled. `None`
 /// for an agent that doesn't resume that way.

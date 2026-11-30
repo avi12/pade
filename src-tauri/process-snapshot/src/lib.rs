@@ -22,13 +22,25 @@ use windows::Win32::System::Diagnostics::ToolHelp::{
 #[cfg(windows)]
 use windows::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
 
-/// One running process and the process that started it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// One running process, the process that started it and its executable.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProcessEntry {
     /// The process id.
     pub process_id: u32,
     /// The id of the process that started it.
     pub parent_process_id: u32,
+    /// The executable's file name, such as `pade.exe`.
+    pub executable_name: String,
+}
+
+/// The text of a NUL-terminated UTF-16 field.
+#[cfg(windows)]
+fn text_of(field: &[u16]) -> String {
+    let end = field
+        .iter()
+        .position(|&unit| unit == 0)
+        .unwrap_or(field.len());
+    String::from_utf16_lossy(field.get(..end).unwrap_or(field))
 }
 
 /// A handle closed when dropped.
@@ -62,6 +74,7 @@ pub fn processes() -> windows::core::Result<Vec<ProcessEntry>> {
         found.push(ProcessEntry {
             process_id: entry.th32ProcessID,
             parent_process_id: entry.th32ParentProcessID,
+            executable_name: text_of(&entry.szExeFile),
         });
         // SAFETY: as above.
         has_entry = unsafe { Process32NextW(snapshot.0, &raw mut entry) }.is_ok();

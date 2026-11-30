@@ -13,6 +13,7 @@ pub(crate) mod languages;
 mod project_registry;
 pub(crate) mod suggest;
 pub(crate) use languages::{note_working_tree_change, project_key};
+pub(crate) mod bridge;
 pub(crate) mod open;
 #[cfg(test)]
 mod tests;

@@ -55,3 +55,19 @@ export const DesignTool = z.object({
 });
 
 export type DesignTool = z.infer<typeof DesignTool>;
+
+/** How a change request an editor sent through the IDE bridge ended, as the
+ *  window that owns its session answers it. */
+export const IdeBridgeDelivery = z.enum(["delivered", "sessionGone", "notDelivered"]);
+export type IdeBridgeDelivery = z.infer<typeof IdeBridgeDelivery>;
+
+/** A change request an editor sent through the IDE bridge for one of this
+ *  window's sessions: `sessionId` as the editor knows it, `conversationId` the
+ *  session's own, which outlives a restart that re-keys the id. */
+export const IdeBridgeSubmit = z.object({
+  requestId: z.number().int().nonnegative(),
+  sessionId: z.string(),
+  conversationId: z.string().nullable(),
+  text: z.string()
+});
+export type IdeBridgeSubmit = z.infer<typeof IdeBridgeSubmit>;

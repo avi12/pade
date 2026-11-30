@@ -11,8 +11,13 @@ import type { z } from "zod";
 import { defineTauriMessaging } from "@/lib/ipc/define-tauri-messaging";
 import { AGENT_COMMANDS, AGENT_EVENTS, AGENT_PAYLOAD_SCHEMAS, AGENT_RESPONSE_SCHEMAS } from "@/lib/ipc/domains/agent";
 import type { AgentCommandProtocol, AgentEventProtocol } from "@/lib/ipc/domains/agent";
-import { EDITOR_COMMANDS, EDITOR_RESPONSE_SCHEMAS } from "@/lib/ipc/domains/editor";
-import type { EditorCommandProtocol } from "@/lib/ipc/domains/editor";
+import {
+  EDITOR_COMMANDS,
+  EDITOR_EVENTS,
+  EDITOR_PAYLOAD_SCHEMAS,
+  EDITOR_RESPONSE_SCHEMAS
+} from "@/lib/ipc/domains/editor";
+import type { EditorCommandProtocol, EditorEventProtocol } from "@/lib/ipc/domains/editor";
 import { FEED_COMMANDS, FEED_EVENTS, FEED_PAYLOAD_SCHEMAS, FEED_RESPONSE_SCHEMAS } from "@/lib/ipc/domains/feed";
 import type { FeedCommandProtocol, FeedEventProtocol } from "@/lib/ipc/domains/feed";
 import {
@@ -78,6 +83,7 @@ export type Command = (typeof Command)[keyof typeof Command];
  *  ones are Tauri's own). */
 export const EventType = {
   ...AGENT_EVENTS,
+  ...EDITOR_EVENTS,
   ...WINDOW_EVENTS,
   ...SYSTEM_EVENTS,
   ...TERMINAL_EVENTS,
@@ -104,6 +110,7 @@ export interface CommandProtocolMap
 interface EventProtocolMap
   extends
     AgentEventProtocol,
+    EditorEventProtocol,
     WindowEventProtocol,
     SystemEventProtocol,
     TerminalEventProtocol,
@@ -133,6 +140,7 @@ const COMMAND_RESPONSE_SCHEMAS = {
 
 const EVENT_PAYLOAD_SCHEMAS = {
   ...AGENT_PAYLOAD_SCHEMAS,
+  ...EDITOR_PAYLOAD_SCHEMAS,
   ...WINDOW_PAYLOAD_SCHEMAS,
   ...SYSTEM_PAYLOAD_SCHEMAS,
   ...TERMINAL_PAYLOAD_SCHEMAS,

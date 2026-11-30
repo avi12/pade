@@ -3,6 +3,7 @@
 // other file opens in the project's ranked windowed editor, at a line.
 
 import { isBinaryPath } from "@/lib/feed/preview/preview";
+import { publishIdeBridge } from "@/lib/ide/ideBridge.svelte";
 import { Command, sendMessage } from "@/lib/ipc/messaging";
 import type { Ide } from "@/lib/types/editor";
 
@@ -34,6 +35,7 @@ export async function openChangedFile({
   }
 
   if (editor) {
+    await publishIdeBridge(project);
     await sendMessage(Command.IDE_OPEN_FILE, {
       command: editor.command,
       project,

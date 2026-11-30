@@ -2,7 +2,8 @@ import { z } from "zod";
 
 import { NO_REPLY } from "@/lib/ipc/domains/no-reply";
 import type { PathData } from "@/lib/ipc/domains/path-data";
-import { DesignTool, EditorKind, Ide, LanguageShare } from "@/lib/types/editor";
+import { DesignTool, EditorKind, Ide, IdeBridgeSubmit, LanguageShare } from "@/lib/types/editor";
+import type { IdeBridgeDelivery } from "@/lib/types/editor";
 import { Settings } from "@/lib/types/settings";
 
 export const EDITOR_COMMANDS = {
@@ -22,7 +23,14 @@ export const EDITOR_COMMANDS = {
   OPEN_IN_TERMINAL: "open_in_terminal",
   OPEN_URL: "open_url",
   DESIGN_TOOLS: "design_tools",
-  DESIGN_OPEN: "design_open"
+  DESIGN_OPEN: "design_open",
+  IDE_BRIDGE_PUBLISH: "ide_bridge_publish",
+  IDE_BRIDGE_WITHDRAW: "ide_bridge_withdraw",
+  IDE_BRIDGE_ANSWER: "ide_bridge_answer"
+} as const;
+
+export const EDITOR_EVENTS = {
+  IDE_BRIDGE_SUBMIT: "ide-bridge://submit"
 } as const;
 
 export interface EditorCommandProtocol {
@@ -60,6 +68,20 @@ export interface EditorCommandProtocol {
   [EDITOR_COMMANDS.DESIGN_TOOLS]: (data: { agent: string }) => DesignTool[];
   /** Open the picked tool in the companion PADE window (iframes are blocked). */
   [EDITOR_COMMANDS.DESIGN_OPEN]: (data: { id: string }) => void;
+  /** Make `session` the target of change requests from an editor opened on
+   *  `project`, writing the project's IDE bridge discovery file. */
+  [EDITOR_COMMANDS.IDE_BRIDGE_PUBLISH]: (data: {
+    project: string;
+    session: {
+      id: string;
+      agent: string;
+      conversationId: string | null;
+    };
+  }) => void;
+  /** Stop offering `project` to editors while `sessionId` is its session. */
+  [EDITOR_COMMANDS.IDE_BRIDGE_WITHDRAW]: (data: { project: string; sessionId: string }) => void;
+  /** This window's answer to an `ide-bridge://submit` it received. */
+  [EDITOR_COMMANDS.IDE_BRIDGE_ANSWER]: (data: { requestId: number; outcome: IdeBridgeDelivery }) => void;
 }
 
 export const EDITOR_RESPONSE_SCHEMAS = {
@@ -79,5 +101,17 @@ export const EDITOR_RESPONSE_SCHEMAS = {
   [EDITOR_COMMANDS.OPEN_IN_TERMINAL]: NO_REPLY,
   [EDITOR_COMMANDS.OPEN_URL]: NO_REPLY,
   [EDITOR_COMMANDS.DESIGN_TOOLS]: z.array(DesignTool),
-  [EDITOR_COMMANDS.DESIGN_OPEN]: NO_REPLY
+  [EDITOR_COMMANDS.DESIGN_OPEN]: NO_REPLY,
+  [EDITOR_COMMANDS.IDE_BRIDGE_PUBLISH]: NO_REPLY,
+  [EDITOR_COMMANDS.IDE_BRIDGE_WITHDRAW]: NO_REPLY,
+  [EDITOR_COMMANDS.IDE_BRIDGE_ANSWER]: NO_REPLY
 } satisfies { [Key in keyof EditorCommandProtocol]: z.ZodType<ReturnType<EditorCommandProtocol[Key]>> };
+
+export interface EditorEventProtocol {
+  /** An editor sent a change request for a session this window published. */
+  [EDITOR_EVENTS.IDE_BRIDGE_SUBMIT]: (data: IdeBridgeSubmit) => void;
+}
+
+export const EDITOR_PAYLOAD_SCHEMAS = {
+  [EDITOR_EVENTS.IDE_BRIDGE_SUBMIT]: IdeBridgeSubmit
+} satisfies { [Key in keyof EditorEventProtocol]: z.ZodType<Parameters<EditorEventProtocol[Key]>[0]> };

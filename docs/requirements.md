@@ -674,6 +674,18 @@ writes.
   workspace listens to the existing filesystem feed until its first registered
   project marker appears; that same cached result updates language consumers,
   refreshes editor ranking once, and retires the detector without polling.
+- R1.10.1c ✅ **Change requests from the editor** - a folder opened in a GUI
+  editor from PADE offers that editor its agent session through the IDE bridge
+  (`workspace/ide/bridge`): a discovery file in PADE's data folder names a local
+  named pipe, a per-process token and the session. The code walkthrough
+  extensions' **Request a change** sends text that is typed into the session as
+  if typed in PADE - after what the user is typing, one request at a time - and
+  learns whether it was delivered. Only folders opened from PADE are published,
+  and the session offered follows the one in front for that folder. Security:
+  the token lives only in the user's own data folder and is compared in constant
+  time, the pipe refuses remote clients and cannot be squatted, a wrong token
+  gets no answer, only sessions this app published are reachable, and the text
+  may hold no control character but newline and tab (64 KiB at most).
 - R1.10.2 ❌ **Design menu** - removed from the top bar (the user's call). The
   backend's `design.rs` roster and its `design_tools` / `design_open` commands
   go with the next backend change.

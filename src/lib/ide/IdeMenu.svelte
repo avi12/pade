@@ -1,6 +1,7 @@
 <script lang="ts">
   import Icon from "@/lib/Icon.svelte";
   import { ideBrand, ideIcon } from "@/lib/ide/ide-icon";
+  import { publishIdeBridge } from "@/lib/ide/ideBridge.svelte";
   import { Command, sendMessage } from "@/lib/ipc/messaging";
   import { chooseEditor, editorsFor, refreshEditors } from "@/lib/stores/workspace/active-project/editors.svelte";
   import type { Ide } from "@/lib/types/editor";
@@ -40,6 +41,7 @@
       return;
     }
 
+    await publishIdeBridge(cwd);
     await sendMessage(Command.IDE_OPEN, {
       command: editor.command,
       path: cwd

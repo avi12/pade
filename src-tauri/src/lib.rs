@@ -124,7 +124,10 @@ pub fn run() {
                 tauri::WindowEvent::ThemeChanged(theme) => {
                     platform::window::theme::on_theme_changed(window, *theme);
                 }
-                tauri::WindowEvent::Destroyed => platform::window::on_destroyed(window),
+                tauri::WindowEvent::Destroyed => {
+                    workspace::ide::bridge::window_closed(window.app_handle(), window.label());
+                    platform::window::on_destroyed(window);
+                }
                 _ => {}
             }
         })
@@ -140,6 +143,7 @@ pub fn run() {
             agents::conversation_watch::init(handle);
             update::init(handle);
             pacing::init(handle);
+            workspace::ide::bridge::init(handle);
             app.manage(platform::window::WindowProjects::default());
             app.manage(platform::discord::DiscordState::default());
             // Paint the main window in-theme before showing it, so a dark desktop
@@ -173,6 +177,9 @@ pub fn run() {
             workspace::ide::kinds::ide_kinds,
             workspace::ide::kinds::ide_project_kinds,
             workspace::ide::languages::ide_project_languages,
+            workspace::ide::bridge::ide_bridge_publish,
+            workspace::ide::bridge::ide_bridge_withdraw,
+            workspace::ide::bridge::ide_bridge_answer,
             workspace::ide::open::ide_open,
             workspace::ide::open::ide_open_file,
             workspace::members::members_list,
@@ -305,6 +312,10 @@ pub fn run() {
             // gracefully by now (App intercepts the window close and waits for
             // each agent's idle prompt before killing); this is the backstop
             // for whatever a force-close or a crashed WebView leaves behind.
+            if matches!(event, tauri::RunEvent::Exit) {
+                workspace::ide::bridge::withdraw_all(handle);
+                return;
+            }
             let tauri::RunEvent::ExitRequested { api, code, .. } = &event else {
                 return;
             };

@@ -20,12 +20,15 @@ const WINDOWS_PIPE_PREFIX: &str = r"\\.\pipe\pade-";
 pub(crate) enum EndpointPurpose {
     /// The PTY host an app attaches to.
     PtyHost,
+    /// The IDE bridge editors send change requests over.
+    IdeBridge,
 }
 
 impl EndpointPurpose {
     const fn name(self) -> &'static str {
         match self {
             Self::PtyHost => "pty-host",
+            Self::IdeBridge => "ide-bridge",
         }
     }
 }
@@ -164,5 +167,18 @@ mod tests {
         let endpoint = new_endpoint(EndpointPurpose::PtyHost, &std::env::temp_dir());
         let opened = runtime.block_on(connect(&endpoint));
         assert!(opened.as_ref().is_err_and(is_absent), "{opened:?}");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_bridge_endpoint_is_the_pipe_name_editors_accept() {
+        let endpoint = new_endpoint(EndpointPurpose::IdeBridge, &std::env::temp_dir());
+        let suffix = endpoint
+            .strip_prefix(r"\\.\pipe\pade-ide-bridge-")
+            .expect("the bridge prefix");
+        assert_eq!(suffix.len(), 32);
+        assert!(suffix
+            .chars()
+            .all(|character| character.is_ascii_hexdigit()));
     }
 }
