@@ -75,6 +75,7 @@ import {
   takeStoppedSubagents
 } from "@/lib/stores/usage/pacingInterrupt.svelte";
 import { markJudged, recordObserved, sendPacingReport } from "@/lib/stores/usage/pacingReport.svelte";
+import { carryOnAfterSpawnRefusals } from "@/lib/stores/usage/spawnRefusal.svelte";
 import { createAccountRound } from "@/lib/stores/usage/usageAccountRound.svelte";
 import { adaptedChoice, adaptedSteps, createUsageAdapter } from "@/lib/stores/usage/usageAdapt.svelte";
 import type { AdaptHost } from "@/lib/stores/usage/usageAdapt.svelte";
@@ -1976,6 +1977,11 @@ export function createUsagePacing(host: PacingHost) {
     const sessions = host.sessions();
     const now = Date.now();
     trackSessions(sessions);
+    await carryOnAfterSpawnRefusals({
+      sessions,
+      isWorking,
+      isPaused: id => paced.has(id)
+    });
     await measureLoads({
       sessions,
       now

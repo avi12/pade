@@ -48,10 +48,7 @@ fn call(tool: &str, agent: Option<&str>) -> serde_json::Value {
 }
 
 fn denial(answer: &ToolAnswer) -> Option<&str> {
-    let output = answer.answer.as_ref()?.get("hookSpecificOutput")?;
-    (output.get("permissionDecision")? == "deny")
-        .then(|| output.get("permissionDecisionReason")?.as_str())
-        .flatten()
+    answer.denial()
 }
 
 #[test]

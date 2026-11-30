@@ -26,6 +26,7 @@ export const AGENT_COMMANDS = {
   AGENT_APPLY_MODEL: "agent_apply_model",
   AGENT_SET_PACING_CONTROL: "agent_set_pacing_control",
   AGENT_PACING_STOP_SEEN: "agent_pacing_stop_seen",
+  AGENT_PACING_SPAWN_REFUSED: "agent_pacing_spawn_refused",
   PACING_REPORT: "pacing_report",
   PACING_SHADOW_SUMMARY: "pacing_shadow_summary",
   CLAUDE_KEYBINDINGS: "claude_keybindings",
@@ -99,6 +100,7 @@ export interface AgentCommandProtocol {
   /** When the session's hook last answered a call while pacing was stopping
    *  it (epoch ms), null when it hasn't since the stop was written. */
   [AGENT_COMMANDS.AGENT_PACING_STOP_SEEN]: (data: { conversationId: string }) => number | null;
+  [AGENT_COMMANDS.AGENT_PACING_SPAWN_REFUSED]: (data: { conversationId: string }) => number | null;
   /** This window's pacing scan, for the backend engine to compare its own
    *  decisions with (shadow phase: it acts on nothing). Wrapped in `report`,
    *  the name of the Rust command's one argument. */
@@ -165,6 +167,7 @@ export const AGENT_RESPONSE_SCHEMAS = {
   [AGENT_COMMANDS.AGENT_APPLY_MODEL]: SwitchOutcome,
   [AGENT_COMMANDS.AGENT_SET_PACING_CONTROL]: NO_REPLY,
   [AGENT_COMMANDS.AGENT_PACING_STOP_SEEN]: z.number().nullable(),
+  [AGENT_COMMANDS.AGENT_PACING_SPAWN_REFUSED]: z.number().nullable(),
   [AGENT_COMMANDS.PACING_REPORT]: NO_REPLY,
   [AGENT_COMMANDS.PACING_SHADOW_SUMMARY]: ShadowSummary,
   [AGENT_COMMANDS.CLAUDE_KEYBINDINGS]: ClaudeKeybindings.nullable(),
