@@ -5,7 +5,7 @@
 // brittle; the keystrokes are PADE's own to read.
 
 import { BRACKETED_PASTE_END, BRACKETED_PASTE_START } from "@/lib/terminal/input/terminal-input";
-import { CONTROL_SEQUENCE_INTRODUCER, ENTER, ESCAPE } from "@/lib/terminal/input/terminal-sequences";
+import { ENTER, ESCAPE } from "@/lib/terminal/input/terminal-sequences";
 
 /** ^C - an agent TUI clears its composer (or interrupts) on it. */
 const CLEAR_LINE_INTERRUPT = "\x03";
@@ -33,9 +33,9 @@ function printableLength(text: string) {
 }
 
 /** The composer's estimated length after the user sends `data`: Enter and the
- *  clearing keys empty it, Backspace takes a character, a key's escape sequence
- *  (an arrow, a function key) leaves it, and typed or pasted text adds its
- *  printable characters. */
+ *  clearing keys empty it, Backspace takes a character, an escape sequence (a
+ *  key's, or a reply the terminal sends on its own) leaves it, and typed or
+ *  pasted text adds its printable characters. */
 export function nextDraftLength({ length, data }: { length: number; data: string }) {
   const isSubmitted = data.endsWith(ENTER) && !data.startsWith(BRACKETED_PASTE_START);
   const isComposerEmptied = isSubmitted || CLEARING_INPUTS.has(data);
@@ -51,8 +51,10 @@ export function nextDraftLength({ length, data }: { length: number; data: string
     return length + printableLength(data.slice(BRACKETED_PASTE_START.length).replace(BRACKETED_PASTE_END, ""));
   }
 
-  const isKeySequence = data.startsWith(CONTROL_SEQUENCE_INTRODUCER) || data === ESCAPE;
-  if (isKeySequence) {
+  // Everything led by Esc is a key (an arrow, an Alt chord) or the terminal's
+  // own reply to an agent's query (its colors, its version), never text.
+  const isEscapeSequence = data.startsWith(ESCAPE);
+  if (isEscapeSequence) {
     return length;
   }
 

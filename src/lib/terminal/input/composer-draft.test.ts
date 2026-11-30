@@ -39,6 +39,14 @@ describe("nextDraftLength", () => {
     expect(typed(["draft", CURSOR_UP, "\x1b"])).toBe(5);
   });
 
+  it("leaves a draft alone for the terminal's replies to an agent's queries and Alt keys", () => {
+    const colorReply = "\x1b]11;rgb:1e1e/1e1e/1e1e\x1b\\";
+    const versionReply = "\x1bP>|xterm.js(5.5.0)\x1b\\";
+    const altB = "\x1bb";
+    expect(typed([colorReply, versionReply, altB])).toBe(0);
+    expect(typed(["draft", colorReply])).toBe(5);
+  });
+
   it("adds a paste without submitting it, even with a newline inside", () => {
     expect(typed(["see ", pastedText(`line one${ENTER}line two`)])).toBe(4 + 16);
   });
