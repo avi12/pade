@@ -24,6 +24,16 @@ export type Agent = z.infer<typeof Agent>;
  *  that isn't a real coding agent, so it's excluded from auto-launch/onboarding. */
 export const SHELL_AGENT_ID = "shell";
 
+/** A terminal editor (Neovim, Vim, Helix) runs as a session whose agent id
+ *  starts with this. */
+export const EDITOR_AGENT_ID_PREFIX = "editor-";
+
+/** Whether a session runs a coding agent - neither the shell fallback nor a
+ *  terminal editor. */
+export function isCodingAgentSession({ agent }: Pick<AgentSession, "agent">) {
+  return agent.id !== SHELL_AGENT_ID && !agent.id.startsWith(EDITOR_AGENT_ID_PREFIX);
+}
+
 /** The launchable coding agents - every detected agent except the shell fallback.
  *  The one home for "which agents are real", so the app top bar, the picker's
  *  agents list, and quick-start can't drift on what counts as launchable. */

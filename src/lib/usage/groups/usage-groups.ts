@@ -10,7 +10,7 @@
 // through its per-agent account entry - no agent is special-cased here.
 
 import { agentIconName } from "@/lib/agent/agent-icon";
-import { SHELL_AGENT_ID } from "@/lib/types/agent";
+import { EDITOR_AGENT_ID_PREFIX, SHELL_AGENT_ID } from "@/lib/types/agent";
 import type { Agent, AgentSession } from "@/lib/types/agent";
 import { CreditsState, UsageWindowKind } from "@/lib/types/usage";
 import type { AccountUsage, CreditBalance, NoReading, UsageWindow } from "@/lib/types/usage";
@@ -42,7 +42,6 @@ const UNCAPPED_CREDITS_KEY = "extra_usage";
 
 // Terminal-editor sessions (Neovim/Vim/Helix) run under an `editor-<id>` agent
 // id (see `WorkspaceScreen.svelte`); they aren't coding agents and carry no usage.
-const EDITOR_AGENT_ID_PREFIX = "editor-";
 
 function limitLevel(percentage: number) {
   if (percentage >= CRITICAL_PERCENTAGE) {

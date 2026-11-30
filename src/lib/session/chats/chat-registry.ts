@@ -9,7 +9,7 @@ import { z } from "zod";
 
 import type { ElsewhereSession } from "@/lib/dashboard/agent-board";
 import { isSameProject, sessionsOfProject } from "@/lib/session/chats/session-projects";
-import { Agent, ModelChoice } from "@/lib/types/agent";
+import { Agent, EDITOR_AGENT_ID_PREFIX, ModelChoice } from "@/lib/types/agent";
 import type { AgentSession, SessionStatus } from "@/lib/types/agent";
 import type { RecordedConversation } from "@/lib/types/chat-storage";
 import { readStoredJson, writeStoredJson } from "@/lib/util/data/stored-json";
@@ -19,7 +19,6 @@ const CHAT_REGISTRY_STORAGE_KEY = "pade.project-chats";
 
 /** Terminal-editor sessions carry this agent id prefix - they are editors
  *  opened in a pane, not chats, so they never enter the registry. */
-const EDITOR_AGENT_PREFIX = "editor-";
 
 /** One chat as it survives a relaunch: enough to relaunch the same agent on
  *  the same conversation in the same folder. */
@@ -88,7 +87,7 @@ export function persistedChatsFromSessions({
 }) {
   const chats: PersistedChat[] = [];
   for (const session of sessions) {
-    if (session.agent.id.startsWith(EDITOR_AGENT_PREFIX)) {
+    if (session.agent.id.startsWith(EDITOR_AGENT_ID_PREFIX)) {
       continue;
     }
 
