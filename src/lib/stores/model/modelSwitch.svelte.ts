@@ -36,13 +36,24 @@ interface PendingModelSwitch {
 
 const pendingBySession = new SvelteMap<string, PendingModelSwitch>();
 const applyingSessions = new SvelteSet<string>();
+/** Who waits for each session's switch to finish applying. */
+const appliedWaiters = new SvelteMap<string, (() => void)[]>();
+
+function endApplying(id: string) {
+  applyingSessions.delete(id);
+  for (const resolve of appliedWaiters.get(id) ?? []) {
+    resolve();
+  }
+
+  appliedWaiters.delete(id);
+}
 
 registerSessionState({
   key: SessionStateKey.enum.modelSwitch,
   state: {
     forget(id) {
       pendingBySession.delete(id);
-      applyingSessions.delete(id);
+      endApplying(id);
     }
   }
 });
@@ -54,6 +65,19 @@ export function pendingModelSwitch(id: string) {
 /** The handoff scan holds back meanwhile, so the two never type over each other. */
 export function isModelSwitchApplying(id: string) {
   return applyingSessions.has(id);
+}
+
+/** Resolves once the session's switch has finished applying - at once when
+ *  none is. Input typed meanwhile waits on it, so it never lands inside the
+ *  commands the switch types. */
+export async function whenModelSwitchApplied(id: string) {
+  if (!applyingSessions.has(id)) {
+    return;
+  }
+
+  await new Promise<void>(resolve => {
+    appliedWaiters.set(id, [...(appliedWaiters.get(id) ?? []), resolve]);
+  });
 }
 
 /** The choice a successor should launch with: one still pending (never applied
@@ -175,7 +199,7 @@ export function createModelSwitcher(host: ModelSwitchHost) {
       host.report(`Couldn't switch ${session.agent.label}'s model - ${String(error)}`);
     } finally {
       pendingBySession.delete(session.id);
-      applyingSessions.delete(session.id);
+      endApplying(session.id);
     }
   }
 

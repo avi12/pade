@@ -12,6 +12,7 @@ import { observeTurnOnScreen } from "@/lib/stores/agent/agentActivity.svelte";
 import { dismissApiError } from "@/lib/stores/agent/apiErrorRetry.svelte";
 import { observeContextScreen } from "@/lib/stores/agent/context.svelte";
 import { observeGoalScreen } from "@/lib/stores/agent/sessionGoals.svelte";
+import { isModelSwitchApplying, whenModelSwitchApplied } from "@/lib/stores/model/modelSwitch.svelte";
 import { noteComposerInput } from "@/lib/stores/session/composerDrafts.svelte";
 import { clearPendingPrompt, pendingPrompt } from "@/lib/stores/session/pendingPrompts.svelte";
 import { showToast } from "@/lib/stores/ui/toast.svelte";
@@ -81,6 +82,26 @@ export function createTerminalSession({
       }),
     onTransportLost: () => activity.markExited()
   });
+  // Keys typed while a model or effort switch types its own commands into the
+  // agent wait for it and then go in order, so they never land inside those
+  // commands or in the input box while the switch has the draft stashed.
+  const heldInput: string[] = [];
+  async function writeTyped(data: string) {
+    const isHolding = heldInput.length > 0 || isModelSwitchApplying(session().id);
+    if (!isHolding) {
+      await writeToPty(data);
+      return;
+    }
+
+    heldInput.push(data);
+    const isFirstHeld = heldInput.length === 1;
+    if (!isFirstHeld) {
+      return;
+    }
+
+    await whenModelSwitchApplied(session().id);
+    await writeToPty(heldInput.splice(0).join(""));
+  }
   // A new-project first prompt is NOT sent on mount: a fresh agent gates on a
   // "trust this folder?" prompt before its input is live, so it's delivered once
   // the agent has accepted that gate and settled at its REPL.
@@ -278,12 +299,12 @@ export function createTerminalSession({
         id: session().id,
         data
       });
-      void writeToPty(data);
+      void writeTyped(data);
     });
     attachKeyOverrides({
       terminal: grid,
       agentId: () => session().agent.id,
-      write: writeToPty,
+      write: writeTyped,
       openFind
     });
     attachWheelForwarding({
