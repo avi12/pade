@@ -39,7 +39,12 @@ fn regional_format() -> Option<String> {
 /// before any window (and thus any `WebView2` environment) is created.
 #[cfg(windows)]
 fn configure_webview2_environment() {
-    let mut browser_arguments = Vec::new();
+    // Switches the launcher already passed (a smoke test's own debugging port)
+    // come first: PADE adds to them, never replaces them.
+    let mut browser_arguments: Vec<String> = std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS")
+        .into_iter()
+        .filter(|inherited| !inherited.trim().is_empty())
+        .collect();
     // Dev-only and explicit opt-in: CDP lets any local process control the
     // privileged webview, so a normal debug build must not expose it.
     #[cfg(debug_assertions)]
