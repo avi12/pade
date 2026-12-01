@@ -514,9 +514,13 @@ A folder a window opens in a GUI editor is **published** to that editor: before
 the open, `lib/ide/ideBridge` hands `workspace/ide/bridge` the agent session in
 front for that folder, which writes a discovery file
 (`%LOCALAPPDATA%\pade\ide-bridge\<instance key>.json`) naming a named pipe, a
-per-process token and the session. The code walkthrough extensions read it, and
-their **Request a change** button connects, presents the token and sends one
-`submit`. The app routes it to the window that published the session, which
+per-process token and the session. An editor extension reads it through
+**`packages/ide-bridge-client`** (published as `pade-ide-bridge`), the one
+TypeScript client of the bridge: `findPadeSession({ projectRoot })` picks the
+newest file for the folder whose PADE still runs, and `session.send(text)`
+connects, presents the token and sends one `submit`. intellij-svelte and
+vscode-svelte wrap it with their open project's folder; the code walkthrough's
+**Request a change** button speaks the same protocol. The app routes it to the window that published the session, which
 types it the way PADE types any request (`submitPastedPrompt`: once the
 composer is free, a paste, then Enter) and answers. The published session
 follows the one in front for that folder, and the file goes when the folder has
@@ -1627,8 +1631,10 @@ breaks a consumer with no type error:
 
 - **The IDE bridge is consumed outside this repository and frozen.** The
   discovery file's shape and the pipe protocol (`workspace/ide/bridge/protocol.rs`,
-  `discovery.rs`) are read by the code walkthrough extensions
-  (`ide-code-walkthrough`: `shared/src/node/pade/bridge-protocol.ts`), which
+  `discovery.rs`) are read by `packages/ide-bridge-client` (its `wire.ts`,
+  `text.ts` and `discovery.ts` mirror them, and every editor framework uses
+  it) and by the code walkthrough extensions (`ide-code-walkthrough`:
+  `shared/src/node/pade/bridge-protocol.ts`, still a copy of its own), which
   check the same limits before sending. The handshake never changes; anything
   after it changes only with a `PROTOCOL_VERSION` bump on both sides.
 
