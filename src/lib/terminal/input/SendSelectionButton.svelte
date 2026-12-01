@@ -3,7 +3,7 @@
   import { Command, sendMessage } from "@/lib/ipc/messaging";
   import { pastedText, referencedSnippet } from "@/lib/terminal/input/terminal-input";
   import { focusTerminalPane } from "@/lib/ui/keyboard/focus";
-  import { z } from "zod";
+  import { z } from "@/lib/zod";
 
   // Highlight -> agent bridge: text selected in the side panel shows this
   // button, which types it into the active session's input. A selection inside

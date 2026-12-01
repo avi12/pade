@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vitest";
-import { z } from "zod";
 
 import { Command, EventType } from "@/lib/ipc/messaging";
 import type * as messagingModule from "@/lib/ipc/messaging";
+import { z } from "@/lib/zod";
 
 const APP = "C:\\work\\app";
 const API = "C:\\work\\api";

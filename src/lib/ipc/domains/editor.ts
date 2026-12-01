@@ -1,10 +1,9 @@
-import { z } from "zod";
-
 import { NO_REPLY } from "@/lib/ipc/domains/no-reply";
 import type { PathData } from "@/lib/ipc/domains/path-data";
 import { DesignTool, EditorKind, Ide, IdeBridgeSubmit, LanguageShare } from "@/lib/types/editor";
 import type { IdeBridgeDelivery } from "@/lib/types/editor";
 import { Settings } from "@/lib/types/settings";
+import { z } from "@/lib/zod";
 
 export const EDITOR_COMMANDS = {
   IDE_DETECT: "ide_detect",

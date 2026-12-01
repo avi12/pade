@@ -1,5 +1,3 @@
-import { z } from "zod";
-
 import { NO_REPLY } from "@/lib/ipc/domains/no-reply";
 import type { ModelChoice } from "@/lib/types/agent";
 import {
@@ -14,6 +12,7 @@ import {
   TaskManifestDescriptor
 } from "@/lib/types/terminal";
 import type { Scheme } from "@/lib/types/theme";
+import { z } from "@/lib/zod";
 
 /** A task the agent started itself, addressed by its session and command line. */
 interface SessionTask {

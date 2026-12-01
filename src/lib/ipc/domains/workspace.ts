@@ -1,5 +1,3 @@
-import { z } from "zod";
-
 import { NO_REPLY } from "@/lib/ipc/domains/no-reply";
 import type { PathData } from "@/lib/ipc/domains/path-data";
 import { Settings } from "@/lib/types/settings";
@@ -12,6 +10,7 @@ import {
   WorkspaceMember
 } from "@/lib/types/workspace";
 import type { LabelSource } from "@/lib/types/workspace";
+import { z } from "@/lib/zod";
 
 /** A workspace moved under a new folder name, optionally into another saved
  *  root (omitted → the primary root). */

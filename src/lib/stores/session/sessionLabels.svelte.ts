@@ -5,9 +5,9 @@
 // forgotten when the session ends (session-scope).
 
 import { SvelteMap } from "svelte/reactivity";
-import { z } from "zod";
 
 import { registerSessionState, SessionStateKey } from "@/lib/session/lifecycle/session-scope";
+import { isText } from "@/lib/zod-guard";
 
 const labels = new SvelteMap<string, string>();
 
@@ -35,9 +35,8 @@ registerSessionState({
     },
     save: id => labels.get(id),
     restore({ id, saved }) {
-      const parsed = z.string().safeParse(saved);
-      if (parsed.success) {
-        labels.set(id, parsed.data);
+      if (isText(saved)) {
+        labels.set(id, saved);
       }
     }
   }

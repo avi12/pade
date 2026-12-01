@@ -1,7 +1,6 @@
-import { z } from "zod";
-
 import { NO_REPLY } from "@/lib/ipc/domains/no-reply";
 import { UpdateStatus } from "@/lib/types/update";
+import { z } from "@/lib/zod";
 
 export const SYSTEM_COMMANDS = {
   CLIPBOARD_IMAGE_SAVE: "clipboard_image_save",

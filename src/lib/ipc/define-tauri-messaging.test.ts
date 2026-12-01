@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { z } from "zod";
 
 import { defineTauriMessaging } from "@/lib/ipc/define-tauri-messaging";
+import { z } from "@/lib/zod";
 
 const WINDOW_LABEL = "main-window";
 

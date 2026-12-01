@@ -7,9 +7,9 @@
 // A restart drops it - the restarted agent resumes rather than re-sends.
 
 import { SvelteMap } from "svelte/reactivity";
-import { z } from "zod";
 
 import { registerSessionState, SessionStateKey } from "@/lib/session/lifecycle/session-scope";
+import { isNonEmptyText } from "@/lib/zod-guard";
 
 const pending = new SvelteMap<string, string>();
 
@@ -39,9 +39,8 @@ registerSessionState({
     forget: clearPendingPrompt,
     save: pendingPrompt,
     restore({ id, saved }) {
-      const parsed = z.string().min(1).safeParse(saved);
-      if (parsed.success) {
-        pending.set(id, parsed.data);
+      if (isNonEmptyText(saved)) {
+        pending.set(id, saved);
       }
     }
   }

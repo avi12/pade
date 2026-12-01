@@ -232,9 +232,14 @@ These are non-negotiable for all work in this repo.
      payloads) becomes a module-level zod schema + `safeParse`, with bounds from
      the existing constants via `.min()` / `.max()`. Reuse an existing schema
      (and its `z.infer` type) before authoring one; a schema consumed only for
-     its type stays un-exported. A `safeParse` result takes one of two forms:
-     validity only - `schema.safeParse(x).success` inline or into an
-     `is`-prefixed boolean; `.data` / `.error` consumed - store it as `parsed`
+     its type stays un-exported. Import `z` only from `@/lib/zod` (it sets
+     zod's `jitless` mode, which PADE's CSP needs, before any schema is built),
+     never from `"zod"`. A `safeParse` result takes one of two forms:
+     validity only - a module-level `is`-prefixed check from `@/lib/zod-guard`
+     (a type guard for an `unknown`, `createCheck(schema)` for a value already
+     of the schema's type), reusing the shared ones there (`NonEmptyText`,
+     `isText`) and in `@/lib/validate` (`isProjectName`, `isCloneUrl`);
+     `.data` / `.error` consumed - store it as `parsed`
      (`parsed<Subject>` when one scope holds several) and guard on
      `parsed.success`, never `result` / `<x>Parse`.
    - Flow-gating buttons carry both `disabled={!condition}` and a guard in the

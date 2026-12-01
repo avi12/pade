@@ -10,7 +10,7 @@
   import Icon from "@/lib/Icon.svelte";
   import { DiffStyle } from "@/lib/types/theme";
   import { baseName } from "@/lib/util/paths";
-  import type { z } from "zod";
+  import type { z } from "@/lib/zod";
 
   // The commit modal's right pane: path bar + the selected file as the commit
   // left it - the picture, the clip, the rendered document or the diff, chosen

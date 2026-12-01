@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "@/lib/zod";
 
 export const VcsKind = z.enum(["created", "modified", "deleted", "renamed", "untracked"]);
 

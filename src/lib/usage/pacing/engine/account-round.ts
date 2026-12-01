@@ -28,26 +28,26 @@
 // are its own. A session stepped by a round is skipped until its window reports
 // again, so a report older than the step never steps it twice.
 
-import { z } from "zod";
-
 import { SubagentStep } from "@/lib/types/pacing";
 import { lightestToRestore, planShedding } from "@/lib/usage/pacing/engine/load-shedding";
 import type { ShedCandidate } from "@/lib/usage/pacing/engine/load-shedding";
 import { easedSubagentStep, isBlockingSpawns, nextSubagentStep } from "@/lib/usage/pacing/engine/subagent-steps";
+import { z } from "@/lib/zod";
+import { NonEmptyText } from "@/lib/zod-guard";
 
 /** The channel the windows share the round on (they share an origin). */
 export const PACING_CHANNEL = "pade.usage-pacing";
 
 export const SubagentReport = z.object({
   /** The agent's own subagent id, as its hooks report its tool calls. */
-  id: z.string().min(1),
+  id: NonEmptyText,
   description: z.string().nullable(),
   /** Its measured share of the account, on the sessions' scale. */
   load: z.number().nonnegative()
 });
 
 const SessionReport = z.object({
-  id: z.string().min(1),
+  id: NonEmptyText,
   /** The tab's name, for the usage panel's list. */
   name: z.string(),
   accountKey: z.string(),
@@ -74,7 +74,7 @@ const SessionReport = z.object({
 export type SessionReport = z.infer<typeof SessionReport>;
 
 const WindowReport = z.object({
-  label: z.string().min(1),
+  label: NonEmptyText,
   at: z.number(),
   sessions: z.array(SessionReport)
 });

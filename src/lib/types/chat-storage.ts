@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "@/lib/zod";
 
 /** One conversation an agent recorded for a project - what its own `/resume`
  *  picker lists. `resumeArguments` reopen it for an agent PADE can't pin by

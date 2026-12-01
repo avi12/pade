@@ -6,9 +6,9 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { z } from "zod";
 
 import { windowLabel } from "@/lib/ipc/platform";
+import type { z } from "@/lib/zod";
 
 /** One protocol entry: what the caller sends in, what comes back. */
 type ProtocolEntry = (data: never) => unknown;

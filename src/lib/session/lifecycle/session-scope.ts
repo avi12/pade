@@ -6,7 +6,7 @@
 // survive those. A new piece of per-session state is one registration in its
 // own store; no close, restart, reload or hand-off path changes.
 
-import { z } from "zod";
+import { z } from "@/lib/zod";
 
 /** The closed set of per-session state, one member per store - also the key a
  *  saved value is filed under in a session snapshot or hand-off. */

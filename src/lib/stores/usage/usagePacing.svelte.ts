@@ -45,7 +45,6 @@
 // call; a stop is written there too, so it lands mid-turn, not only at its end.
 
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
-import { z } from "zod";
 
 import { interruptKeys } from "@/lib/agent/interrupt-keys";
 import { submitPastedPrompt } from "@/lib/agent/submit-prompt";
@@ -121,6 +120,7 @@ import { paceFactsOf } from "@/lib/usage/pacing/shadow-report/report-facts";
 import { afterDelay } from "@/lib/util/async/delay";
 import { readStoredJson, writeStoredJson } from "@/lib/util/data/stored-json";
 import { formatPercent } from "@/lib/util/format";
+import { z } from "@/lib/zod";
 
 /** How often working and paused sessions are checked against their account. The
  *  backend caches that read for ~3 minutes, so the endpoint is never hit faster. */

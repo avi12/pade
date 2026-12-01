@@ -1,7 +1,6 @@
-import { z } from "zod";
-
 import { FeedImage, FeedVideo, WatchedRootEvent } from "@/lib/types/feed";
 import { Commit, CommitDetail, PullOutcome, RestoreCandidate, StatusEntry } from "@/lib/types/vcs";
+import { z } from "@/lib/zod";
 
 /** One file of one commit, `path` repository-relative as `vcsCommit` lists it. */
 interface CommitPathData {

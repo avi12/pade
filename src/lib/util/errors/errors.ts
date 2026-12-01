@@ -3,7 +3,7 @@
 // can throw anything - so every catch funnels through here instead of each
 // caller re-deriving the same `typeof error === "string"` check.
 
-import { z } from "zod";
+import { z } from "@/lib/zod";
 
 /** A thrown string with something in it, kept as thrown (untrimmed). */
 const NonBlankText = z.string().refine(text => text.trim().length > 0);

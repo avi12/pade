@@ -11,12 +11,12 @@
 // held again - never inherits another watch's changes, so liveness stays the
 // backend's claim, never this snapshot's.
 
-import { z } from "zod";
-
 import { windowLabel } from "@/lib/ipc/platform";
 import { ChangeEvent } from "@/lib/types/feed";
 import type { WatchStatus } from "@/lib/types/feed";
 import { readStoredJson, writeStoredJson } from "@/lib/util/data/stored-json";
+import { z } from "@/lib/zod";
+import { NonEmptyText } from "@/lib/zod-guard";
 
 function snapshotStorageKey() {
   return `pade.change-feed:${windowLabel()}`;
@@ -25,7 +25,7 @@ function snapshotStorageKey() {
 /** One project's feed as its watch accumulated it: whose watch, armed when,
  *  and its events. */
 const ProjectFeed = z.object({
-  root: z.string().min(1),
+  root: NonEmptyText,
   armedAt: z.number(),
   events: z.array(ChangeEvent)
 });

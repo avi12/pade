@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { z } from "zod";
 
 import { readStoredJson, writeStoredJson } from "@/lib/util/data/stored-json";
+import { z } from "@/lib/zod";
 
 const backing = new Map<string, string>();
 const Point = z.object({

@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "@/lib/zod";
 
 /** Who keeps this copy up to date (`update.rs`'s `Updater`): nobody, for a
  *  published exe that is not packaged (it is told to install the MSIX), Windows

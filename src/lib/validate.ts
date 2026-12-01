@@ -3,9 +3,9 @@
 // entry - trimmed, length-capped, and shape-checked - before it reaches app
 // logic or the backend. One authoritative home for the input schemas (DRY).
 
-import { z } from "zod";
-
 import { MAXIMUM_HANDOFF_PERCENTAGE, MINIMUM_HANDOFF_PERCENTAGE } from "@/lib/usage/context-level";
+import { z } from "@/lib/zod";
+import { createCheck, NonEmptyText } from "@/lib/zod-guard";
 
 const MAXIMUM_QUERY_LENGTH = 200;
 const MAXIMUM_PROJECT_NAME_LENGTH = 100;
@@ -33,6 +33,8 @@ export const ProjectName = z
   .max(MAXIMUM_PROJECT_NAME_LENGTH)
   .regex(/^[^\\/:*?"<>|]+$/, "Name can't contain path characters");
 
+export const isProjectName = createCheck(ProjectName);
+
 /** A folder path the user typed or pasted. */
 export const FolderPath = z.string().trim().min(1).max(MAXIMUM_PATH_LENGTH);
 
@@ -52,7 +54,7 @@ export const WorkspaceLabel = z
 /** What the terminal's find bar searches for - kept verbatim (no trim: a leading
  *  or trailing space is a legitimate thing to look for in output), capped so a
  *  pasted file can't be handed to the search engine keystroke by keystroke. */
-export const TerminalFindTerm = z.string().min(1).max(MAXIMUM_QUERY_LENGTH);
+export const TerminalFindTerm = NonEmptyText.max(MAXIMUM_QUERY_LENGTH);
 
 // ── Clone URLs - the one home for their shape knowledge (schema + helpers). ──
 
@@ -69,6 +71,8 @@ const StandardCloneUrl = z.url({ protocol: /^(?:https|ssh)$/ }).refine(url => {
 });
 
 /** Scp-like `git@host:path` - a `user@host` head before the first colon. */
+const isStandardCloneUrl = createCheck(StandardCloneUrl);
+
 function isScpLike(url: string) {
   const iColon = url.indexOf(":");
   return iColon > 0 && iColon < url.length - 1 && url.slice(0, iColon).includes("@");
@@ -80,7 +84,7 @@ export const CloneUrl = z
   .trim()
   .min(1)
   .max(MAXIMUM_URL_LENGTH)
-  .refine(url => StandardCloneUrl.safeParse(url).success || isScpLike(url), {
+  .refine(url => isStandardCloneUrl(url) || isScpLike(url), {
     message: "Enter an https://, ssh://, or git@host:path URL"
   });
 
@@ -88,7 +92,11 @@ export const CloneUrl = z
 export const GitUsername = z.string().trim().min(1).max(MAXIMUM_USERNAME_LENGTH);
 
 /** A git password / access token - kept verbatim (no trim: it's a secret). */
-export const GitSecret = z.string().min(1).max(MAXIMUM_SECRET_LENGTH);
+export const GitSecret = NonEmptyText.max(MAXIMUM_SECRET_LENGTH);
+
+export const isCloneUrl = createCheck(CloneUrl);
+export const isGitUsername = createCheck(GitUsername);
+export const isGitSecret = createCheck(GitSecret);
 
 /** Whether a clone URL authenticates over SSH (`ssh://` or scp-like `git@…`). */
 export function isSshCloneUrl(url: string) {
@@ -100,7 +108,7 @@ export function isSshCloneUrl(url: string) {
  *  or "" while the URL doesn't resolve to a valid project name yet. */
 export function repositoryFolderName(url: string) {
   const trimmed = url.trim().replace(/[/\\]+$/, "");
-  const isStandardUrl = StandardCloneUrl.safeParse(trimmed).success;
+  const isStandardUrl = isStandardCloneUrl(trimmed);
   const isNotRepositoryUrl = !isStandardUrl && !isScpLike(trimmed);
   if (isNotRepositoryUrl) {
     return "";
@@ -110,7 +118,7 @@ export function repositoryFolderName(url: string) {
   const path = isStandardUrl ? new URL(trimmed).pathname : (trimmed.split(":").at(-1) ?? "");
   const lastSegment = path.split("/").at(-1) ?? "";
   const name = lastSegment.endsWith(GIT_SUFFIX) ? lastSegment.slice(0, -GIT_SUFFIX.length) : lastSegment;
-  return ProjectName.safeParse(name).success ? name : "";
+  return isProjectName(name) ? name : "";
 }
 
 /** An optional first prompt seeded to an agent - may be empty, and uncapped: it

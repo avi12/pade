@@ -1,8 +1,7 @@
-import type { z } from "zod";
-
 import { Command, sendMessage } from "@/lib/ipc/messaging";
 import type { OpenTarget } from "@/lib/types/window";
 import { CloneUrl, GitSecret, GitUsername, parseInput, ProjectName } from "@/lib/validate";
+import type { z } from "@/lib/zod";
 
 const CLONE_FAILED = "Clone failed";
 

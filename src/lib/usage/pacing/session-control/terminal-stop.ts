@@ -12,9 +12,8 @@
 //      keys had time to land is still running: try once more, then tell the
 //      user instead of looping.
 
-import { z } from "zod";
-
 import type { InterruptKeys, KeyPress } from "@/lib/agent/interrupt-keys";
+import { z } from "@/lib/zod";
 
 /** How long after the keys a stopped subagent may still write its last line. */
 const INTERRUPT_SETTLE_MS = 3000;

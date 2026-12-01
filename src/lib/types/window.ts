@@ -1,6 +1,5 @@
-import { z } from "zod";
-
 import type { RecordedConversation } from "@/lib/types/chat-storage";
+import { z } from "@/lib/zod";
 
 /** How a spawned window routes off its `?w=` query string - `window_create`
  *  encodes the target here and the Rust `window` module emits the same tokens.

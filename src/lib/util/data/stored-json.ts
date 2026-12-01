@@ -2,7 +2,7 @@
 // trust boundary like any other - a stale, hand-edited or half-written payload
 // must read as "nothing stored" - so every read goes through a zod schema.
 
-import type { z } from "zod";
+import type { z } from "@/lib/zod";
 
 function decodedJson(raw: string) {
   try {

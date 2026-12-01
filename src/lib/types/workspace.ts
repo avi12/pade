@@ -1,6 +1,5 @@
-import { z } from "zod";
-
 import { Settings } from "@/lib/types/settings";
+import { z } from "@/lib/zod";
 
 /** The manifest family that confirms a directory as a package (workspace
  *  member discovery - a folder is a package IFF it holds its own manifest). */

@@ -12,7 +12,7 @@
   import { truncationTooltip } from "@/lib/ui/tooltip/truncation-tooltip";
   import { relativeToRoot } from "@/lib/util/paths";
   import ChangePreview from "@/panels/feed/preview/ChangePreview.svelte";
-  import type { z } from "zod";
+  import type { z } from "@/lib/zod";
 
   // The open card's viewer: a bar (open-in-editor, the view toggles, close)
   // above the card's preview. Only one card is ever open.

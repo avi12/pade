@@ -1,5 +1,3 @@
-import { z } from "zod";
-
 import { NO_REPLY } from "@/lib/ipc/domains/no-reply";
 import {
   Agent,
@@ -18,6 +16,7 @@ import type { PacingControlPartKind, PacingRestUntil, PacingThrottle } from "@/l
 import type { Scheme } from "@/lib/types/theme";
 import { ShadowSummary } from "@/lib/usage/pacing/shadow-report/pacing-report";
 import type { PacingReport } from "@/lib/usage/pacing/shadow-report/pacing-report";
+import { z } from "@/lib/zod";
 
 export const AGENT_COMMANDS = {
   AGENTS_DETECT: "agents_detect",

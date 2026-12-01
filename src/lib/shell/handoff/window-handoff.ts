@@ -6,19 +6,19 @@
 // one schema - a trust boundary on arrival like any other IPC - and the pure
 // rules around it: which windows a merge can go to, and what it is called.
 
-import { z } from "zod";
-
 import { SnapshotSession } from "@/lib/session/lifecycle/session-restore";
 import { RecordedConversation } from "@/lib/types/chat-storage";
 import type { WindowInfo } from "@/lib/types/window";
 import { shortDisplayName } from "@/lib/util/paths";
+import { z } from "@/lib/zod";
+import { NonEmptyText } from "@/lib/zod-guard";
 
 /** The closed set of things a window can hand another. */
 export const HandoffKind = z.enum(["sessions", "conversation", "chat"]);
 
 /** One live session on its way to another window, with its tab's name. */
 const HandedSession = SnapshotSession.extend({
-  project: z.string().min(1)
+  project: NonEmptyText
 });
 
 const SessionsHandoff = z.object({
@@ -33,13 +33,13 @@ const WindowHandoff = z.discriminatedUnion("kind", [
   SessionsHandoff,
   z.object({
     kind: z.literal(HandoffKind.enum.conversation),
-    project: z.string().min(1),
+    project: NonEmptyText,
     conversation: RecordedConversation
   }),
   z.object({
     kind: z.literal(HandoffKind.enum.chat),
-    project: z.string().min(1),
-    chatId: z.string().min(1)
+    project: NonEmptyText,
+    chatId: NonEmptyText
   })
 ]);
 export type WindowHandoff = z.infer<typeof WindowHandoff>;

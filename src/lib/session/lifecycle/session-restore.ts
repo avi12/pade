@@ -17,14 +17,14 @@
 // earlier run finds nothing live and is cleared, and no separate "leave intent"
 // flag is needed.
 
-import { z } from "zod";
-
 import { Command, sendMessage } from "@/lib/ipc/messaging";
 import { windowLabel } from "@/lib/ipc/platform";
 import { restoreSessionState, SavedSessionState, savedSessionState } from "@/lib/session/lifecycle/session-scope";
 import { Agent, ModelChoice } from "@/lib/types/agent";
 import type { AgentSession } from "@/lib/types/agent";
 import { readStoredJson, writeStoredJson } from "@/lib/util/data/stored-json";
+import { z } from "@/lib/zod";
+import { NonEmptyText } from "@/lib/zod-guard";
 
 /** Where this window's snapshot lives. Keyed by window label so a sibling
  *  window never reads (or overwrites) another's pane mapping, and so the
@@ -41,7 +41,7 @@ export const SnapshotSession = z.object({
   agent: Agent,
   // The project the session belongs to - a window holds several. A snapshot
   // written before sessions carried one falls back to the snapshot's project.
-  project: z.string().min(1).optional(),
+  project: NonEmptyText.optional(),
   cwd: z.string().optional(),
   branch: z.string().optional(),
   args: z.array(z.string()).optional(),
@@ -99,7 +99,7 @@ export function liveSessionOf({ saved, fallbackProject }: { saved: SnapshotSessi
 /** What a window needs to re-attach after a reload: the project in front and
  *  the session/pane layout it was showing. */
 const SessionSnapshot = z.object({
-  project: z.string().min(1),
+  project: NonEmptyText,
   sessions: z.array(SnapshotSession).min(1),
   paneIds: z.array(z.string()),
   activeId: z.string().nullable()

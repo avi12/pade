@@ -13,7 +13,6 @@
 // decides when to take them, and the app shell supplies the switch itself.
 
 import { SvelteMap } from "svelte/reactivity";
-import { z } from "zod";
 
 import { windowLabel } from "@/lib/ipc/platform";
 import { cheaperModelChoice, lowerEffortChoice, subagentCap } from "@/lib/model/model-cost";
@@ -26,6 +25,7 @@ import { ModelChoice } from "@/lib/types/agent";
 import type { AgentSession } from "@/lib/types/agent";
 import { PacingControlPartKind, PacingStep } from "@/lib/types/pacing";
 import { readStoredJson, writeStoredJson } from "@/lib/util/data/stored-json";
+import { z } from "@/lib/zod";
 
 /** One step pacing took: which kind, and what the session ran before it. */
 const AdaptStep = z.object({

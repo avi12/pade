@@ -6,8 +6,6 @@
 // file only composes them into the one typed layer. Callers use
 // `sendMessage(Command.x, data)` and `onMessage(EventType.x, ({ data }) => ...)`.
 
-import type { z } from "zod";
-
 import { defineTauriMessaging } from "@/lib/ipc/define-tauri-messaging";
 import { AGENT_COMMANDS, AGENT_EVENTS, AGENT_PAYLOAD_SCHEMAS, AGENT_RESPONSE_SCHEMAS } from "@/lib/ipc/domains/agent";
 import type { AgentCommandProtocol, AgentEventProtocol } from "@/lib/ipc/domains/agent";
@@ -60,6 +58,7 @@ import {
 } from "@/lib/ipc/domains/workspace";
 import type { WorkspaceCommandProtocol, WorkspaceEventProtocol } from "@/lib/ipc/domains/workspace";
 import type { Settings } from "@/lib/types/settings";
+import type { z } from "@/lib/zod";
 
 /** Every Rust `#[tauri::command]`, valued by its exact registered name. The
  *  drift guard (`messaging.test.ts`) holds this set equal to `lib.rs`'s

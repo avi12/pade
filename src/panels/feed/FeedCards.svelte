@@ -6,7 +6,7 @@
   import ChangeCard from "@/panels/feed/card/ChangeCard.svelte";
   import ChangeDetail from "@/panels/feed/card/ChangeDetail.svelte";
   import GroupHeader from "@/panels/feed/GroupHeader.svelte";
-  import type { z } from "zod";
+  import type { z } from "@/lib/zod";
 
   // The scrolling list of cards, grouped by project under each group's header.
   // Only one card is open at a time.

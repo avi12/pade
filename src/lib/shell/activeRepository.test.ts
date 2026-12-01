@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { z } from "zod";
 
 import { Command, sendMessage } from "@/lib/ipc/messaging";
 import type * as messagingModule from "@/lib/ipc/messaging";
 import { createActiveRepository } from "@/lib/shell/activeRepository.svelte";
+import { z } from "@/lib/zod";
 
 const ROOT = "C:\\repositories\\avi\\pade";
 const OTHER = "C:\\repositories\\avi\\youtube-time-manager";

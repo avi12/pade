@@ -1,6 +1,5 @@
-import { z } from "zod";
-
 import { AccountReading, LimitReset, LimitResetOutcome, Usage } from "@/lib/types/usage";
+import { z } from "@/lib/zod";
 
 export const USAGE_COMMANDS = {
   USAGE_GET: "usage_get",

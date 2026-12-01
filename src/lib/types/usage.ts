@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "@/lib/zod";
 
 /** Remaining usage / quota for the active agent. Every field is optional so an
  *  adapter can surface only what it has locally; the whole payload is nullable

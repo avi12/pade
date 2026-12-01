@@ -3,11 +3,11 @@
   import { Command, sendMessage } from "@/lib/ipc/messaging";
   import type { OpenTarget } from "@/lib/types/window";
   import {
-    CloneUrl,
-    GitSecret,
-    GitUsername,
+    isCloneUrl,
+    isGitSecret,
+    isGitUsername,
+    isProjectName,
     isSshCloneUrl,
-    ProjectName,
     repositoryFolderName
   } from "@/lib/validate";
   import { cloneRepository } from "@/panels/picker/clone/clone-repository";
@@ -48,8 +48,8 @@
     reachable: false
   });
 
-  const cloneUrlValid = $derived(CloneUrl.safeParse(cloneUrl).success);
-  const cloneNameValid = $derived(ProjectName.safeParse(cloneName).success);
+  const cloneUrlValid = $derived(isCloneUrl(cloneUrl));
+  const cloneNameValid = $derived(isProjectName(cloneName));
   const remoteSettled = $derived(cloneUrlValid && remoteProbe.url === cloneUrl.trim());
   const remoteReachable = $derived(remoteSettled && remoteProbe.reachable);
   const remoteChecking = $derived(cloneUrlValid && !remoteSettled);
@@ -59,7 +59,7 @@
   const isCredentialsRequired = $derived(cloneUrlValid && isSshCloneUrl(cloneUrl) && !hasSshKey);
   const credentialsMissing = $derived(
     isCredentialsRequired
-    && !(GitUsername.safeParse(cloneUsername).success && GitSecret.safeParse(clonePassword).success)
+    && !(isGitUsername(cloneUsername) && isGitSecret(clonePassword))
   );
   const cloneDisabled = $derived(
     !cloneUrlValid || !createIn || !cloneNameValid || credentialsMissing || isCloning
@@ -77,7 +77,7 @@
   // add-root path probe, pointed at the network.
   $effect(() => {
     const url = cloneUrl.trim();
-    if (!CloneUrl.safeParse(url).success) {
+    if (!isCloneUrl(url)) {
       remoteProbe = {
         url: "",
         reachable: false

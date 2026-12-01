@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "@/lib/zod";
 
 /** Lifecycle of an agent or sub-agent session, shared by the terminal and the
  *  agent tree. `ready` = idle at a prompt, done and waiting for you. */

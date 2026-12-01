@@ -6,7 +6,7 @@
   import { fieldError } from "@/lib/validate";
   import type { Snippet } from "svelte";
   import { untrack } from "svelte";
-  import type { z } from "zod";
+  import type { z } from "@/lib/zod";
 
   // A prompt that asks for one name and saves it: the field validates live
   // against `schema`, the confirm parses through it, and a rejected save stays

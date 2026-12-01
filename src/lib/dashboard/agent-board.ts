@@ -7,10 +7,9 @@
 // watching (and only then spend a model call summarizing their agents); a row
 // click asks the owning window to bring that session's tab forward.
 
-import { z } from "zod";
-
 import { SessionStatus } from "@/lib/types/agent";
 import { formatAge, formatQuantity } from "@/lib/util/format";
+import { z } from "@/lib/zod";
 
 export const BOARD_CHANNEL = "pade.agents-board";
 

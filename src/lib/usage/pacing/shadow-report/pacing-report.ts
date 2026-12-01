@@ -2,10 +2,10 @@
 // the engine only compares what it would decide with what this window decided).
 // The wire shapes are the contract with src-tauri/src/pacing/facts.rs.
 
-import { z } from "zod";
-
 import { PacedWindowKind } from "@/lib/types/pacing";
 import { SubagentReport } from "@/lib/usage/pacing/engine/account-round";
+import { z } from "@/lib/zod";
+import { NonEmptyText } from "@/lib/zod-guard";
 
 /** Where a paced session is: asked to stop and still finishing its step,
  *  stopped and waiting for room, or restarted by the user while over pace. */
@@ -27,7 +27,7 @@ export type ObservedKind = z.infer<typeof ObservedKind>;
 const EpochMilliseconds = z.number();
 
 const ObservedDecision = z.object({
-  sessionId: z.string().min(1),
+  sessionId: NonEmptyText,
   at: EpochMilliseconds,
   kind: ObservedKind
 });
@@ -71,7 +71,7 @@ const PaceFacts = z.object({
 export type PaceFacts = z.infer<typeof PaceFacts>;
 
 const SessionFacts = z.object({
-  id: z.string().min(1),
+  id: NonEmptyText,
   conversationId: z.string().nullable(),
   agentId: z.string(),
   command: z.string(),
@@ -95,7 +95,7 @@ const SessionFacts = z.object({
 export type SessionFacts = z.infer<typeof SessionFacts>;
 
 export const PacingReport = z.object({
-  windowLabel: z.string().min(1),
+  windowLabel: NonEmptyText,
   at: EpochMilliseconds,
   sessions: z.array(SessionFacts),
   observed: z.array(ObservedDecision)

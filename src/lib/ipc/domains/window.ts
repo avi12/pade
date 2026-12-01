@@ -1,10 +1,9 @@
-import { z } from "zod";
-
 import { NO_REPLY } from "@/lib/ipc/domains/no-reply";
 import type { PathData } from "@/lib/ipc/domains/path-data";
 import { Scheme } from "@/lib/types/theme";
 import { DragDropPayload, DragOverPayload, LaunchContext, WindowInfo } from "@/lib/types/window";
 import type { WindowDirection, WindowMode } from "@/lib/types/window";
+import { z } from "@/lib/zod";
 
 export const WINDOW_COMMANDS = {
   RESTART: "restart",

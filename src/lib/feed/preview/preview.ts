@@ -7,9 +7,8 @@
 // IMAGE_MIME_TYPES (watcher.rs), where each extension is also mapped to its MIME
 // type; the two lists are kept in sync by hand.
 
-import { z } from "zod";
-
 import { pathExtension } from "@/lib/feed/filter/file-type/file-type";
+import { z } from "@/lib/zod";
 
 /** The image file extensions the Change Feed previews inline (lower-case, no
  *  leading dot). SVG is included - it is rendered through `<img src>` like every

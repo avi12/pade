@@ -5,7 +5,7 @@
   import { DiffStyle } from "@/lib/types/theme";
   import { prefersReducedMotion } from "@/lib/ui/motion";
   import { tick } from "svelte";
-  import type { z } from "zod";
+  import type { z } from "@/lib/zod";
 
   // An open card's view choices, stacked - Code|Preview above Unified|Split -
   // so a previewable diff reads them top-to-bottom, right-aligned.

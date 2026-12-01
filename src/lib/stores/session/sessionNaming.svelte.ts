@@ -14,13 +14,13 @@
 // session's rolling transcript.
 
 import { SvelteMap } from "svelte/reactivity";
-import { z } from "zod";
 
 import { Command, sendMessage } from "@/lib/ipc/messaging";
 import { registerSessionState, SessionStateKey } from "@/lib/session/lifecycle/session-scope";
 import { setSessionLabel } from "@/lib/stores/session/sessionLabels.svelte";
 import { sessionStatus } from "@/lib/stores/session/sessions.svelte";
 import { SessionStatus } from "@/lib/types/agent";
+import { isText } from "@/lib/zod-guard";
 
 const REFRESH_MS = 30_000;
 /** A session's `lastGeneratedAt` before its first name, so that one always runs. */
@@ -249,11 +249,10 @@ registerSessionState({
     },
     save: id => naming.get(id),
     restore({ id, saved }) {
-      const parsed = z.string().safeParse(saved);
-      if (parsed.success) {
+      if (isText(saved)) {
         setNaming({
           id,
-          agent: parsed.data,
+          agent: saved,
           isOn: true
         });
       }

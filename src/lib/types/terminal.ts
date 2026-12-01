@@ -1,4 +1,5 @@
-import { z } from "zod";
+import { z } from "@/lib/zod";
+import { NonEmptyText } from "@/lib/zod-guard";
 
 /** One runnable task parsed from a project manifest. */
 const Task = z.object({
@@ -43,11 +44,11 @@ export const ManifestMatch = z.enum(["name", "extension"]);
 export const TaskManifestDescriptor = z.discriminatedUnion("match", [
   z.object({
     match: z.literal(ManifestMatch.enum.name),
-    value: z.string().min(1)
+    value: NonEmptyText
   }),
   z.object({
     match: z.literal(ManifestMatch.enum.extension),
-    value: z.string().min(1)
+    value: NonEmptyText
   })
 ]);
 

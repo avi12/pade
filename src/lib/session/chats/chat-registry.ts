@@ -5,8 +5,6 @@
 // reopening it resumes that conversation (Claude through its pinned
 // `--session-id`, the others through `agent_resume_args`).
 
-import { z } from "zod";
-
 import type { ElsewhereSession } from "@/lib/dashboard/agent-board";
 import { isSameProject, sessionsOfProject } from "@/lib/session/chats/session-projects";
 import { Agent, EDITOR_AGENT_ID_PREFIX, ModelChoice } from "@/lib/types/agent";
@@ -14,6 +12,8 @@ import type { AgentSession, SessionStatus } from "@/lib/types/agent";
 import type { RecordedConversation } from "@/lib/types/chat-storage";
 import { readStoredJson, writeStoredJson } from "@/lib/util/data/stored-json";
 import { normalizePath } from "@/lib/util/paths";
+import { z } from "@/lib/zod";
+import { NonEmptyText } from "@/lib/zod-guard";
 
 const CHAT_REGISTRY_STORAGE_KEY = "pade.project-chats";
 
@@ -23,8 +23,8 @@ const CHAT_REGISTRY_STORAGE_KEY = "pade.project-chats";
 /** One chat as it survives a relaunch: enough to relaunch the same agent on
  *  the same conversation in the same folder. */
 const PersistedChat = z.object({
-  id: z.string().min(1),
-  project: z.string().min(1),
+  id: NonEmptyText,
+  project: NonEmptyText,
   agent: Agent,
   label: z.string().optional(),
   cwd: z.string().optional(),

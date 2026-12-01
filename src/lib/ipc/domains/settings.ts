@@ -1,8 +1,7 @@
-import { z } from "zod";
-
 import { ConfigFile, Settings } from "@/lib/types/settings";
 import type { Prefs } from "@/lib/types/settings";
 import { Scheme, TerminalScheme } from "@/lib/types/theme";
+import { z } from "@/lib/zod";
 
 export const SETTINGS_COMMANDS = {
   CONFIG_LIST: "config_list",
