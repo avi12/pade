@@ -38,9 +38,7 @@
   // Re-read on every visit: an agent re-fetches its catalog, and a list
   // loaded once would keep the models it had then.
   onMount(async () => {
-    for (const agent of agents) {
-      await refreshModelOptions(agent.command);
-    }
+    await Promise.all(agents.map(agent => refreshModelOptions(agent.command)));
   });
 
   function chosenFor(agent: Agent) {
