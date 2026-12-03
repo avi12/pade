@@ -1,0 +1,80 @@
+//! Bounded, order-preserving fan-out for independent blocking work (process
+//! spawns, filesystem probes). Scoped threads, so the work may borrow.
+
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+/// The most threads one fan-out runs. The work waits on processes and the disk,
+/// so this bounds what is asked of them at once rather than matching cores.
+const MAXIMUM_WORKERS: usize = 8;
+
+/// `items.iter().map(map)`, run on up to [`MAXIMUM_WORKERS`] threads. Results
+/// come back in the order of `items`, and a panic in `map` reaches the caller.
+/// Blocks, so it belongs off the UI thread and off the async workers.
+pub(crate) fn map_concurrently<Item: Sync, Output: Send>(
+    items: &[Item],
+    map: impl Fn(&Item) -> Output + Sync,
+) -> Vec<Output> {
+    let workers = items.len().min(MAXIMUM_WORKERS);
+    if workers <= 1 {
+        return items.iter().map(map).collect();
+    }
+    // Each worker takes the next unclaimed item, so one slow item never holds
+    // up a share of the others.
+    let next_index = AtomicUsize::new(0);
+    let work = || {
+        let mut done = Vec::new();
+        loop {
+            let index = next_index.fetch_add(1, Ordering::Relaxed);
+            let Some(item) = items.get(index) else {
+                return done;
+            };
+            done.push((index, map(item)));
+        }
+    };
+    let mut indexed: Vec<(usize, Output)> = std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers).map(|_| scope.spawn(work)).collect();
+        handles.into_iter().flat_map(joined).collect()
+    });
+    indexed.sort_unstable_by_key(|(index, _)| *index);
+    indexed.into_iter().map(|(_, output)| output).collect()
+}
+
+/// What a scoped thread returned, re-raising its panic on this thread.
+pub(crate) fn joined<Output>(handle: std::thread::ScopedJoinHandle<'_, Output>) -> Output {
+    handle
+        .join()
+        .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::util::concurrent::{map_concurrently, MAXIMUM_WORKERS};
+    use std::sync::Barrier;
+
+    #[test]
+    fn results_keep_the_order_of_the_items() {
+        let items: Vec<usize> = (0..200).collect();
+        let doubled = map_concurrently(&items, |item| item * 2);
+        assert_eq!(
+            doubled,
+            items.iter().map(|item| item * 2).collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn a_full_set_of_workers_runs_at_once() {
+        // Every item waits for the others, so this only returns if they overlap.
+        let barrier = Barrier::new(MAXIMUM_WORKERS);
+        let items = [(); MAXIMUM_WORKERS];
+        assert_eq!(
+            map_concurrently(&items, |()| barrier.wait()).len(),
+            MAXIMUM_WORKERS
+        );
+    }
+
+    #[test]
+    fn no_items_is_no_work() {
+        let items: [u8; 0] = [];
+        assert_eq!(map_concurrently(&items, |item| *item), Vec::<u8>::new());
+    }
+}

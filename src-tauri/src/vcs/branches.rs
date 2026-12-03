@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::util::map_concurrently;
 use crate::vcs::{run_git, HEAD_REFERENCE};
 
 /// The current HEAD branch name - the one authoritative "current branch" query,
@@ -20,13 +21,21 @@ pub(super) fn current_branch(cwd: &str) -> Option<String> {
 }
 
 /// Current HEAD branch for each of `paths`, for the switcher's per-project branch
-/// chip. Queries git per path; a path that isn't a git repo or is on a detached
+/// chip. Queries git per path, several at once; a path that isn't a git repo or is on a detached
 /// HEAD is omitted, so the frontend shows a chip only where one exists.
 #[tauri::command]
 pub(crate) async fn vcs_branch_of(paths: Vec<String>) -> BTreeMap<String, String> {
+    tauri::async_runtime::spawn_blocking(move || branches_of(paths))
+        .await
+        .unwrap_or_default()
+}
+
+fn branches_of(paths: Vec<String>) -> BTreeMap<String, String> {
+    let branches = map_concurrently(&paths, |path| current_branch(path));
     paths
         .into_iter()
-        .filter_map(|path| current_branch(&path).map(|branch| (path, branch)))
+        .zip(branches)
+        .filter_map(|(path, branch)| Some((path, branch?)))
         .collect()
 }
 

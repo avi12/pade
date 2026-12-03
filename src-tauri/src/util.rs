@@ -1,6 +1,7 @@
 //! Small cross-cutting helpers shared by multiple modules (DRY). Each concern lives in its own
 //! module; this file re-exports them so every caller keeps the one `util::` path.
 
+mod concurrent;
 mod digest;
 mod encoding;
 mod executables;
@@ -16,6 +17,7 @@ mod registry;
 mod tests;
 mod time;
 
+pub(crate) use self::concurrent::map_concurrently;
 pub(crate) use self::digest::{instance_key, short_digest};
 pub(crate) use self::encoding::{lowercase_hex, percent_encode};
 pub(crate) use self::executables::{find_in, is_on_path, resolve, search_directories};
