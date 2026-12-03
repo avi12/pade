@@ -6,6 +6,7 @@ const refusals: { at: number | null } = vi.hoisted(() => ({
   at: null
 }));
 const submitted: string[] = vi.hoisted(() => []);
+const busyComposers = vi.hoisted(() => new Map<string, Promise<unknown>>());
 
 vi.mock("@/lib/ipc/messaging", () => ({
   Command: {
@@ -15,6 +16,7 @@ vi.mock("@/lib/ipc/messaging", () => ({
 }));
 vi.mock("@/lib/agent/submit-prompt", () => ({
   async submitPastedPrompt({ id }: { id: string }) {
+    await busyComposers.get(id);
     submitted.push(id);
   }
 }));
@@ -62,5 +64,30 @@ describe("carryOnAfterSpawnRefusals", () => {
       isPaused: true
     });
     expect(submitted).toEqual([]);
+  });
+
+  it("does not hold one session's request behind another's busy composer", async () => {
+    const composerFreed = Promise.withResolvers<undefined>();
+    busyComposers.set("busy", composerFreed.promise);
+    const sessions = ["busy", "free"].map(id => ({
+      id,
+      conversationId: `conversation-${id}`
+    }));
+    function scanBoth(isWorking: boolean) {
+      return carryOnAfterSpawnRefusals({
+        sessions,
+        isWorking: () => isWorking,
+        isPaused: () => false
+      });
+    }
+
+    await scanBoth(true);
+    refusals.at = Date.now();
+    const ended = scanBoth(false);
+    await vi.waitFor(() => expect(submitted).toEqual(["free"]));
+
+    composerFreed.resolve(undefined);
+    await ended;
+    expect(submitted).toEqual(["free", "busy"]);
   });
 });

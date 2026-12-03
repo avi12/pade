@@ -61,7 +61,8 @@ function endedTurn({ id, isWorking, now }: { id: string; isWorking: boolean; now
 
 /** Tell each session whose turn just ended after pacing refused one of its
  *  subagents to carry on by itself - not one pacing paused, which it picks
- *  up on its own. */
+ *  up on its own. The sessions are handled at once: a request waits for its
+ *  composer to be free, and one being typed in must not hold up the rest. */
 export async function carryOnAfterSpawnRefusals({
   sessions,
   isWorking,
@@ -72,26 +73,28 @@ export async function carryOnAfterSpawnRefusals({
   isPaused: (id: string) => boolean;
 }) {
   const now = Date.now();
-  for (const session of sessions) {
-    const startedAt = endedTurn({
-      id: session.id,
-      isWorking: isWorking(session.id),
-      now
-    });
-    const conversationId = session.conversationId;
-    const isWorthReading = startedAt !== null && conversationId !== undefined && !isPaused(session.id);
-    if (!isWorthReading) {
-      continue;
-    }
-
-    const refusedAt = await spawnRefusedAt(conversationId);
-    const isRefusedThisTurn = refusedAt !== null && refusedAt >= startedAt;
-    if (isRefusedThisTurn) {
-      await submitPastedPrompt({
+  await Promise.all(
+    sessions.map(async session => {
+      const startedAt = endedTurn({
         id: session.id,
-        text: CARRY_ON_REQUEST,
-        wait: afterDelay
+        isWorking: isWorking(session.id),
+        now
       });
-    }
-  }
+      const conversationId = session.conversationId;
+      const isWorthReading = startedAt !== null && conversationId !== undefined && !isPaused(session.id);
+      if (!isWorthReading) {
+        return;
+      }
+
+      const refusedAt = await spawnRefusedAt(conversationId);
+      const isRefusedThisTurn = refusedAt !== null && refusedAt >= startedAt;
+      if (isRefusedThisTurn) {
+        await submitPastedPrompt({
+          id: session.id,
+          text: CARRY_ON_REQUEST,
+          wait: afterDelay
+        });
+      }
+    })
+  );
 }
