@@ -51,9 +51,7 @@ async function listenForConversationChanges() {
 }
 
 async function rereadConversations(projects: readonly string[]) {
-  for (const project of projects) {
-    await readProjectConversations(project);
-  }
+  await Promise.all(projects.map(project => readProjectConversations(project)));
 }
 
 async function readProjectConversations(project: string) {
