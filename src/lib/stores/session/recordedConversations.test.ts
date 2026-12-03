@@ -24,9 +24,8 @@ vi.mock("@/lib/ipc/messaging", () => ({
   }
 }));
 
-const { recordedConversations, refreshRecordedConversations } = await import(
-  "@/lib/stores/session/recordedConversations.svelte"
-);
+const { recordedConversations, refreshRecordedConversations } =
+  await import("@/lib/stores/session/recordedConversations.svelte");
 
 describe("refreshRecordedConversations", () => {
   it("listens first, then reads every project without waiting on a slow one", async () => {
