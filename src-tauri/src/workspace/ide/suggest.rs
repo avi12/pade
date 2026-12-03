@@ -1,6 +1,6 @@
 //! Which editors to suggest for a project: ranking, coverage and the per-project choice.
 
-use crate::util::is_on_path;
+use crate::util::{find_in, search_directories};
 use crate::workspace::ide::census::source_profile;
 use crate::workspace::ide::declarations::project_declarations;
 use crate::workspace::ide::declarations::required_project_kinds;
@@ -127,11 +127,12 @@ pub(super) fn suggestible_editor_ids(
 /// An id is worth suggesting only if it's actually launchable - a registry
 /// launcher on PATH, or a user-added editor (its stored path is the launcher,
 /// resolved against the caller's already-loaded `added` list).
-pub(super) fn is_installed(id: &str, added: &[Ide]) -> bool {
+pub(super) fn is_installed(id: &str, added: &[Ide], directories: &[std::path::PathBuf]) -> bool {
     if id.starts_with(ADDED_EDITOR_ID_PREFIX) {
         return added.iter().any(|editor| editor.id == id);
     }
-    lookup(id, added).is_some_and(|editor| is_on_path(&editor.command))
+    lookup(id, added)
+        .is_some_and(|editor| find_in(directories, &[editor.command.as_str()]).is_some())
 }
 
 /// The user-configured editor ids that lead the suggestion ranking, in winning
@@ -195,9 +196,12 @@ pub(super) fn suggest_for(cwd: &str) -> Result<Vec<Ide>, String> {
     });
     let auto = suggestible_editor_ids(&profile.totals, &required_kinds);
 
+    // One search path for the whole ranking - it costs a registry read to build.
+    let directories = search_directories();
     let mut ordered: Vec<String> = Vec::new();
     for id in configured.into_iter().chain(auto) {
-        let is_new_and_installed = !ordered.contains(&id) && is_installed(&id, &added);
+        let is_new_and_installed =
+            !ordered.contains(&id) && is_installed(&id, &added, &directories);
         if is_new_and_installed {
             ordered.push(id);
         }

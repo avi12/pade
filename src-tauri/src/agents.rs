@@ -29,7 +29,7 @@ use std::path::PathBuf;
 use serde::Serialize;
 
 use crate::terminal::theming::ThemeConfig;
-use crate::util::{find_in, search_directories};
+use crate::util::{find_in, map_concurrently, search_directories};
 use definitions::{AgentDefinition, REGISTRY};
 
 /// Canonical registry ids - the one authoritative spelling of each agent's id
@@ -305,9 +305,14 @@ pub(crate) async fn agents_detect() -> Vec<Agent> {
 fn detect_installed() -> Vec<Agent> {
     // One search path for the whole sweep - it costs a registry read to build.
     let directories = search_directories();
+    // Each agent probes every directory on that path, so the agents overlap.
+    let is_found = map_concurrently(REGISTRY, |agent| {
+        find_in(&directories, &installed_names(agent.command)).is_some()
+    });
     let mut found: Vec<Agent> = REGISTRY
         .iter()
-        .filter(|agent| find_in(&directories, &installed_names(agent.command)).is_some())
+        .zip(is_found)
+        .filter_map(|(agent, is_found)| is_found.then_some(agent))
         .map(|agent| Agent {
             id: agent.id.into(),
             label: agent.label.into(),

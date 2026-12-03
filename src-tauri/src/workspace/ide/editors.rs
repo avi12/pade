@@ -1,6 +1,6 @@
 //! Editor detection and the user-added editors: the `Ide` shape, its lookup and the add/remove commands.
 
-use crate::util::is_on_path;
+use crate::util::{find_in, map_concurrently, search_directories};
 use crate::workspace::ide::editor_registry::OpenStyle;
 use crate::workspace::ide::editor_registry::REGISTRY;
 use serde::Serialize;
@@ -146,9 +146,16 @@ pub(crate) async fn ide_detect() -> Vec<Ide> {
 /// The installed-editor roster behind [`ide_detect`], synchronous so in-process
 /// callers ([`kind_options`]) reuse it without an async hop.
 pub(super) fn installed_ides() -> Vec<Ide> {
+    // One search path for the whole sweep - it costs a registry read to build.
+    let directories = search_directories();
+    // Each editor probes every directory on that path, so the editors overlap.
+    let is_found = map_concurrently(REGISTRY, |editor| {
+        find_in(&directories, &[editor.command]).is_some()
+    });
     REGISTRY
         .iter()
-        .filter(|editor| is_on_path(editor.command))
+        .zip(is_found)
+        .filter_map(|(editor, is_found)| is_found.then_some(editor))
         .map(|editor| Ide {
             id: editor.id.into(),
             label: editor.label.into(),

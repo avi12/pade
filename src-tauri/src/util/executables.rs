@@ -1,5 +1,7 @@
 //! Executable resolution: the search path PADE builds, and finding a command on it.
 
+#[cfg(windows)]
+use crate::util::concurrent::map_concurrently;
 use crate::util::paths::{directory_key, home_directory};
 use crate::util::registry::{expand_environment_variables, registry_string};
 use std::collections::HashSet;
@@ -42,8 +44,10 @@ fn live_path_directories() -> Vec<PathBuf> {
         r"HKCU\Environment",
         r"HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment",
     ];
-    KEYS.iter()
-        .filter_map(|key| registry_string(key, "Path"))
+    // Each read is a `reg` process, so the two run side by side.
+    map_concurrently(KEYS, |key| registry_string(key, "Path"))
+        .into_iter()
+        .flatten()
         .flat_map(|value| {
             std::env::split_paths(&expand_environment_variables(&value)).collect::<Vec<PathBuf>>()
         })
