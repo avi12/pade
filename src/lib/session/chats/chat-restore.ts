@@ -55,21 +55,40 @@ export function launchArgumentsFrom(resumeArguments: string[]) {
 
 /** Relaunch one persisted chat on its own conversation, beside whatever the
  *  window already runs. Its session id is kept, so the chat stays itself. */
-export async function restoreChat({
-  host,
-  project,
-  chat
-}: {
-  host: ChatRestoreHost;
-  project: string;
-  chat: PersistedChat;
-}) {
+export async function restoreChat(target: Parameters<typeof lookUpChat>[0]) {
+  launchChat({
+    ...(await lookUpChat(target)),
+    host: target.host,
+    project: target.project
+  });
+}
+
+/** What relaunching `chat` needs from the backend - read-only, so several
+ *  chats can be looked up at once. */
+async function lookUpChat({ host, project, chat }: { host: ChatRestoreHost; project: string; chat: PersistedChat }) {
   const agent = host.agents.find(candidate => candidate.id === chat.agent.id) ?? chat.agent;
   const resumeArguments = await resumeArgumentsFor({
     chat,
     project,
     agent
   });
+  return {
+    chat,
+    agent,
+    resumeArguments
+  };
+}
+
+function launchChat({
+  host,
+  project,
+  chat,
+  agent,
+  resumeArguments
+}: Awaited<ReturnType<typeof lookUpChat>> & {
+  host: ChatRestoreHost;
+  project: string;
+}) {
   const restoredId = host.launch({
     agent,
     project,
@@ -122,15 +141,28 @@ export async function restoreProjectChats({
     return false;
   }
 
-  for (const chat of chats) {
-    if (host.isOpen(chat.id)) {
+  // Looked up together, launched one by one in their stored order - that is the
+  // tab order.
+  const lookups = chats
+    .filter(chat => !host.isOpen(chat.id))
+    .map(chat =>
+      lookUpChat({
+        host,
+        project,
+        chat
+      })
+    );
+  for (const lookup of lookups) {
+    const found = await lookup;
+    // Something else may have opened the chat while it was being looked up.
+    if (host.isOpen(found.chat.id)) {
       continue;
     }
 
-    await restoreChat({
+    launchChat({
+      ...found,
       host,
-      project,
-      chat
+      project
     });
   }
 

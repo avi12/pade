@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { sendMessage } from "@/lib/ipc/messaging";
 import type * as messagingModule from "@/lib/ipc/messaging";
 import type { StoredChatRegistry } from "@/lib/session/chats/chat-registry";
 import { restoreProjectChats, shouldStartFreshChat } from "@/lib/session/chats/chat-restore";
@@ -112,6 +113,48 @@ describe("restoreProjectChats", () => {
       }
     ]);
     expect(fake.selected).toEqual(["a"]);
+  });
+
+  it("looks chats up together and still launches them in their stored order", async () => {
+    const stored = registry();
+    stored.chats.push({
+      ...stored.chats[0],
+      id: "b",
+      conversationId: "conversation-b"
+    });
+    const answers: ((resumeArguments: string[]) => void)[] = [];
+    async function holdAnswer() {
+      return await new Promise<string[]>(resolve => {
+        answers.push(resolve);
+      });
+    }
+
+    vi.mocked(sendMessage).mockImplementationOnce(holdAnswer).mockImplementationOnce(holdAnswer);
+    const fake = host(stored);
+    const restoring = restoreProjectChats({
+      host: fake.restoreHost,
+      project: PROJECT
+    });
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    answers[1]([]);
+    answers[0]([]);
+    await restoring;
+    expect(fake.launched).toEqual(["a", "b"]);
+  });
+
+  it("still restores a chat whose resume lookup failed, and the ones after it", async () => {
+    const stored = registry();
+    stored.chats.push({
+      ...stored.chats[0],
+      id: "b"
+    });
+    vi.mocked(sendMessage).mockRejectedValueOnce(new Error("no transcript"));
+    const fake = host(stored);
+    await restoreProjectChats({
+      host: fake.restoreHost,
+      project: PROJECT
+    });
+    expect(fake.launched).toEqual(["a", "b"]);
   });
 
   it("focuses the picked chat over the last active one", async () => {
