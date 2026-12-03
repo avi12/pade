@@ -15,7 +15,8 @@ pub(crate) fn map_concurrently<Item: Sync, Output: Send>(
     map: impl Fn(&Item) -> Output + Sync,
 ) -> Vec<Output> {
     let workers = items.len().min(MAXIMUM_WORKERS);
-    if workers <= 1 {
+    let is_too_few_to_share = workers <= 1;
+    if is_too_few_to_share {
         return items.iter().map(map).collect();
     }
     // Each worker takes the next unclaimed item, so one slow item never holds
@@ -51,9 +52,12 @@ mod tests {
     use crate::util::concurrent::{map_concurrently, MAXIMUM_WORKERS};
     use std::sync::Barrier;
 
+    /// Far more items than workers, so every worker takes several turns.
+    const MANY_ITEMS: usize = 200;
+
     #[test]
     fn results_keep_the_order_of_the_items() {
-        let items: Vec<usize> = (0..200).collect();
+        let items: Vec<usize> = (0..MANY_ITEMS).collect();
         let doubled = map_concurrently(&items, |item| item * 2);
         assert_eq!(
             doubled,
