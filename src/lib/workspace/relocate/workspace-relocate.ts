@@ -106,9 +106,8 @@ export function createRelocator(host: RelocateHost) {
     const lockingIds = new Set(locking.map(session => session.id));
     host.markClosing(lockingIds);
 
-    for (const session of locking) {
-      await sendMessage(Command.PTY_KILL, { id: session.id });
-    }
+    // Together: the PTY host ends each session's process tree on its own thread.
+    await Promise.all(locking.map(session => sendMessage(Command.PTY_KILL, { id: session.id })));
 
     host.removeSessions(lockingIds);
     return toResume;
@@ -121,17 +120,33 @@ export function createRelocator(host: RelocateHost) {
    *  memory of it moved with the folder; the first reuses the current pane, the
    *  rest split beside it. */
   async function resumeSessions({ toResume, from, to }: { toResume: ResumableSession[]; from: string; to: string }) {
-    for (const [i, entry] of toResume.entries()) {
-      const cwd = remapDirectory({
-        directory: entry.oldDirectory,
-        from,
-        to
-      });
-      const args = await sendMessage(Command.AGENT_RESUME_ARGS, {
-        command: entry.agent.command,
-        cwd,
-        conversationId: entry.conversationId
-      });
+    // Looked up together, relaunched one by one in order. A failed lookup still
+    // lets the sessions before it come back, then reports.
+    const lookups = await Promise.allSettled(
+      toResume.map(async entry => {
+        const cwd = remapDirectory({
+          directory: entry.oldDirectory,
+          from,
+          to
+        });
+        const args = await sendMessage(Command.AGENT_RESUME_ARGS, {
+          command: entry.agent.command,
+          cwd,
+          conversationId: entry.conversationId
+        });
+        return {
+          entry,
+          cwd,
+          args
+        };
+      })
+    );
+    for (const [i, lookup] of lookups.entries()) {
+      if (lookup.status === "rejected") {
+        throw lookup.reason;
+      }
+
+      const { entry, cwd, args } = lookup.value;
       const isProjectMoved = isUnderDirectory({
         directory: entry.project,
         base: from
