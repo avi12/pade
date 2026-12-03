@@ -31,6 +31,8 @@ interface Shown {
   elTrigger: HTMLElement;
   /** The trigger's own inline `anchor-name`, put back when the bubble goes. */
   inlineAnchorName: string;
+  /** The inline `anchor-name` as the bubble left it, to tell if it still is. */
+  bubbleAnchorName: string;
   watcher: MutationObserver;
 }
 
@@ -41,17 +43,23 @@ function hide() {
     return;
   }
 
-  const { elTrigger, inlineAnchorName, watcher } = shown;
+  const { elTrigger, inlineAnchorName, bubbleAnchorName, watcher } = shown;
   shown = null;
   watcher.disconnect();
+  clearOverflowTooltip(ANCHOR_NAME);
+
+  // The trigger may have taken a new anchor under the pointer (a model chip
+  // whose click just opened its menu): that one is its own to keep.
+  const isRewritten = elTrigger.style.getPropertyValue(ANCHOR_NAME_PROPERTY) !== bubbleAnchorName;
+  if (isRewritten) {
+    return;
+  }
 
   if (inlineAnchorName === "") {
     elTrigger.style.removeProperty(ANCHOR_NAME_PROPERTY);
   } else {
     elTrigger.style.setProperty(ANCHOR_NAME_PROPERTY, inlineAnchorName);
   }
-
-  clearOverflowTooltip(ANCHOR_NAME);
 }
 
 function showFor(elTrigger: HTMLElement) {
@@ -89,6 +97,7 @@ function showFor(elTrigger: HTMLElement) {
   shown = {
     elTrigger,
     inlineAnchorName,
+    bubbleAnchorName: elTrigger.style.getPropertyValue(ANCHOR_NAME_PROPERTY),
     watcher
   };
   showOverflowTooltip({
