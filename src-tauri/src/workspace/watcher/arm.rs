@@ -1,6 +1,6 @@
 //! Arming and releasing the Change Feed watch for the projects a window holds.
 
-use crate::util::now_milliseconds;
+use crate::util::{map_concurrently, now_milliseconds};
 use crate::workspace::watcher::events::handle_event;
 use crate::workspace::watcher::git_state::arm_git_state;
 use crate::workspace::watcher::git_state::GitStatePlan;
@@ -145,10 +145,21 @@ pub(crate) async fn watch_projects(
         .cloned()
         .collect();
 
+    let to_arm = watch_set_change(&current_roots, &roots).to_arm;
+    // Each root waits on its own git processes, so the roots are built side by
+    // side, off the async workers.
+    let (builder_app, builder_label) = (app.clone(), label.clone());
+    let built = tauri::async_runtime::spawn_blocking(move || {
+        map_concurrently(&to_arm, |requested_root| {
+            build_project_watch(&builder_app, &builder_label, requested_root)
+        })
+    })
+    .await
+    .map_err(|error| error.to_string())?;
     let mut armed: Vec<Arc<ProjectWatch>> = Vec::new();
     let mut failures: Vec<String> = Vec::new();
-    for requested_root in watch_set_change(&current_roots, &roots).to_arm {
-        match build_project_watch(&app, &label, &requested_root) {
+    for watch in built {
+        match watch {
             Ok(watch) => armed.push(watch),
             Err(error) => failures.push(error),
         }
