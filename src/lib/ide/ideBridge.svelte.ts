@@ -1,13 +1,15 @@
 // The window's side of the IDE bridge (src-tauri `workspace/ide/bridge`). A
-// folder this window opens in an editor publishes its agent session, so a
+// folder opened in an editor publishes this window's agent session for it, so a
 // change request the editor sends is typed into that session as if typed here.
-// Only folders opened from PADE are published; the published session follows
-// the one in front, and the folder is withdrawn once it has none.
+// Only folders opened from PADE are published, also after a relaunch; the
+// published session follows the one in front, and the folder is withdrawn once
+// it has none.
 
 import { onDestroy, onMount, untrack } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 
 import { deliverIdeBridgeSubmit } from "@/lib/ide/ide-bridge-delivery";
+import { loadOpenedFolders, rememberOpenedFolder } from "@/lib/ide/opened-folders";
 import { Command, EventType, onMessage, sendMessage } from "@/lib/ipc/messaging";
 import type { WindowSessions } from "@/lib/shell/windowSessions.svelte";
 import { isCodingAgentSession } from "@/lib/types/agent";
@@ -15,9 +17,9 @@ import type { AgentSession } from "@/lib/types/agent";
 import type { IdeBridgeDelivery } from "@/lib/types/editor";
 import { normalizePath } from "@/lib/util/paths";
 
-/** The folders this window opened in an editor, by their normalized path, as
- *  the editor was given them. */
-const openedFolders = new SvelteMap<string, string>();
+/** The folders opened in an editor, in this launch or an earlier one, by their
+ *  normalized path, as the editor was given them. */
+const openedFolders = new SvelteMap(loadOpenedFolders().map(folder => [normalizePath(folder), folder]));
 /** The session each opened folder is published with, by normalized path. */
 const publishedSessions = new SvelteMap<string, string>();
 let followed: WindowSessions | undefined;
@@ -137,6 +139,7 @@ async function answer({ requestId, outcome }: { requestId: number; outcome: IdeB
  *  before every open, so the editor finds the bridge on its first look. */
 export async function publishIdeBridge(folder: string) {
   openedFolders.set(normalizePath(folder), folder);
+  rememberOpenedFolder(folder);
   queueSync([
     {
       folder,
