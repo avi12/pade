@@ -1,5 +1,6 @@
 //! The source census: counts a project's tracked and untracked source by language, skipping generated and vendored files.
 
+use crate::util::{joined, map_concurrently};
 use crate::vcs::git_in;
 use crate::workspace::ide::declarations::IGNORED_PROBE_DIRECTORIES;
 use crate::workspace::ide::editor_registry::ProjectKind;
@@ -240,10 +241,14 @@ pub(super) fn untracked_file_listing(cwd: &std::path::Path) -> Vec<String> {
 /// opaque entry. Tracked paths come first, so the census bound trims untracked
 /// files before tracked ones.
 pub(super) fn git_repository(cwd: &std::path::Path) -> Option<GitRepository> {
-    let root_output = git_in(cwd)
-        .args(["rev-parse", "--show-toplevel"])
-        .output()
-        .ok()?;
+    // Three independent git reads; the untracked scan alone walks the work tree.
+    let (root_output, tracked, untracked) = std::thread::scope(|scope| {
+        let tracked = scope.spawn(|| git_file_listing(cwd, &["--cached", "--recurse-submodules"]));
+        let untracked = scope.spawn(|| untracked_file_listing(cwd));
+        let root_output = git_in(cwd).args(["rev-parse", "--show-toplevel"]).output();
+        (root_output, joined(tracked), joined(untracked))
+    });
+    let root_output = root_output.ok()?;
     if !root_output.status.success() {
         return None;
     }
@@ -251,8 +256,8 @@ pub(super) fn git_repository(cwd: &std::path::Path) -> Option<GitRepository> {
     if root.as_os_str().is_empty() {
         return None;
     }
-    let mut counted_paths = git_file_listing(cwd, &["--cached", "--recurse-submodules"])?;
-    counted_paths.extend(untracked_file_listing(cwd));
+    let mut counted_paths = tracked?;
+    counted_paths.extend(untracked);
     Some(GitRepository {
         root,
         counted_paths,
@@ -382,16 +387,17 @@ pub(super) fn source_profile(cwd: &std::path::Path) -> SourceProfile {
     {
         paths.truncate(CENSUS_MAXIMUM_FILES);
         let attributes = git_linguist_attributes(&root, &paths);
-        for path in &paths {
-            let absolute_path = root.join(path);
-            if let Some(file) = source_file_evidence(
-                &absolute_path,
+        // One open and a small read per file: the disk is waited on, not the CPU.
+        let evidence = map_concurrently(&paths, |path| {
+            source_file_evidence(
+                &root.join(path),
                 attributes
                     .get(path)
                     .unwrap_or(&LinguistAttributes::default()),
-            ) {
-                profile.record(file);
-            }
+            )
+        });
+        for file in evidence.into_iter().flatten() {
+            profile.record(file);
         }
     } else {
         let mut files_left = CENSUS_MAXIMUM_FILES;
