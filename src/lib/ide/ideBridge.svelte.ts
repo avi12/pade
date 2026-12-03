@@ -22,7 +22,10 @@ import { normalizePath } from "@/lib/util/paths";
 const openedFolders = new SvelteMap(loadOpenedFolders().map(folder => [normalizePath(folder), folder]));
 /** The session each opened folder is published with, by normalized path. */
 const publishedSessions = new SvelteMap<string, string>();
-let followed: WindowSessions | undefined;
+/** What the bridge reads of the window's sessions. */
+type FollowedSessions = Pick<WindowSessions, "sessions" | "activeSession">;
+
+let followed: FollowedSessions | undefined;
 
 function folderOf(session: AgentSession) {
   return session.cwd ?? session.project;
@@ -106,14 +109,13 @@ async function syncFolder({ folder, session }: FolderChoice) {
 }
 
 /** The folder sync under way; each waits for the one before it, so publishes
- *  and withdrawals reach the app in the order they were decided. */
+ *  and withdrawals reach the app in the order they were decided. The folders
+ *  within one sync are distinct, so theirs go out together. */
 let syncing: Promise<void> = Promise.resolve();
 
 async function syncAfter({ previous, choices }: { previous: Promise<void>; choices: readonly FolderChoice[] }) {
   await previous;
-  for (const choice of choices) {
-    await syncFolder(choice);
-  }
+  await Promise.all(choices.map(syncFolder));
 }
 
 /** Queue a sync of `choices` behind the one under way (`syncing`). */
@@ -151,7 +153,7 @@ export async function publishIdeBridge(folder: string) {
 
 /** Keep this window's published sessions following `windowSessions`, and type
  *  the change requests editors send into them. Call once, from the shell. */
-export function followIdeBridge(windowSessions: WindowSessions) {
+export function followIdeBridge(windowSessions: FollowedSessions) {
   followed = windowSessions;
 
   $effect(() => {
