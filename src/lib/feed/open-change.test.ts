@@ -14,6 +14,12 @@ vi.mock("@/lib/ipc/messaging", async importOriginal => ({
   sendMessage: mocks.sendMessage
 }));
 
+// Opening a file records its folder in browser storage, which Node lacks.
+vi.mock("@/lib/ide/opened-folders", () => ({
+  loadOpenedFolders: () => [],
+  rememberOpenedFolder: vi.fn()
+}));
+
 const EDITOR = {
   id: "vscode",
   label: "VS Code",
