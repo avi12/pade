@@ -58,17 +58,32 @@ export async function saveTempWorkspace({ name, root, host }: { name: string; ro
   }
 
   await host.closeSessions(host.sessionIds);
-  // The project already lives on in its saved copy, so a temp that can't be
-  // deleted right now is simply left in place.
-  await Promise.allSettled([sendSettingsMessage(Command.WORKSPACE_DELETE, { path: host.project })]);
-
-  if (migration.install) {
-    await startRunner({
-      label: INSTALL_RUNNER_LABEL,
-      kind: TaskGroup.shape.kind.enum.npm,
+  // Separate folders, so the install doesn't wait out the temp's removal.
+  await Promise.all([
+    removeTemp(host.project),
+    installDependencies({
       command: migration.install,
-      cwd: migration.path,
-      project: migration.path
-    });
+      path: migration.path
+    })
+  ]);
+}
+
+/** The project already lives on in its saved copy, so a temp that can't be
+ *  deleted right now is simply left in place. */
+async function removeTemp(path: string) {
+  await Promise.allSettled([sendSettingsMessage(Command.WORKSPACE_DELETE, { path })]);
+}
+
+async function installDependencies({ command, path }: { command: string | null | undefined; path: string }) {
+  if (!command) {
+    return;
   }
+
+  await startRunner({
+    label: INSTALL_RUNNER_LABEL,
+    kind: TaskGroup.shape.kind.enum.npm,
+    command,
+    cwd: path,
+    project: path
+  });
 }

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type * as messagingModule from "@/lib/ipc/messaging";
+import { sendSettingsMessage } from "@/lib/settings/settings-requests";
 import type { AgentSession } from "@/lib/types/agent";
 import { saveTempWorkspace } from "@/lib/workspace/save/save-temp-workspace";
 
@@ -115,6 +116,24 @@ describe("saveTempWorkspace", () => {
       host: host(SESSION)
     });
     expect(calls.at(-1)).toBe("run pnpm install");
+  });
+
+  it("starts the install without waiting for the temp to be removed", async () => {
+    migration.install = "pnpm install";
+    const removal: ((reason: Error) => void)[] = [];
+    vi.mocked(sendSettingsMessage).mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          removal.push(reject);
+        })
+    );
+    const saving = saveTempWorkspace({
+      name: "poll",
+      host: host(SESSION)
+    });
+    await vi.waitFor(() => expect(calls.at(-1)).toBe("run pnpm install"));
+    removal[0](new Error("folder busy"));
+    await saving;
   });
 
   it("launches nothing without a session to carry on", async () => {
