@@ -17,14 +17,18 @@ use crate::agents::storage::{Chat, CLAUDE_PER_CHAT_FOLDERS, COPILOT_EVENT_LOG, U
 use crate::agents::{
     claude_directory, claude_projects_directory, codex_home, ID_CLAUDE, ID_CODEX, ID_COPILOT,
 };
-use crate::util::{encode_project, milliseconds_since_unix_epoch};
+use crate::util::{encode_project, joined, map_concurrently, milliseconds_since_unix_epoch};
 
 /// Every chat of every agent PADE knows the files of.
 pub(super) fn recorded_chats() -> Vec<Chat> {
-    let mut chats = claude_chats();
-    chats.extend(codex_chats());
-    chats.extend(copilot_chats());
-    chats
+    std::thread::scope(|scope| {
+        let codex = scope.spawn(codex_chats);
+        let copilot = scope.spawn(copilot_chats);
+        let mut chats = claude_chats();
+        chats.extend(joined(codex));
+        chats.extend(joined(copilot));
+        chats
+    })
 }
 
 /// The one project key for a working directory, whichever agent recorded it.
@@ -69,14 +73,12 @@ fn sub_folder_sizes(parent: &Path) -> HashMap<OsString, (PathBuf, u64)> {
     let Ok(entries) = std::fs::read_dir(parent) else {
         return HashMap::new();
     };
-    entries
-        .flatten()
-        .filter(is_folder)
-        .map(|entry| {
-            let path = entry.path();
-            let size = folder_size(&path);
-            (entry.file_name(), (path, size))
-        })
+    let folders: Vec<DirEntry> = entries.flatten().filter(is_folder).collect();
+    let sizes = map_concurrently(&folders, |entry| folder_size(&entry.path()));
+    folders
+        .iter()
+        .zip(sizes)
+        .map(|(entry, size)| (entry.file_name(), (entry.path(), size)))
         .collect()
 }
 
@@ -138,21 +140,19 @@ fn codex_chats() -> Vec<Chat> {
     let Some(home) = codex_home() else {
         return Vec::new();
     };
-    rollout_files(&home.join(CODEX_SESSIONS_DIRECTORY))
-        .into_iter()
-        .map(|(modified, path)| {
-            let project = first_line(&path)
-                .and_then(|line| recorded_cwd(&line))
-                .map_or_else(|| UNKNOWN_PROJECT.to_string(), |cwd| project_key(&cwd));
-            Chat {
-                agent_id: ID_CODEX,
-                project,
-                updated_at: milliseconds_since_unix_epoch(modified),
-                bytes: std::fs::metadata(&path).map_or(0, |metadata| metadata.len()),
-                paths: vec![path],
-            }
-        })
-        .collect()
+    let rollouts = rollout_files(&home.join(CODEX_SESSIONS_DIRECTORY));
+    map_concurrently(&rollouts, |(modified, path)| {
+        let project = first_line(path)
+            .and_then(|line| recorded_cwd(&line))
+            .map_or_else(|| UNKNOWN_PROJECT.to_string(), |cwd| project_key(&cwd));
+        Chat {
+            agent_id: ID_CODEX,
+            project,
+            updated_at: milliseconds_since_unix_epoch(*modified),
+            bytes: std::fs::metadata(path).map_or(0, |metadata| metadata.len()),
+            paths: vec![path.clone()],
+        }
+    })
 }
 
 fn copilot_chats() -> Vec<Chat> {
