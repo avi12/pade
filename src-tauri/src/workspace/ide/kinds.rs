@@ -1,5 +1,6 @@
 //! Kind commands: the per-kind editor options and the kind of each listed project.
 
+use crate::util::map_concurrently;
 use crate::workspace::ide::declarations::declarations_in;
 use crate::workspace::ide::declarations::has_extension;
 use crate::workspace::ide::declarations::kinds_from_declarations;
@@ -150,23 +151,26 @@ pub(super) fn primary_declared_kind(declarations: &[ProjectDeclaration]) -> Opti
 
 /// The per-path primary-kind probe behind [`ide_project_kinds`].
 pub(super) fn project_kinds(paths: Vec<String>) -> BTreeMap<String, String> {
+    let icon_keys = map_concurrently(&paths, |path| project_icon_key(path));
     paths
         .into_iter()
-        .filter_map(|path| {
-            // One child walk per project, shared by the marker probe and the
-            // TypeScript narrowing - this runs for a whole menuful of recents.
-            let roots = probe_roots(std::path::Path::new(&path));
-            let kind = primary_declared_kind(&declarations_in(&roots))?;
-            // A web project that uses TypeScript shows the TS badge, not JavaScript.
-            let is_typescript_web = kind == ProjectKind::Web && uses_typescript(&roots);
-            let icon_key = if is_typescript_web {
-                TYPESCRIPT_ICON_KEY.to_string()
-            } else {
-                kind.as_str().to_string()
-            };
-            Some((path, icon_key))
-        })
+        .zip(icon_keys)
+        .filter_map(|(path, icon_key)| Some((path, icon_key?)))
         .collect()
+}
+
+fn project_icon_key(path: &str) -> Option<String> {
+    // One child walk per project, shared by the marker probe and the
+    // TypeScript narrowing - this runs for a whole menuful of recents.
+    let roots = probe_roots(std::path::Path::new(path));
+    let kind = primary_declared_kind(&declarations_in(&roots))?;
+    // A web project that uses TypeScript shows the TS badge, not JavaScript.
+    let is_typescript_web = kind == ProjectKind::Web && uses_typescript(&roots);
+    Some(if is_typescript_web {
+        TYPESCRIPT_ICON_KEY.to_string()
+    } else {
+        kind.as_str().to_string()
+    })
 }
 
 /// Whether a web project uses TypeScript - a `tsconfig.json`, or a `.ts`/`.tsx`
