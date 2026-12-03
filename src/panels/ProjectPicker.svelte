@@ -93,12 +93,9 @@
   }
 
   // Full reload: everything, including the machine's editors + project kinds.
+  // The project lists don't wait for the (much slower) editor detection.
   async function refresh() {
-    await Promise.all([
-      sendSettingsMessage(Command.WORKSPACE_PRUNE),
-      editors.detect()
-    ]);
-    projectsByRoot = await scanRoots();
+    await Promise.all([refreshProjects(), editors.detect()]);
   }
 
   // A root that can't be read lists no projects.
