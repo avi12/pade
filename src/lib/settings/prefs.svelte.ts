@@ -283,12 +283,17 @@ async function adoptNativeSystemScheme() {
   }
 }
 
-export async function loadPrefs() {
+/** Follow the OS theme, then read where it stands now - listening first, so a
+ *  flip during the read isn't lost. */
+async function followNativeSystemScheme() {
   await watchSystemTheme();
   await adoptNativeSystemScheme();
-  // Before the settings land, so the first apply() already resolves a persisted
-  // terminal scheme instead of flashing the app palette first.
-  await loadTerminalSchemes();
+}
+
+export async function loadPrefs() {
+  // Both before the settings land, so the first apply() already resolves a
+  // persisted terminal scheme instead of flashing the app palette first.
+  await Promise.all([followNativeSystemScheme(), loadTerminalSchemes()]);
   await sendSettingsMessage(Command.SETTINGS_GET);
 }
 
