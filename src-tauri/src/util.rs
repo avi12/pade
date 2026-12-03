@@ -17,7 +17,7 @@ mod registry;
 mod tests;
 mod time;
 
-pub(crate) use self::concurrent::map_concurrently;
+pub(crate) use self::concurrent::{joined, map_concurrently};
 pub(crate) use self::digest::{instance_key, short_digest};
 pub(crate) use self::encoding::{lowercase_hex, percent_encode};
 pub(crate) use self::executables::{find_in, is_on_path, resolve, search_directories};

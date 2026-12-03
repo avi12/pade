@@ -12,6 +12,7 @@ use crate::platform::preview::{
     image_mime_type, preview_text, video_preview, FeedImage, FeedVideo, MAXIMUM_IMAGE_BYTES,
     MAXIMUM_PREVIEW_BYTES,
 };
+use crate::util::joined;
 use crate::vcs::branches::current_branch;
 use crate::vcs::{
     commit_header_format, run_git, run_git_bytes, run_git_into, validate_object_id, CommitHeader,
@@ -51,10 +52,35 @@ pub(crate) struct CommitDetail {
 
 #[tauri::command]
 pub(crate) async fn vcs_commit(cwd: String, sha: String) -> Result<CommitDetail, String> {
-    let sha = validate_object_id(&sha)?;
+    tauri::async_runtime::spawn_blocking(move || commit_detail(&cwd, &sha))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+fn commit_detail(cwd: &str, sha: &str) -> Result<CommitDetail, String> {
+    let sha = validate_object_id(sha)?;
     // Header + full body in one shot: subject on its own line, then the body.
     let format = format!("--format={}{FIELD_SEPARATOR}%b", commit_header_format());
-    let head = run_git(&cwd, &["show", "-s", &format, "--end-of-options", sha])?;
+    // Both listings use `-z` so a renamed path arrives as its own NUL-separated
+    // field (git otherwise packs it into "src/{old => new}/f.txt" brace notation,
+    // which would poison the stored path and break vcs_commit_diff). --numstat's
+    // record is "adds\tdels\tpath\0" normally, or "adds\tdels\t\0old\0new\0" for a
+    // rename; --name-status is "code\0path\0" or "code\0old\0new\0".
+    let show_listing = |listing: &str| {
+        run_git(
+            cwd,
+            &["show", listing, "-z", "--format=", "--end-of-options", sha],
+        )
+    };
+    // Four independent reads of one commit, so each git runs beside the others.
+    let (head, numstat, name_status, branch) = std::thread::scope(|scope| {
+        let numstat = scope.spawn(|| show_listing("--numstat"));
+        let name_status = scope.spawn(|| show_listing("--name-status"));
+        let branch = scope.spawn(|| current_branch(cwd));
+        let head = run_git(cwd, &["show", "-s", &format, "--end-of-options", sha]);
+        (head, joined(numstat), joined(name_status), joined(branch))
+    });
+    let head = head?;
     let fields: Vec<&str> = head
         .trim_end_matches('\n')
         .splitn(COMMIT_FIELD_COUNT, FIELD_SEPARATOR)
@@ -63,19 +89,7 @@ pub(crate) async fn vcs_commit(cwd: String, sha: String) -> Result<CommitDetail,
         return Err("could not parse commit header".into());
     };
 
-    // Both listings use `-z` so a renamed path arrives as its own NUL-separated
-    // field (git otherwise packs it into "src/{old => new}/f.txt" brace notation,
-    // which would poison the stored path and break vcs_commit_diff). --numstat's
-    // record is "adds\tdels\tpath\0" normally, or "adds\tdels\t\0old\0new\0" for a
-    // rename; --name-status is "code\0path\0" or "code\0old\0new\0".
-    let show_listing = |listing: &str| {
-        run_git(
-            &cwd,
-            &["show", listing, "-z", "--format=", "--end-of-options", sha],
-        )
-    };
-    let numstat = show_listing("--numstat")?;
-    let name_status = show_listing("--name-status")?;
+    let (numstat, name_status) = (numstat?, name_status?);
     let kinds_by_path = status_kinds_by_path(&name_status);
 
     let files: Vec<CommitFileEntry> = parse_numstat_records(&numstat)
@@ -95,7 +109,7 @@ pub(crate) async fn vcs_commit(cwd: String, sha: String) -> Result<CommitDetail,
     Ok(CommitDetail {
         header,
         body: body.trim().to_string(),
-        branch: current_branch(&cwd).unwrap_or_default(),
+        branch: branch.unwrap_or_default(),
         additions: files.iter().map(|file| file.additions).sum(),
         deletions: files.iter().map(|file| file.deletions).sum(),
         files,
