@@ -12,6 +12,12 @@ const { published, finishers } = vi.hoisted(() => {
   };
 });
 
+// The bridge keeps its opened folders in browser storage, which Node lacks.
+vi.mock("@/lib/ide/opened-folders", () => ({
+  loadOpenedFolders: () => [],
+  rememberOpenedFolder: vi.fn()
+}));
+
 vi.mock("svelte", () => ({
   onMount: vi.fn(),
   onDestroy: vi.fn(),
