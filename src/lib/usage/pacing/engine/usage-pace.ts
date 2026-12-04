@@ -33,20 +33,25 @@
 //
 // Below SLOW_DOWN_KEEP a window is over pace; a paused session is ready once its
 // keep share reaches 1; a stepped-down one can afford its dearer choice again
-// once the keep share is well above it (STEP_UP_KEEP). Near a reset a window
-// paces no one - it is about to come back anyway. Usage credits that would carry
+// once the keep share is well above it (STEP_UP_KEEP). Around a reset the pace
+// decides (`week-reset`): a window it lasts out paces no one, and one it
+// doesn't is paced to land on its limit. Usage credits that would carry
 // an agent past a spent window don't change any of this: going over costs real
 // money, which is exactly what pacing is there to save.
 
 import { PacedWindowKind } from "@/lib/types/pacing";
 import type { AccountUsage, UsageWindow, UsageWindowKind } from "@/lib/types/usage";
 import { usageResetTime } from "@/lib/usage/groups/reset-time";
+import {
+  fitsToReset,
+  isHeadroomReleased,
+  isSameReset,
+  leftToSpend,
+  UTILIZATION_STEP
+} from "@/lib/usage/pacing/engine/week-reset";
 import { DEFAULT_WEEKLY_TARGET_PERCENTAGE, RATIONED_BUDGET_PERCENTAGE } from "@/lib/usage/pacing/target/weekly-target";
 
 const FULL_PERCENTAGE = 100;
-/** This close to its reset a window paces no one, and a session it paused
- *  continues on its own. */
-export const RESET_GRACE_MS = 10 * 60_000;
 /** Two readings further apart than this span idle time, not burn - skipped. */
 const MAXIMUM_SAMPLE_GAP_MS = 5 * 60_000;
 /** A burn rate needs at least this much working time behind it… */
@@ -54,9 +59,6 @@ export const MINIMUM_RATE_SPAN_MS = 10 * 60_000;
 /** …and only this much recent working time counts toward it - long enough to
  *  hold two of a window's whole-percent ticks at a slow, paced burn. */
 export const RATE_HISTORY_MS = 3 * 60 * 60_000;
-/** A window's usage is read in whole percents: the burn shows only when it
- *  crosses one. */
-const UTILIZATION_STEP = 1;
 /** This much working time without a single tick says the burn is slower than
  *  the readings can show; less says nothing yet - a whole percent can take
  *  over an hour to cross at a paced burn. */
@@ -103,11 +105,6 @@ const SLOW_DOWN_KEEP = 0.95;
  *  much more than it spends - clear of what one step saves, so it doesn't
  *  see-saw. */
 const STEP_UP_KEEP = 1.3;
-/** With this little of a window left there is next to nothing to spend, so a
- *  session stops until there is room instead of resting. A pace far over -
- *  however far - only ever rests: a stop judged on a forecast once held
- *  sessions from Tuesday to Saturday's reset. */
-const STOP_REMAINING_PERCENTAGE = 2;
 /** The longest a slowed session rests before it works a stretch again, so the
  *  pace is measured afresh rather than trusted for days - the slower the keep
  *  share, the more of each cycle is rest, up to this. */
@@ -167,21 +164,6 @@ export interface UsageSample {
   at: number;
   utilization: number;
   resetsAt?: string | null;
-}
-
-/** A vendor re-stamps a window's reset a little differently on each read
- *  (sub-second jitter in the same window); a new window moves it by hours. */
-const RESET_JITTER_MS = 60_000;
-
-/** Whether two readings are of the same window - by its reset, within the
- *  jitter, never by the strings, which differ read to read. */
-function isSameReset({ previous, current }: { previous: UsageSample; current: UsageSample }) {
-  const difference = Math.abs(usageResetTime(current.resetsAt) - usageResetTime(previous.resetsAt));
-  if (Number.isNaN(difference)) {
-    return current.resetsAt === previous.resetsAt;
-  }
-
-  return difference < RESET_JITTER_MS;
 }
 
 /** How fast a window is being spent while its agents work, in percent per
@@ -320,19 +302,16 @@ export function projectedRate({
  *  null while it isn't measured yet. */
 export type RateOf = (window: UsageWindow) => number | null;
 
-/** A paced window while it still paces: its kind, its reset and when it runs
- *  free (RESET_GRACE_MS before it). Null for an unpaced kind or an unknown or
- *  near reset. */
+/** A paced window while it still paces: its kind, reset and budget. Null for an
+ *  unpaced kind or a reset unknown or past. */
 function pacedWindow({ window, now }: { window: UsageWindow; now: number }) {
   const kind = pacedKind(window.kind);
   const resetAt = usageResetTime(window.resetsAt);
-  const freeAt = resetAt - RESET_GRACE_MS;
-  const isPacedNow = kind !== null && Number.isFinite(freeAt) && freeAt > now;
+  const isPacedNow = kind !== null && Number.isFinite(resetAt) && resetAt > now;
   return isPacedNow
     ? {
         kind,
         resetAt,
-        freeAt,
         budget: window.budget ?? PACED_BUDGET_PERCENTAGE[kind]
       }
     : null;
@@ -340,18 +319,46 @@ function pacedWindow({ window, now }: { window: UsageWindow; now: number }) {
 
 type PacedWindow = NonNullable<ReturnType<typeof pacedWindow>>;
 
+/** Whether the window is in its last run: its headroom released, or its reset
+ *  too near for a burst allowance to be paid back. */
+function isFinalStretch({ paced, rate, now }: { paced: PacedWindow; rate: number; now: number }) {
+  const left = paced.resetAt - now;
+  return (
+    left <= PAYOUT_SHARE * WINDOW_MS[paced.kind] ||
+    isHeadroomReleased({
+      budget: paced.budget,
+      rate,
+      left
+    })
+  );
+}
+
 /** What a window lets its account spend at `at`, in percent per millisecond,
- *  with `used` spent by then (see the top of this file). */
-function maySpendAt({ paced, used, at }: { paced: PacedWindow; used: number; at: number }) {
+ *  with `used` spent by then at a pace of `rate` (see the top of this file). */
+function maySpendAt({ paced, used, rate, at }: { paced: PacedWindow; used: number; rate: number; at: number }) {
   const length = WINDOW_MS[paced.kind];
   const { budget } = paced;
+  const left = paced.resetAt - at;
+  const landing = leftToSpend({ utilization: used }) / left;
+  const isReleased = isHeadroomReleased({
+    budget,
+    rate,
+    left
+  });
+  if (isReleased) {
+    return landing;
+  }
+
   const isRationed = paced.kind === PacedWindowKind.enum.weekly && budget >= RATIONED_BUDGET_PERCENTAGE;
   const allowanceCap = isRationed ? 0 : ALLOWANCE_PERCENTAGE;
   const elapsed = Math.min(length, Math.max(0, at - (paced.resetAt - length)));
   const even = (elapsed / length) * budget;
   const allowance = Math.min(allowanceCap, Math.max(0, ALLOWANCE_PERCENTAGE - (used - even)));
-  const affordable = Math.max(0, budget - used) / (paced.freeAt - at);
-  return Math.max(0, affordable + allowance / (PAYOUT_SHARE * length));
+  const affordable = Math.max(0, budget - used) / left;
+  const maySpend = Math.max(0, affordable + allowance / (PAYOUT_SHARE * length));
+  // With no time left to pay the allowance back, never past what lands on the
+  // limit at the reset.
+  return left > PAYOUT_SHARE * length ? maySpend : Math.min(maySpend, landing);
 }
 
 /** The share of its spend at `rate` a window lets its account keep now: 1 is
@@ -361,14 +368,22 @@ function keepAt({ paced, window, rate, now }: { paced: PacedWindow; window: Usag
   const maySpend = maySpendAt({
     paced,
     used: window.utilization,
+    rate,
     at: now
   });
   return rate > 0 ? maySpend / rate : Number.POSITIVE_INFINITY;
 }
 
+/** The keep share a person reads: never under 1 for a window whose pace lasts to
+ *  its reset, which paces no one. */
+function forecastKeep(check: { paced: PacedWindow; window: UsageWindow; rate: number; now: number }) {
+  const keep = keepAt(check);
+  return fitsToReset(check) ? Math.max(1, keep) : keep;
+}
+
 /** When a window would let its account spend at `rate` again if its agents
- *  stopped now - its even spend climbing back toward what is used. Its free
- *  time when that never comes first. */
+ *  stopped now - its even spend climbing back toward what is used. Its reset
+ *  when that never comes first. */
 function readyTime({
   paced,
   window,
@@ -385,6 +400,7 @@ function readyTime({
       maySpendAt({
         paced,
         used: window.utilization,
+        rate,
         at: time
       }) >= rate
     );
@@ -395,7 +411,7 @@ function readyTime({
   }
 
   let early = now;
-  let late = paced.freeAt;
+  let late = paced.resetAt;
   for (let i = 0; i < READY_SEARCH_STEPS; i += 1) {
     const middle = (early + late) / 2;
     if (isReadyAt(middle)) {
@@ -429,7 +445,6 @@ export function assessPace({
     return null;
   }
 
-  const threshold = isPaused ? 1 : SLOW_DOWN_KEEP;
   let binding: {
     kind: PacedWindowKind;
     window: UsageWindow;
@@ -444,7 +459,15 @@ export function assessPace({
       now
     });
     const rate = rateOf(window);
-    if (paced === null || rate === null) {
+    const isUnjudged =
+      paced === null ||
+      rate === null ||
+      fitsToReset({
+        window,
+        rate,
+        now
+      });
+    if (isUnjudged) {
       continue;
     }
 
@@ -454,6 +477,14 @@ export function assessPace({
       rate,
       now
     });
+    const isHeldToWhole =
+      isPaused ||
+      isFinalStretch({
+        paced,
+        rate,
+        now
+      });
+    const threshold = isHeldToWhole ? 1 : SLOW_DOWN_KEEP;
     const isHolding = keep < threshold && (binding === null || keep < binding.keep);
     if (isHolding) {
       binding = {
@@ -467,7 +498,7 @@ export function assessPace({
           rate,
           now
         }),
-        continueAt: paced.freeAt
+        continueAt: paced.resetAt
       };
     }
   }
@@ -579,7 +610,7 @@ export function paceForecasts({
       runOutAt: isNoRunOut ? null : now + (FULL_PERCENTAGE - window.utilization) / runOutRate,
       isMeasured: rate !== null,
       keep: isKeepKnown
-        ? keepAt({
+        ? forecastKeep({
             paced,
             window,
             rate,
@@ -629,10 +660,30 @@ export function workRhythm(duty: number) {
   };
 }
 
-/** Whether a window has next to nothing left - the one case a session stops
- *  until there is room rather than resting. */
-export function isNearlySpent(window: UsageWindow) {
-  return FULL_PERCENTAGE - window.utilization <= STOP_REMAINING_PERCENTAGE;
+/** Whether one shortest stretch of work at `rate` would spend more than is left
+ *  of a window - a session can't afford one, rest or no rest since the last. */
+export function isShortOfStretch({ window, rate }: { window: UsageWindow; rate: number }) {
+  return leftToSpend(window) < rate * MINIMUM_WORK_STRETCH_MS;
+}
+
+/** Whether not even the slowest rhythm fits what is left of a window - the one
+ *  case a session stops until there is room rather than resting: nothing is
+ *  left, or not one stretch of work and the reset is further off than the
+ *  longest rest. Nearer than that, a rest to the moment the rest of the window
+ *  lasts at full pace lands on the limit instead. */
+export function isOutOfRoom({ window, rate, now }: { window: UsageWindow; rate: number; now: number }) {
+  if (leftToSpend(window) <= 0) {
+    return true;
+  }
+
+  const isResetFar = usageResetTime(window.resetsAt) - now > MAXIMUM_REST_MS;
+  return (
+    isResetFar &&
+    isShortOfStretch({
+      window,
+      rate
+    })
+  );
 }
 
 /** When a slowed session's rest ends: its rhythm's rest from now, never past the

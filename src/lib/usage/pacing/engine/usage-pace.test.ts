@@ -9,12 +9,11 @@ import {
   dailyRate,
   hasRoomToSpare,
   isForecastOverPace,
-  isNearlySpent,
+  isOutOfRoom,
   lastPacedReset,
   paceForecasts,
   projectedRate,
   reportedPacedKinds,
-  RESET_GRACE_MS,
   slowRestUntil,
   withDailyReading,
   workRhythm
@@ -300,9 +299,9 @@ describe("assessPace", () => {
       windows: midWeek(50),
       rate: perHour(4)
     });
-    // (40% left of the 90% budget over 83h 50m + the 5% allowance left over
+    // (40% left of the 90% budget over 84h + the 5% allowance left over
     // 8 h) / 4% an hour
-    expect(pace?.keep).toBeCloseTo(0.2755, 4);
+    expect(pace?.keep).toBeCloseTo(0.2753, 4);
     expect(pace?.kind).toBe(PacedWindowKind.enum.weekly);
   });
 
@@ -316,7 +315,7 @@ describe("assessPace", () => {
       ],
       rate: perHour(4)
     });
-    expect(pace?.keep).toBeCloseTo(0.4489, 4);
+    expect(pace?.keep).toBeCloseTo(0.4487, 4);
   });
 
   it("spreads what is left over the time left once the allowance is spent, without stopping", () => {
@@ -324,23 +323,38 @@ describe("assessPace", () => {
       windows: midWeek(60),
       rate: perHour(1)
     });
-    expect(pace?.keep).toBeCloseTo(30 / (84 - 1 / 6), 4);
+    expect(pace?.keep).toBeCloseTo(30 / 84, 4);
     expect(pace?.window.utilization).toBe(60);
   });
 
-  it("stops only with next to nothing left in the window, however far over the pace", () => {
-    function isNearlySpentAt(utilization: number) {
-      return isNearlySpent(
-        weeklyWindow({
+  it("stops only when not even the slowest rhythm fits what is left", () => {
+    function isStoppedAt({ utilization, resetsIn = 3 * DAY_MS }: { utilization: number; resetsIn?: number }) {
+      return isOutOfRoom({
+        window: weeklyWindow({
           utilization,
-          resetsIn: 3 * DAY_MS
-        })
-      );
+          resetsIn
+        }),
+        rate: perHour(60),
+        now: NOW
+      });
     }
 
-    expect(isNearlySpentAt(66)).toBe(false);
-    expect(isNearlySpentAt(97)).toBe(false);
-    expect(isNearlySpentAt(98)).toBe(true);
+    // At a percent a minute a shortest stretch of work spends 5%.
+    expect(isStoppedAt({ utilization: 94 })).toBe(false);
+    expect(isStoppedAt({ utilization: 96 })).toBe(true);
+    // With the reset near, a rest can still land on the limit.
+    expect(
+      isStoppedAt({
+        utilization: 99,
+        resetsIn: HOUR_MS
+      })
+    ).toBe(false);
+    expect(
+      isStoppedAt({
+        utilization: 100,
+        resetsIn: HOUR_MS
+      })
+    ).toBe(true);
   });
 
   it("scales the allowance's payout to a session window", () => {
@@ -353,8 +367,8 @@ describe("assessPace", () => {
       ],
       rate: perHour(90)
     });
-    // (50% over 2h 20m + the 10% allowance over a quarter hour) / 90% an hour
-    expect(pace?.keep).toBeCloseTo(0.7048, 4);
+    // (50% over 2h 30m + the 10% allowance over a quarter hour) / 90% an hour
+    expect(pace?.keep).toBeCloseTo(0.6889, 4);
   });
 
   it("leaves a little slack under on pace, so whole-percent jitter slows nothing", () => {
@@ -372,10 +386,10 @@ describe("assessPace", () => {
       rate: perHour(1.85),
       isPaused: true
     });
-    expect(pace?.keep).toBeCloseTo(0.9658, 4);
+    expect(pace?.keep).toBeCloseTo(0.9653, 4);
     // ready once the 45% left of the budget over the time left reaches
     // 1.85 - 1.25 = 0.6% an hour
-    expect(((pace?.readyAt ?? NOW) - NOW) / HOUR_MS).toBeCloseTo(84 - 1 / 6 - 45 / 0.6, 2);
+    expect(((pace?.readyAt ?? NOW) - NOW) / HOUR_MS).toBeCloseTo(84 - 45 / 0.6, 2);
   });
 
   it("keeps the weekly headroom spare: the even spend reaches 90% by the reset", () => {
@@ -421,10 +435,10 @@ describe("assessPace", () => {
       rateOf: window => (window.kind === UsageWindowKind.enum.session ? perHour(90) : perHour(4))
     });
     expect(pace?.kind).toBe(PacedWindowKind.enum.weekly);
-    expect(pace?.continueAt).toBe(NOW + MID_WEEK_MS - RESET_GRACE_MS);
+    expect(pace?.continueAt).toBe(NOW + MID_WEEK_MS);
   });
 
-  it("paces no one this close to the reset", () => {
+  it("paces no one whose pace lasts to the reset", () => {
     expect(
       assess({
         windows: [
@@ -433,7 +447,7 @@ describe("assessPace", () => {
             resetsIn: 9 * MINUTE_MS
           })
         ],
-        rate: perHour(90)
+        rate: perHour(20)
       })
     ).toBeNull();
   });
@@ -515,7 +529,7 @@ describe("paceForecasts", () => {
       dailyRateOf: () => null
     });
     expect(forecasts.session?.runOutAt).toBe(NOW + HOUR_MS);
-    expect(forecasts.session?.keep).toBeCloseTo(30 / (3 - 1 / 6) / 30, 4);
+    expect(forecasts.session?.keep).toBeCloseTo(30 / 3 / 30, 4);
     expect(forecasts.session !== undefined && isForecastOverPace(forecasts.session)).toBe(true);
     // 30% in four days lasts another 9.3 days at that pace - past the reset.
     expect(forecasts.weekly?.runOutAt).toBeGreaterThan(NOW + 3 * DAY_MS);

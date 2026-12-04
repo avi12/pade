@@ -2,7 +2,7 @@
 
 import { SubagentStepKind } from "@/lib/types/pacing";
 import type { SubagentStep } from "@/lib/types/pacing";
-import { easedSubagentStep, holdForSaving, nextSubagentStep } from "@/lib/usage/pacing/engine/subagent-steps";
+import { easedSubagentStep, holdForSaving, subagentStepFor } from "@/lib/usage/pacing/engine/subagent-steps";
 
 const HOLD_FRACTION_STEPS = 100;
 
@@ -26,14 +26,15 @@ export function subagentStepsFixture() {
       fraction,
       expected: holdForSaving(fraction)
     })),
-    nextSubagentStep: currents.flatMap(current =>
+    subagentStepFor: currents.flatMap(current =>
       SHED_FRACTIONS.map(shed => ({
         current,
         shed,
-        expected: nextSubagentStep({
-          current: current ?? undefined,
-          shed
-        })
+        expected:
+          subagentStepFor({
+            current: current ?? undefined,
+            shed
+          }) ?? null
       }))
     ),
     easedSubagentStep: steps.map(current => ({

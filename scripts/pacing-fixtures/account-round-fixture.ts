@@ -56,10 +56,15 @@ function sessionReportOf(id: string) {
       high: MAX_SESSION_LOAD,
       step: LOAD_STEP
     }),
+    isResting: !isOverPace && random() > EVEN_ODDS,
+    isUnpaced: !isOverPace && random() > STEP_UP_THRESHOLD,
     overPace: isOverPace
       ? {
           shed: pick(SHED_FRACTIONS),
-          saving: pick(SAVING_FRACTIONS)
+          effortSaving: pick(SAVING_FRACTIONS),
+          modelSaving: pick(SAVING_FRACTIONS),
+          restEndedAt: pick([null, NOW - RECENT_REPORT_AGE, NOW - STALE_REPORT_AGE * STALE_REPORT_AGE]),
+          isShortOfStretch: random() > PRIOR_STEP_THRESHOLD
         }
       : null,
     canStepUp: random() > STEP_UP_THRESHOLD,

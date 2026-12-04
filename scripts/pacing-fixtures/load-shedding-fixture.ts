@@ -1,9 +1,10 @@
-// The load-shedding fixture: cost weights, shed fractions and shedding plans.
+// The load-shedding fixture: cost weights, shed fractions, water levels and the
+// rest and step checks a round makes.
 
-import { costWeight, planShedding, shedFraction } from "@/lib/usage/pacing/engine/load-shedding";
-import type { ShedCandidate } from "@/lib/usage/pacing/engine/load-shedding";
+import { costWeight, hasCoveringStep, isBetweenRests, shedFraction } from "@/lib/usage/pacing/engine/load-shedding";
+import { keepShares } from "@/lib/usage/pacing/engine/water-level";
 
-import { between, pick, random } from "./fixture-primitives";
+import { between, MINUTE, NOW, pick, random } from "./fixture-primitives";
 
 const MODELS = [
   "claude-haiku-5-5",
@@ -37,10 +38,19 @@ function costWeightCases() {
   );
 }
 
-const PLAN_CASE_COUNT = 30;
+const LEVEL_CASE_COUNT = 30;
 
 /** Keep shares from past empty to room to spare. */
 const KEEP_SHARES = [-0.5, 0, 0.05, 0.3, 0.6, 0.95, 1, 1.7];
+
+const SAVINGS = [0, 0.2, 0.5, 1];
+
+const STEP_SHEDS = [null, 0.1, 0.5, 0.9];
+
+/** How long ago a last rest ended, null for none - either side of a stretch. */
+const REST_ENDED_MINUTES_AGO = [null, 0, 1, 4, 5, 6, 30, 200];
+
+const REST_KEEPS = [0.05, 0.5, 0.95];
 
 function shedFractionCases() {
   return KEEP_SHARES.map(keep => ({
@@ -49,43 +59,68 @@ function shedFractionCases() {
   }));
 }
 
-function planSheddingCases() {
-  return Array.from({ length: PLAN_CASE_COUNT }, () => {
-    const candidates: ShedCandidate[] = Array.from({ length: 1 + Math.floor(random() * 5) }, (_, i) => ({
-      id: `candidate-${i}`,
-      load: between({
-        low: 1,
-        high: 60,
-        step: 0.5
-      }),
-      saving: pick([0, 0.2, 0.4, 0.5, 1]),
-      fanOut: pick([1, 1, 2, 4])
-    }));
-    const totalLoad =
-      candidates.reduce((sum, candidate) => sum + candidate.load, 0) +
+function keepSharesCases() {
+  return Array.from({ length: LEVEL_CASE_COUNT }, () => {
+    const loads = Array.from({ length: Math.floor(random() * 6) }, () =>
       between({
         low: 0,
-        high: 30,
-        step: 1
-      });
-    const fraction = pick([null, 0.1, 0.35, 0.6, 0.95]);
+        high: 60,
+        step: 0.5
+      })
+    );
+    const keep = pick(KEEP_SHARES);
     return {
-      candidates,
-      totalLoad,
-      fraction,
-      expected: planShedding({
-        candidates,
-        totalLoad,
-        fraction
+      loads,
+      keep,
+      expected: keepShares({
+        loads,
+        keep
       })
     };
   });
+}
+
+function hasCoveringStepCases() {
+  return SAVINGS.flatMap(effortSaving =>
+    SAVINGS.flatMap(modelSaving =>
+      STEP_SHEDS.map(shed => ({
+        effortSaving,
+        modelSaving,
+        shed,
+        expected: hasCoveringStep({
+          effortSaving,
+          modelSaving,
+          shed
+        })
+      }))
+    )
+  );
+}
+
+function isBetweenRestsCases() {
+  return REST_ENDED_MINUTES_AGO.flatMap(minutesAgo =>
+    REST_KEEPS.map(keep => {
+      const restEndedAt = minutesAgo === null ? null : NOW - minutesAgo * MINUTE;
+      return {
+        restEndedAt,
+        keep,
+        now: NOW,
+        expected: isBetweenRests({
+          restEndedAt,
+          keep,
+          now: NOW
+        })
+      };
+    })
+  );
 }
 
 export function loadSheddingFixture() {
   return {
     costWeight: costWeightCases(),
     shedFraction: shedFractionCases(),
-    planShedding: planSheddingCases()
+    keepShares: keepSharesCases(),
+    hasCoveringStep: hasCoveringStepCases(),
+    isBetweenRests: isBetweenRestsCases()
   };
 }

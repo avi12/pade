@@ -3,12 +3,14 @@ import { describe, expect, it } from "vitest";
 import {
   costWeight,
   coversShed,
+  hasCoveringStep,
+  isBetweenRests,
   lightestToRestore,
   measuredPerEstimated,
-  planShedding,
   sessionLoad,
   shedFraction
 } from "@/lib/usage/pacing/engine/load-shedding";
+import { workRhythm } from "@/lib/usage/pacing/engine/usage-pace";
 
 describe("costWeight", () => {
   it("prices a dearer tier above a cheaper one at the same effort", () => {
@@ -173,101 +175,52 @@ describe("shedFraction", () => {
   });
 });
 
-describe("planShedding", () => {
-  const heavy = {
-    id: "opus-alone",
-    load: 20,
-    saving: 0.4,
-    fanOut: 1
-  };
-  const light = {
-    id: "sonnet-alone",
-    load: 3,
-    saving: 0.4,
-    fanOut: 1
-  };
-  const resting = {
-    id: "haiku-resting",
-    load: 1,
-    saving: 1,
-    fanOut: 1
-  };
-
-  it("steps the biggest saving first and stops once the shed is covered", () => {
-    expect(
-      planShedding({
-        candidates: [light, heavy, resting],
-        totalLoad: 24,
-        fraction: 0.3
-      })
-    ).toEqual([heavy.id]);
-  });
-
-  it("keeps stepping down the ranking while the shed isn't covered", () => {
-    expect(
-      planShedding({
-        candidates: [light, heavy, resting],
-        totalLoad: 24,
-        fraction: 0.35
-      })
-    ).toEqual([heavy.id, light.id]);
-  });
-
-  it("steps only the biggest saving while the shed is unknown", () => {
-    expect(
-      planShedding({
-        candidates: [light, heavy],
-        totalLoad: 23,
-        fraction: null
-      })
-    ).toEqual([heavy.id]);
-  });
-
-  it("slows a session fanning work out to subagents before a lone one spending as much", () => {
-    const fannedOut = {
-      id: "opus-with-three-subagents",
-      load: 12,
-      saving: 0.4,
-      fanOut: 4
+describe("hasCoveringStep", () => {
+  it("takes either step that covers the shed, else leaves it to a rest", () => {
+    const savings = {
+      effortSaving: 0.2,
+      modelSaving: 0.5
     };
     expect(
-      planShedding({
-        candidates: [heavy, fannedOut],
-        totalLoad: 32,
-        fraction: 0.1
+      hasCoveringStep({
+        ...savings,
+        shed: 0.5
       })
-    ).toEqual([fannedOut.id]);
+    ).toBe(true);
+    expect(
+      hasCoveringStep({
+        ...savings,
+        shed: 0.6
+      })
+    ).toBe(false);
   });
+});
 
-  it("still slows the lone session when the fanned-out ones can't cover the shed", () => {
-    const fannedOut = {
-      id: "opus-with-three-subagents",
-      load: 12,
-      saving: 0.4,
-      fanOut: 4
+describe("isBetweenRests", () => {
+  it("makes a session work its rhythm's stretch after a rest, never before its first", () => {
+    const now = Date.UTC(2026, 11, 4);
+    const half = {
+      keep: 0.5,
+      now
     };
     expect(
-      planShedding({
-        candidates: [heavy, fannedOut],
-        totalLoad: 32,
-        fraction: 0.3
+      isBetweenRests({
+        ...half,
+        restEndedAt: now - 60_000
       })
-    ).toEqual([fannedOut.id, heavy.id]);
-  });
-
-  it("never picks a session with no step left", () => {
+    ).toBe(true);
     expect(
-      planShedding({
-        candidates: [
-          {
-            ...heavy,
-            saving: 0
-          }
-        ],
-        totalLoad: 20,
-        fraction: 0.5
+      isBetweenRests({
+        ...half,
+        restEndedAt: now - workRhythm(half.keep).stretch
       })
-    ).toEqual([]);
+    ).toBe(false);
+    expect(
+      isBetweenRests({
+        ...half,
+        restEndedAt: null
+      })
+    ).toBe(false);
   });
 });
 

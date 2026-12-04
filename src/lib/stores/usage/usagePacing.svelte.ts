@@ -13,7 +13,7 @@
 //   model  - a cheaper model;
 //   rest   - a short rest, sized so stretches of work and rest average out to the
 //            account's keep share, then "continue";
-//   stop   - with next to nothing left to spend, stop at its next safe point
+//   stop   - with not even the slowest rhythm fitting, stop at its next safe point
 //            until there is room, then continue on its own.
 //
 // A stop or rest costs no turn when the agent is already idle: the pause
@@ -27,7 +27,8 @@
 // the stop.
 //
 // Every step undoes itself as room comes back, and all of it reverts as the
-// window is about to reset. The user can override any agent from its tab badge
+// window resets. A window whose pace lasts to its reset holds no one
+// (lib/usage/pacing/engine/week-reset). The user can override any agent from its tab badge
 // (`easePacing`, `skipPacing`, `resumePacing`): ease one step, leave it alone for
 // the rest of its window, or resume a stopped one now. A prompt sent to a held
 // agent - the user's Enter, or a PADE handoff request - wins the same way
@@ -38,8 +39,10 @@
 //
 // An account's slowdown is one decision over every live session in every
 // window and each subagent they run (lib/stores/usage/usageAccountRound): this
-// window reports its working sessions, the round's leader decides, and this
-// window takes the steps that fall to its own sessions. Running subagents are
+// window reports what its working and resting sessions demand
+// (lib/stores/usage/pacingLoads), the round's leader gives every session the
+// same level to spend up to, and this window takes the steps that fall to its
+// own sessions, each by the share that session keeps. Running subagents are
 // held, wrapped up and kept from spawning through the session's pacing control
 // (lib/stores/usage/pacingControl), which the agent's hook reads on every tool
 // call; a stop is written there too, so it lands mid-turn, not only at its end.
@@ -73,6 +76,7 @@ import {
   stopThroughTerminal,
   takeStoppedSubagents
 } from "@/lib/stores/usage/pacingInterrupt.svelte";
+import { createPacingLoads, forgetLoads, noteRestEnded } from "@/lib/stores/usage/pacingLoads.svelte";
 import { markJudged, recordObserved, sendPacingReport } from "@/lib/stores/usage/pacingReport.svelte";
 import { carryOnAfterSpawnRefusals } from "@/lib/stores/usage/spawnRefusal.svelte";
 import { createAccountRound } from "@/lib/stores/usage/usageAccountRound.svelte";
@@ -88,9 +92,8 @@ import type { RoundPlan } from "@/lib/usage/pacing/engine/account-round";
 import {
   costWeight,
   coversShed,
+  isBetweenRests,
   lightestToRestore,
-  measuredPerEstimated,
-  sessionLoad,
   shedFraction
 } from "@/lib/usage/pacing/engine/load-shedding";
 import { MILLISECONDS_PER_MINUTE, PACING_STEP_ORDER, spokenTime } from "@/lib/usage/pacing/engine/pacing-policy";
@@ -99,7 +102,8 @@ import {
   burnRate,
   dailyRate,
   hasRoomToSpare,
-  isNearlySpent,
+  isOutOfRoom,
+  isShortOfStretch,
   lastPacedReset,
   MINIMUM_RATE_SPAN_MS,
   paceForecasts,
@@ -107,12 +111,11 @@ import {
   RATE_HISTORY_MS,
   slowRestUntil,
   windowName,
-  withDailyReading,
-  workRhythm
+  withDailyReading
 } from "@/lib/usage/pacing/engine/usage-pace";
-import type { PaceForecast, UsageSample } from "@/lib/usage/pacing/engine/usage-pace";
-import { measuredBurn } from "@/lib/usage/pacing/session-control/measured-burn";
-import type { MeasuredBurn } from "@/lib/usage/pacing/session-control/measured-burn";
+import type { PaceForecast, RateOf, UsageSample } from "@/lib/usage/pacing/engine/usage-pace";
+import { fitsToReset, isSinceWeekStarted, samplesOfWeek } from "@/lib/usage/pacing/engine/week-reset";
+import { totalDemand } from "@/lib/usage/pacing/session-control/demand";
 import { canHoldRest, heldRestUntil } from "@/lib/usage/pacing/session-control/rest-hold";
 import { resumeRequest } from "@/lib/usage/pacing/session-control/resume-request";
 import { ObservedKind, PacePhase } from "@/lib/usage/pacing/shadow-report/pacing-report";
@@ -152,12 +155,17 @@ const MODEL_STEPS: ReadonlySet<PacingStep> = new Set([PacingStep.enum.effort, Pa
 
 type PaceBinding = NonNullable<ReturnType<typeof assessPace>>;
 
-/** Whether a rest is the step to take: the rest step, while the account still
- *  has something to spend - short rests between stretches of work
- *  (`workRhythm`). With next to nothing left in the window (`isNearlySpent`),
- *  a stop takes over. */
+/** Whether a rest is the step to take: the rest step, while some rhythm still
+ *  fits what is left - short rests between stretches of work (`workRhythm`).
+ *  When none does (`isOutOfRoom`), a stop takes over. */
 function shouldRest({ step, binding }: { step: PacingStep; binding: PaceBinding }) {
-  return step === PacingStep.enum.rest && !isNearlySpent(binding.window);
+  return (
+    step === PacingStep.enum.rest &&
+    !isOutOfRoom({
+      ...binding,
+      now: Date.now()
+    })
+  );
 }
 
 /** How a session's history names an effort or model step. */
@@ -175,7 +183,7 @@ const PaceState = z.object({
   pausedAt: z.number(),
   /** When its runway reaches the reset again. */
   readyAt: z.number(),
-  /** When its window is about to reset and it continues on its own. */
+  /** When its window resets and it continues on its own. */
   continueAt: z.number(),
   /** Pacing stopped work the agent was running, so it is told to continue
    *  afterwards. An agent that was already idle is only held - a "continue"
@@ -243,18 +251,6 @@ let sessionIdsSource: (() => string[]) | null = null;
 /** When each session's last rest (or stop) ended. */
 const restEndedAt = new SvelteMap<string, number>();
 
-/** Whether a session's last rest ended too recently for another: a rest right
- *  after one ended would buy a "continue" only to cut off the first thing it
- *  started, so it works its rhythm's stretch (`workRhythm`) first. Idle time
- *  since counts, it spends nothing - and a session that never rested may rest
- *  at once. */
-function isBetweenRests({ id, keep }: { id: string; keep: number }) {
-  const lastRestEnd = restEndedAt.get(id);
-  return lastRestEnd !== undefined && Date.now() - lastRestEnd < workRhythm(keep).stretch;
-}
-/** How much of the recent time each session spent working, 0 to 1 - one input
- *  to its share of its account's spend (`loadOf`). */
-const workingShares = new SvelteMap<string, number>();
 /** The account each session bills, as last read - so an override can start its
  *  burn rate over. */
 const accountKeys = new SvelteMap<string, string>();
@@ -306,15 +302,65 @@ function remember() {
   });
 }
 
+/** Whether what is left of one of an account's windows of a kind lasts to its
+ *  reset at its pace. */
+function isAnyFitting({
+  account,
+  kind,
+  now,
+  rateOf
+}: {
+  account: AccountUsage | null;
+  kind: PacedWindowKind;
+  now: number;
+  rateOf: RateOf;
+}) {
+  return (
+    account?.windows.some(
+      window =>
+        window.kind === kind &&
+        fitsToReset({
+          window,
+          rate: rateOf(window),
+          now
+        })
+    ) ?? false
+  );
+}
+
 function setPace({ id, state }: { id: string; state: PaceState }) {
   paced.set(id, state);
   remember();
 }
 
 function forgetPace(id: string) {
-  if (paced.delete(id)) {
-    remember();
+  const state = paced.get(id);
+  if (state === undefined) {
+    return;
   }
+
+  // One the user took over has been working since, and was noted then.
+  if (state.phase !== PacePhase.enum.overridden) {
+    noteRestEnded({
+      id,
+      from: state.pausedAt
+    });
+  }
+
+  paced.delete(id);
+  remember();
+}
+
+/** When the rest or stop pacing holds a session in began, null when none. */
+function restingSince(id: string) {
+  const state = paced.get(id);
+  const isHeldByPacing = state !== undefined && state.phase !== PacePhase.enum.overridden;
+  return isHeldByPacing ? state.pausedAt : null;
+}
+
+/** Whether pacing has a session resting - not stopped for a spent window. */
+function isResting(id: string) {
+  return restingSince(id) !== null && paced.get(id)?.restUntil !== null;
 }
 
 function record({ id, text }: { id: string; text: string }) {
@@ -340,7 +386,7 @@ registerSessionState({
       continuedAnyway.delete(id);
       shieldedUntil.delete(id);
       restEndedAt.delete(id);
-      workingShares.delete(id);
+      forgetLoads(id);
       accountKeys.delete(id);
     }
   }
@@ -392,12 +438,16 @@ function forgetSamples(accountKey: string | undefined) {
 
 function liveRate({ accountKey, window }: { accountKey: string; window: UsageWindow }) {
   return burnRate(
-    samples.get(
-      sampleKey({
-        accountKey,
-        window
-      })
-    ) ?? []
+    samplesOfWeek({
+      samples:
+        samples.get(
+          sampleKey({
+            accountKey,
+            window
+          })
+        ) ?? [],
+      window
+    })
   );
 }
 
@@ -687,11 +737,11 @@ export function createUsagePacing(host: PacingHost) {
   /** This window's latest judgement of each working session, for the steps a
    *  round hands back after the scan that judged it. */
   const assessed = new SvelteMap<string, WorkingAssessment>();
-  /** Each measured session's running subagents this scan, each with its load. */
-  const runningSubagents = new SvelteMap<string, MeasuredBurn["subagents"]>();
-  /** Each measured session's own share this scan, its running subagents'
-   *  excluded - they are candidates of their own. */
-  const ownLoads = new SvelteMap<string, number>();
+  /** What each session spends now and would spend unthrottled. */
+  const loads = createPacingLoads({
+    isWorking,
+    restingSince
+  });
   /** The sessions whose control says they are being stopped. */
   const stopping = new SvelteMap<string, ControlTarget>();
   /** The sessions whose control says they are resting, their tool calls held. */
@@ -701,13 +751,6 @@ export function createUsagePacing(host: PacingHost) {
   const releasable = new SvelteMap<string, AgentSession[]>();
   /** When each account last let a paused session go. */
   const lastReleaseAt = new SvelteMap<string, number>();
-  /** Each working session's measured burn this scan, in priced tokens per
-   *  minute (`measuredBurn`) - read once per scan, before the accounts are
-   *  shared out. A session missing here has its load estimated. */
-  const measuredLoads = new SvelteMap<string, number>();
-  /** What one unit of estimated load measures as this scan
-   *  (`measuredPerEstimated`). */
-  let estimateScale = 1;
   /** Each account window's measured burn and working load, both running
    *  averages - their ratio turns the load sessions run now into a pace
    *  (`projectedRate`). Averaged apart, not as one ratio per scan: a scan that
@@ -718,8 +761,37 @@ export function createUsagePacing(host: PacingHost) {
     {
       burn: number;
       load: number;
+      reading: UsageSample;
     }
   >();
+  /** Each account's weekly reset as last read, and the accounts whose week
+   *  rolled over this scan - nothing of the old week holds them. */
+  const weeks = new SvelteMap<string, UsageSample>();
+  const rolledOver = new SvelteSet<string>();
+
+  function noteWeek({ accountKey, account, now }: { accountKey: string; account: AccountUsage; now: number }) {
+    const window = account.windows.find(each => each.kind === PacedWindowKind.enum.weekly);
+    if (window === undefined) {
+      return;
+    }
+
+    const previous = weeks.get(accountKey);
+    const isNewWeek =
+      previous !== undefined &&
+      samplesOfWeek({
+        samples: [previous],
+        window
+      }).length === 0;
+    if (isNewWeek) {
+      rolledOver.add(accountKey);
+    }
+
+    weeks.set(accountKey, {
+      at: now,
+      utilization: window.utilization,
+      resetsAt: window.resetsAt
+    });
+  }
   /** When each account last took a step - its pace is measured again before
    *  the next one. */
   const steppedAt = new SvelteMap<string, number>();
@@ -730,7 +802,7 @@ export function createUsagePacing(host: PacingHost) {
     for (const session of host.sessions()) {
       const isWorkingOnAccount = accountKeys.get(session.id) === accountKey && isWorking(session.id);
       if (isWorkingOnAccount) {
-        load += loadOf(session);
+        load += loads.loadOf(session);
       }
     }
 
@@ -756,27 +828,54 @@ export function createUsagePacing(host: PacingHost) {
         accountKey,
         window
       });
-      const previous = calibrations.get(key) ?? {
+      const previous = calibrationOf({
+        key,
+        window
+      }) ?? {
         burn: measured,
         load
       };
       calibrations.set(key, {
         burn: previous.burn + RECENT_SMOOTHING * (measured - previous.burn),
-        load: previous.load + RECENT_SMOOTHING * (load - previous.load)
+        load: previous.load + RECENT_SMOOTHING * (load - previous.load),
+        reading: {
+          at: Date.now(),
+          utilization: window.utilization,
+          resetsAt: window.resetsAt
+        }
       });
     }
   }
 
+  // An account window's calibration - none once the week it was measured in
+  // has reset.
+  function calibrationOf({ key, window }: { key: string; window: UsageWindow }) {
+    const calibration = calibrations.get(key);
+    const isThisWeeks =
+      calibration !== undefined &&
+      samplesOfWeek({
+        samples: [calibration.reading],
+        window
+      }).length > 0;
+    return isThisWeeks ? calibration : undefined;
+  }
+
   // An account window's measured burn per unit of its working load - null
   // until it has been calibrated.
-  function ratePerLoadOf(key: string) {
-    const calibration = calibrations.get(key);
+  function ratePerLoadOf({ accountKey, window }: { accountKey: string; window: UsageWindow }) {
+    const calibration = calibrationOf({
+      key: sampleKey({
+        accountKey,
+        window
+      }),
+      window
+    });
     return calibration === undefined ? null : calibration.burn / calibration.load;
   }
 
   // An account window's pace: its measured burn, raised to what its working
-  // sessions run now (`projectedRate`). Right after a step only the measured
-  // burn counts, so the step shows in the readings before the next one.
+  // sessions run now (`projectedRate`). Right after a step only the measured burn
+  // counts, so the step shows in the readings before the next one.
   function paceOf({ accountKey, window }: { accountKey: string; window: UsageWindow }) {
     const measured = liveRate({
       accountKey,
@@ -789,12 +888,10 @@ export function createUsagePacing(host: PacingHost) {
 
     return projectedRate({
       measured,
-      ratePerLoad: ratePerLoadOf(
-        sampleKey({
-          accountKey,
-          window
-        })
-      ),
+      ratePerLoad: ratePerLoadOf({
+        accountKey,
+        window
+      }),
       load: accountLoad(accountKey)
     });
   }
@@ -1138,7 +1235,7 @@ export function createUsagePacing(host: PacingHost) {
         ? lightestToRestore(
             sessions.map(session => ({
               id: session.id,
-              load: loadOf(session)
+              load: totalDemand(loads.demandOf(session))
             }))
           )
         : null;
@@ -1175,14 +1272,23 @@ export function createUsagePacing(host: PacingHost) {
     readyAt: number;
     continueAt: number;
   }) {
+    const next = heldPhase({
+      state,
+      isWorkingNow: isWorking(id) && !state.isHeld
+    });
+    const isNewlyTakenOver = next.phase === PacePhase.enum.overridden && state.phase !== PacePhase.enum.overridden;
+    if (isNewlyTakenOver) {
+      noteRestEnded({
+        id,
+        from: state.pausedAt
+      });
+    }
+
     setPace({
       id,
       state: {
         ...state,
-        ...heldPhase({
-          state,
-          isWorkingNow: isWorking(id) && !state.isHeld
-        }),
+        ...next,
         windowKind: kind,
         utilization: window.utilization,
         readyAt,
@@ -1228,9 +1334,19 @@ export function createUsagePacing(host: PacingHost) {
     return true;
   }
 
-  // Take the first step that still has somewhere to go.
-  async function climb({ session, binding }: { session: AgentSession; binding: PaceBinding }) {
-    const shed = shedFraction(binding.keep);
+  // Take the first step that still has somewhere to go, by the share of its
+  // spend the round lets this session keep (null while unknown).
+  async function climb({
+    session,
+    binding,
+    keep
+  }: {
+    session: AgentSession;
+    binding: PaceBinding;
+    keep: number | null;
+  }) {
+    const shed = keep === null ? null : shedFraction(keep);
+    const restKeep = keep ?? binding.keep;
     for (const step of PACING_STEP_ORDER) {
       if (MODEL_STEPS.has(step)) {
         const isWorthStepping = isModelStepEnough({
@@ -1261,8 +1377,9 @@ export function createUsagePacing(host: PacingHost) {
       const isTooSoonToRest =
         isResting &&
         isBetweenRests({
-          id: session.id,
-          keep: binding.keep
+          restEndedAt: restEndedAt.get(session.id) ?? null,
+          keep: restKeep,
+          now: Date.now()
         });
       if (isTooSoonToRest) {
         return;
@@ -1273,6 +1390,7 @@ export function createUsagePacing(host: PacingHost) {
         await pause({
           session,
           ...binding,
+          keep: restKeep,
           isResting
         });
         return;
@@ -1330,32 +1448,20 @@ export function createUsagePacing(host: PacingHost) {
       accountKey,
       binding,
       hasRoom,
+      isUnpaced:
+        binding === null &&
+        (rolledOver.has(accountKey) ||
+          isAnyFitting({
+            account,
+            kind: PacedWindowKind.enum.weekly,
+            now,
+            rateOf
+          })),
       canStepUp: hasRoom && adapter.isSteppedDown(session.id)
     };
   }
 
   type WorkingAssessment = ReturnType<typeof assessWorking>;
-
-  // A session's share-driver of its account's spend: what it and its subagents
-  // measurably burned lately, or - with nothing measured - its estimate, put on
-  // the measured sessions' scale.
-  function loadOf(session: AgentSession) {
-    return measuredLoads.get(session.id) ?? estimatedLoad(session) * estimateScale;
-  }
-
-  // What a session is estimated to spend: what it runs, how much of the recent
-  // time it worked, and the subagents it runs now.
-  function estimatedLoad(session: AgentSession) {
-    const running = sessionModel(session.id);
-    return sessionLoad({
-      cost: costWeight({
-        model: running?.id,
-        effort: running?.effort ?? undefined
-      }),
-      workingShare: workingShares.get(session.id) ?? 1,
-      subagents: backgroundAgentCount(session.id)
-    });
-  }
 
   // What an effort or model step would save, as a fraction of the session's
   // own load, priced by its cost weight - 0 when it has nowhere to go or what
@@ -1410,77 +1516,74 @@ export function createUsagePacing(host: PacingHost) {
     });
   }
 
-  // What the session's next step would save, as a fraction of its own load -
-  // the same first step `climb` takes: an effort or model step that covers the
-  // shed, else a rest or stop, saving all of it while it lasts - or nothing
-  // while the session is between rests, so the round picks another.
-  function nextStepSaving({ session, binding }: { session: AgentSession; binding: PaceBinding }) {
-    const shed = shedFraction(binding.keep);
-    for (const step of PACING_STEP_ORDER) {
-      if (!MODEL_STEPS.has(step)) {
-        const isTooSoonToRest =
-          shouldRest({
-            step,
-            binding
-          }) &&
-          isBetweenRests({
-            id: session.id,
-            keep: binding.keep
-          });
-        return isTooSoonToRest ? 0 : 1;
-      }
-
-      if (
-        isModelStepEnough({
-          session,
-          step,
-          shed
-        })
-      ) {
-        return modelStepSaving({
-          session,
-          step
-        });
-      }
-    }
-
-    return 0;
-  }
-
-  // A working session as the account-wide round sees it: its own share of the
-  // account (its running subagents apart, each with its own), and - over pace -
-  // what the account must shed and what its next step would save.
-  function reportOf(assessment: WorkingAssessment) {
-    const { session, binding } = assessment;
+  // What the account-wide round is told of any session of this window: what it
+  // demands, its running subagents apart.
+  function reportedSession({ session, accountKey }: { session: AgentSession; accountKey: string }) {
+    const demand = loads.demandOf(session);
     return {
       id: session.id,
       name: sessionLabel(session.id) ?? session.agent.label,
-      accountKey: assessment.accountKey,
+      accountKey,
       command: session.agent.command,
       conversationId: session.conversationId ?? null,
       reportedAt: Date.now(),
-      load: ownLoads.get(session.id) ?? loadOf(session),
+      load: demand.own,
+      subagents: demand.subagents
+    };
+  }
+
+  // A resting session counts toward the level with its demand, and no more.
+  function restingReports() {
+    return host
+      .sessions()
+      .filter(session => isResting(session.id))
+      .map(session => ({
+        ...reportedSession({
+          session,
+          accountKey: accountKeys.get(session.id) ?? session.agent.id
+        }),
+        isResting: true,
+        isUnpaced: false,
+        overPace: null,
+        canStepUp: false,
+        hasRoom: false
+      }));
+  }
+
+  // A working session as the account-wide round sees it: over pace, what the
+  // account must shed and what an effort or model step would save.
+  function reportOf(assessment: WorkingAssessment) {
+    const { session, binding } = assessment;
+    return {
+      ...reportedSession(assessment),
+      isResting: false,
+      isUnpaced: assessment.isUnpaced,
       overPace:
         binding === null
           ? null
           : {
-              shed: largestShed([binding]),
-              saving: nextStepSaving({
+              shed: shedFraction(binding.keep),
+              effortSaving: modelStepSaving({
                 session,
-                binding
-              })
+                step: PacingStep.enum.effort
+              }),
+              modelSaving: modelStepSaving({
+                session,
+                step: PacingStep.enum.model
+              }),
+              restEndedAt: restEndedAt.get(session.id) ?? null,
+              isShortOfStretch: isShortOfStretch(binding)
             },
       canStepUp: assessment.canStepUp,
-      hasRoom: assessment.hasRoom,
-      subagents: runningSubagents.get(session.id) ?? []
+      hasRoom: assessment.hasRoom
     };
   }
 
   // A session of this window the round stepped: its next allowed step, by the
   // window that held it when this window judged it. Another window's is not
   // this one's to take.
-  async function climbAssessed(id: string) {
-    const assessment = assessed.get(id);
+  async function climbAssessed({ sessionId, keep }: RoundPlan["climb"][number]) {
+    const assessment = assessed.get(sessionId);
     const binding = assessment?.binding ?? null;
     if (assessment === undefined || binding === null) {
       return;
@@ -1488,7 +1591,8 @@ export function createUsagePacing(host: PacingHost) {
 
     await climb({
       session: assessment.session,
-      binding
+      binding,
+      keep
     });
   }
 
@@ -1515,8 +1619,8 @@ export function createUsagePacing(host: PacingHost) {
   // burn rate of an account a step went to over - the old pace no longer says
   // anything about the new one.
   async function takePlan(plan: RoundPlan) {
-    for (const id of plan.climb) {
-      await climbAssessed(id);
+    for (const climbing of plan.climb) {
+      await climbAssessed(climbing);
     }
 
     for (const id of plan.restore) {
@@ -1599,22 +1703,7 @@ export function createUsagePacing(host: PacingHost) {
     }
   }
 
-  // What the account must shed: the most any of its holding windows asks for -
-  // null while none of them is over pace.
-  function largestShed(bindings: readonly PaceBinding[]) {
-    let fraction: number | null = null;
-    for (const binding of bindings) {
-      const shed = shedFraction(binding.keep);
-      const isLargestShed = shed !== null && (fraction === null || shed > fraction);
-      if (isLargestShed) {
-        fraction = shed;
-      }
-    }
-
-    return fraction;
-  }
-
-  // As its window is about to reset a paused session continues on its own -
+  // As its window resets a paused session continues on its own -
   // unless the user took it over, which ends the pause.
   async function continueAtReset({ id, state }: { id: string; state: PaceState }) {
     if (state.phase === PacePhase.enum.overridden) {
@@ -1665,21 +1754,56 @@ export function createUsagePacing(host: PacingHost) {
       return;
     }
 
-    const binding = assessPace({
-      account,
-      now,
-      isPaused: true,
-      rateOf: window =>
-        state.rates[window.key] ??
+    // The pace it was held at, unless that was in a week since reset.
+    function rateOf(window: UsageWindow) {
+      const held = isSinceWeekStarted({
+        at: state.pausedAt,
+        window
+      })
+        ? state.rates[window.key]
+        : undefined;
+      return (
+        held ??
         liveRate({
           accountKey,
           window
         })
+      );
+    }
+
+    const binding = assessPace({
+      account,
+      now,
+      isPaused: true,
+      rateOf
     });
-    // A stop is only for a window with next to nothing left; one that has room
-    // - a stop taken before rests were capped, say - goes back to work and is
-    // judged afresh, resting at most `workRhythm`'s longest rest.
-    const isStopWithRoom = binding !== null && state.restMs === null && !isNearlySpent(binding.window);
+    // The window that held it now lasts to its reset: it goes on at once, not
+    // one at a time.
+    const isWindowFree =
+      binding === null &&
+      isAnyFitting({
+        account,
+        kind: state.windowKind,
+        now,
+        rateOf
+      });
+    if (isWindowFree) {
+      await continueAtReset({
+        id,
+        state
+      });
+      return;
+    }
+
+    // A stop is only for a window not even the slowest rhythm fits; one that
+    // has room goes back to work and is judged afresh.
+    const isStopWithRoom =
+      binding !== null &&
+      state.restMs === null &&
+      !isOutOfRoom({
+        ...binding,
+        now
+      });
     if (binding === null || isStopWithRoom) {
       await release({
         session,
@@ -1772,9 +1896,9 @@ export function createUsagePacing(host: PacingHost) {
       isContinuedRun: continuedAnyway.has(id),
       isShielded: shieldedUntil.has(id),
       restEndedAt: restEndedAt.get(id) ?? null,
-      workingShare: workingShares.get(id) ?? 0,
-      ownLoad: ownLoads.get(id) ?? loadOf(session),
-      subagents: runningSubagents.get(id) ?? [],
+      workingShare: loads.workingShare(id),
+      ownLoad: loads.demandOf(session).own,
+      subagents: loads.demandOf(session).subagents,
       pace: paceFactsOf(paced.get(id))
     };
   }
@@ -1882,12 +2006,10 @@ export function createUsagePacing(host: PacingHost) {
       }
     }
 
-    for (const session of sessions) {
-      const isWorkingNow = isWorking(session.id);
-      const sample = isWorkingNow ? 1 : 0;
-      const previous = workingShares.get(session.id) ?? sample;
-      workingShares.set(session.id, previous + RECENT_SMOOTHING * (sample - previous));
-    }
+    loads.trackWorking({
+      sessions,
+      smoothing: RECENT_SMOOTHING
+    });
   }
 
   // One session worth a look, against its account (read once per agent per
@@ -1918,6 +2040,15 @@ export function createUsagePacing(host: PacingHost) {
     const account = await pending;
     const accountKey = account?.account ?? session.agent.id;
     accountKeys.set(session.id, accountKey);
+
+    if (account !== null) {
+      noteWeek({
+        accountKey,
+        account,
+        now
+      });
+    }
+
     sampleOnce({
       session,
       account,
@@ -1932,44 +2063,6 @@ export function createUsagePacing(host: PacingHost) {
     });
   }
 
-  // Measure each paced working session's burn - all at once, off the agents'
-  // transcripts - and rescale the estimates of the rest onto it. A session
-  // nothing was measured for keeps its estimate (`measuredBurn` never rejects).
-  async function measureLoads({ sessions, now }: { sessions: readonly AgentSession[]; now: number }) {
-    const measurable = host.isOn() ? sessions.filter(session => isWorking(session.id)) : [];
-    const readings = await Promise.all(
-      measurable.map(async session => ({
-        session,
-        measured: await measuredBurn({
-          session,
-          now
-        })
-      }))
-    );
-    measuredLoads.clear();
-    ownLoads.clear();
-    runningSubagents.clear();
-    const scales: {
-      measured: number;
-      estimated: number;
-    }[] = [];
-    for (const { session, measured } of readings) {
-      if (measured === null) {
-        continue;
-      }
-
-      measuredLoads.set(session.id, measured.total);
-      ownLoads.set(session.id, measured.own);
-      runningSubagents.set(session.id, measured.subagents);
-      scales.push({
-        measured: measured.total,
-        estimated: estimatedLoad(session)
-      });
-    }
-
-    estimateScale = measuredPerEstimated(scales);
-  }
-
   // One look at every session worth a look - working ones that may need pacing,
   // paced ones that may continue - then this window's working sessions go to
   // the account-wide round, which every window's sessions share.
@@ -1982,8 +2075,8 @@ export function createUsagePacing(host: PacingHost) {
       isWorking,
       isPaused: id => paced.has(id)
     });
-    await measureLoads({
-      sessions,
+    await loads.measure({
+      sessions: host.isOn() ? sessions.filter(session => isWorking(session.id)) : [],
       now
     });
     await adapter.restore({
@@ -1994,6 +2087,7 @@ export function createUsagePacing(host: PacingHost) {
     const accounts = new SvelteMap<string, Promise<AccountUsage | null>>();
     const sampled = new SvelteSet<string>();
     assessed.clear();
+    rolledOver.clear();
     for (const session of sessions) {
       adapter.dropOutrun(session);
       const isWorthALook = paced.has(session.id) || isWorking(session.id) || adapter.isSteppedDown(session.id);
@@ -2014,7 +2108,7 @@ export function createUsagePacing(host: PacingHost) {
     await round.submit({
       label: windowLabel(),
       at: now,
-      sessions: [...assessed.values()].map(assessment => reportOf(assessment))
+      sessions: [...[...assessed.values()].map(assessment => reportOf(assessment)), ...restingReports()]
     });
     await releaseOnePerAccount();
     await sendPacingReport({

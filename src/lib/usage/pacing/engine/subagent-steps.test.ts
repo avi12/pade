@@ -8,8 +8,8 @@ import {
   isBlockingSpawns,
   MAXIMUM_HOLD_SECONDS,
   MINIMUM_HOLD_SECONDS,
-  nextSubagentStep,
-  NO_SPAWN_SHED
+  NO_SPAWN_SHED,
+  subagentStepFor
 } from "@/lib/usage/pacing/engine/subagent-steps";
 
 const WRAP_UP = {
@@ -37,56 +37,60 @@ describe("the gate length", () => {
   });
 });
 
-describe("nextSubagentStep", () => {
-  it("gates first, sized to the shed, and the shortest hold while the shed is unknown", () => {
+describe("subagentStepFor", () => {
+  it("gates sized to the shed, and the shortest hold while the shed is unknown", () => {
     expect(
-      nextSubagentStep({
+      subagentStepFor({
         current: undefined,
         shed: 0.5
-      })?.step
+      })
     ).toEqual(gate(holdForSaving(0.5)));
     expect(
-      nextSubagentStep({
+      subagentStepFor({
         current: undefined,
         shed: null
-      })?.step
+      })
     ).toEqual(gate(MINIMUM_HOLD_SECONDS));
   });
 
-  it("doubles the hold up to the longest, saving what the longer hold adds", () => {
-    const next = nextSubagentStep({
-      current: gate(10),
-      shed: 0.4
-    });
-    expect(next?.step).toEqual(gate(20));
-    expect(next?.saving).toBeCloseTo(1 - (20 + 10) / (20 + 20));
-    expect(
-      nextSubagentStep({
-        current: gate(40),
-        shed: 0.4
-      })?.step
-    ).toEqual(gate(MAXIMUM_HOLD_SECONDS));
-  });
+  it("follows the share up and down, and lifts the hold at or under the level", () => {
+    for (const shed of [0.2, 0.6]) {
+      expect(
+        subagentStepFor({
+          current: gate(10),
+          shed
+        })
+      ).toEqual(gate(holdForSaving(shed)));
+    }
 
-  it("wraps up at the longest hold, saving all it spends", () => {
     expect(
-      nextSubagentStep({
-        current: gate(MAXIMUM_HOLD_SECONDS),
-        shed: 0.4
+      subagentStepFor({
+        current: gate(10),
+        shed: 0
       })
-    ).toEqual({
-      step: WRAP_UP,
-      saving: 1
-    });
+    ).toBeUndefined();
   });
 
-  it("has nothing further once it is wrapping up", () => {
+  it("wraps up only when the longest hold still isn't enough", () => {
+    const current = gate(MAXIMUM_HOLD_SECONDS);
     expect(
-      nextSubagentStep({
-        current: WRAP_UP,
+      subagentStepFor({
+        current,
         shed: 0.9
       })
-    ).toBeNull();
+    ).toEqual(WRAP_UP);
+    expect(
+      subagentStepFor({
+        current,
+        shed: 0.6
+      })
+    ).toEqual(gate(holdForSaving(0.6)));
+    expect(
+      subagentStepFor({
+        current: WRAP_UP,
+        shed: 0
+      })
+    ).toEqual(WRAP_UP);
   });
 });
 

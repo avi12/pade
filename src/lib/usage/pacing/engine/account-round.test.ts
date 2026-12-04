@@ -12,7 +12,7 @@ import {
   subagentKey
 } from "@/lib/usage/pacing/engine/account-round";
 import type { SessionReport, SubagentSteps, WindowReport } from "@/lib/usage/pacing/engine/account-round";
-import { holdForSaving, MAXIMUM_HOLD_SECONDS, NO_SPAWN_SHED } from "@/lib/usage/pacing/engine/subagent-steps";
+import { holdForSaving, NO_SPAWN_SHED } from "@/lib/usage/pacing/engine/subagent-steps";
 
 const NOW = Date.UTC(2026, 10, 7, 12);
 const ACCOUNT = "avi@example.com";
@@ -27,6 +27,8 @@ function session(overrides: Partial<SessionReport> & Pick<SessionReport, "id">) 
     conversationId: `${overrides.id}-conversation`,
     reportedAt: NOW,
     load: 10,
+    isResting: false,
+    isUnpaced: false,
     overPace: null,
     canStepUp: false,
     hasRoom: false,
@@ -35,12 +37,47 @@ function session(overrides: Partial<SessionReport> & Pick<SessionReport, "id">) 
   };
 }
 
+/** Over pace by `shed`, with a model step saving `modelSaving` of its load. */
+function over({ shed, modelSaving = 0 }: { shed: number | null; modelSaving?: number }) {
+  return {
+    shed,
+    effortSaving: 0,
+    modelSaving,
+    restEndedAt: null,
+    isShortOfStretch: false
+  };
+}
+
+function subagent({ id, load }: { id: string; load: number }) {
+  return {
+    id,
+    description: null,
+    load
+  };
+}
+
+function gate(holdSeconds: number) {
+  return {
+    step: SubagentStepKind.enum.gate,
+    holdSeconds
+  } as const;
+}
+
 function windowReport({ label, sessions }: { label: string; sessions: SessionReport[] }) {
   return {
     label,
     at: NOW,
     sessions
   };
+}
+
+function oneWindow(sessions: SessionReport[]) {
+  return [
+    windowReport({
+      label: "main",
+      sessions
+    })
+  ];
 }
 
 function round({
@@ -63,20 +100,12 @@ function round({
 
 describe("the round's leader", () => {
   it("is one window, the same whichever window asks", () => {
-    const reports = [
+    const reports = ["window-2", "main", "window-1"].map(label =>
       windowReport({
-        label: "window-2",
-        sessions: []
-      }),
-      windowReport({
-        label: "main",
-        sessions: []
-      }),
-      windowReport({
-        label: "window-1",
+        label,
         sessions: []
       })
-    ];
+    );
     expect(roundLeader(reports)).toBe("main");
     expect(roundLeader(reports.toReversed())).toBe("main");
     expect(roundLeader([])).toBeNull();
@@ -105,369 +134,263 @@ describe("the round's leader", () => {
   });
 });
 
-describe("planRound across windows sharing one account", () => {
-  it("steps the biggest saver wherever it lives, not the leader's own session first", () => {
-    const front = session({
-      id: "front",
-      load: 10,
-      overPace: {
-        shed: 0.1,
-        saving: 0.2
-      }
-    });
-    const background = session({
-      id: "background",
-      load: 40,
-      overPace: {
-        shed: 0.1,
-        saving: 0.2
-      }
-    });
-    const { plan } = round({
-      reports: [
-        windowReport({
-          label: "main",
-          sessions: [front]
-        }),
-        windowReport({
-          label: "window-1",
-          sessions: [background]
-        })
-      ]
-    });
-    expect(plan.climb).toEqual(["background"]);
-    expect(plan.steppedAccounts).toEqual([ACCOUNT]);
-  });
-
-  it("sheds the account's fraction of every window's load once, not once per window", () => {
-    const sessions = ["a", "b", "c", "d"].map(id =>
-      session({
+describe("planRound shares an over-pace account evenly", () => {
+  // Loads 60 (its three subagents included), 30 and 10; the account keeps 60%.
+  const heavy = session({
+    id: "heavy",
+    load: 30,
+    overPace: over({
+      shed: 0.4,
+      modelSaving: 0.7
+    }),
+    subagents: ["a1", "a2", "a3"].map(id =>
+      subagent({
         id,
-        load: 25,
-        overPace: {
-          shed: 0.2,
-          saving: 0.5
-        }
+        load: 10
       })
-    );
-    const { plan } = round({
-      reports: [
-        windowReport({
-          label: "main",
-          sessions: sessions.slice(0, 2)
-        }),
-        windowReport({
-          label: "window-1",
-          sessions: sessions.slice(2)
-        })
-      ]
-    });
-    // 20% of 100 needs 20 saved; each step saves 12.5, so two - not four.
-    expect(plan.climb).toHaveLength(2);
+    )
   });
-
-  it("ranks a background session's running subagent against the sessions, by its own load", () => {
-    const front = session({
-      id: "front",
-      load: 5,
-      overPace: {
-        shed: 0.1,
-        saving: 0.2
-      }
-    });
-    const background = session({
-      id: "background",
-      load: 5,
-      subagents: [
-        {
-          id: "a1",
-          description: "Explore the repo",
-          load: 60
-        }
-      ]
-    });
-    const { plan, steps } = round({
-      reports: [
-        windowReport({
-          label: "main",
-          sessions: [front]
-        }),
-        windowReport({
-          label: "window-1",
-          sessions: [background]
-        })
-      ]
-    });
-    const key = subagentKey({
-      sessionId: "background",
-      subagentId: "a1"
-    });
-    expect(steps[key]).toEqual({
-      step: SubagentStepKind.enum.gate,
-      holdSeconds: holdForSaving(0.1)
-    });
-    expect(plan.climb).toEqual([]);
-    const throttle = plan.throttles.find(entry => entry.sessionId === "background");
-    expect(throttle?.subagents.map(subagent => subagent.description)).toEqual(["Explore the repo"]);
-    expect(throttle?.isBlockingSpawns).toBe(false);
+  const middle = session({
+    id: "middle",
+    load: 30,
+    overPace: over({ shed: 0.4 })
   });
-
-  it("wraps up a subagent already held the longest, and keeps the others' steps", () => {
-    const key = subagentKey({
-      sessionId: "s",
-      subagentId: "a1"
-    });
-    const kept = subagentKey({
-      sessionId: "s",
-      subagentId: "a2"
-    });
-    const steps: SubagentSteps = {
-      [key]: {
-        step: SubagentStepKind.enum.gate,
-        holdSeconds: MAXIMUM_HOLD_SECONDS
-      },
-      [kept]: {
-        step: SubagentStepKind.enum.gate,
-        holdSeconds: 10
-      }
-    };
-    const sessions = [
-      session({
-        id: "s",
-        load: 1,
-        overPace: {
-          shed: 0.1,
-          saving: 0
-        },
-        subagents: [
-          {
-            id: "a1",
-            description: null,
-            load: 50
-          },
-          {
-            id: "a2",
-            description: null,
-            load: 1
-          }
-        ]
-      })
-    ];
-    const { steps: next } = round({
-      reports: [
-        windowReport({
-          label: "window-1",
-          sessions
-        })
-      ],
-      steps
-    });
-    expect(next[key]).toEqual({
-      step: SubagentStepKind.enum.wrapUp
-    });
-    expect(next[kept]).toEqual(steps[kept]);
+  const light = session({
+    id: "light",
+    load: 10,
+    overPace: over({ shed: 0.4 })
   });
-
-  it("blocks new subagents on every session of the account only past the threshold", () => {
-    function shedding(shed: number) {
-      return round({
-        reports: [
-          windowReport({
-            label: "main",
-            sessions: [
-              session({
-                id: "a",
-                overPace: {
-                  shed,
-                  saving: 0.2
-                }
-              })
-            ]
-          }),
-          windowReport({
-            label: "window-1",
-            sessions: [session({ id: "b" })]
-          })
-        ]
-      }).plan.throttles.map(throttle => throttle.isBlockingSpawns);
-    }
-
-    expect(shedding(NO_SPAWN_SHED)).toEqual([true, true]);
-    expect(shedding(NO_SPAWN_SHED / 2)).toEqual([false, false]);
-  });
-
-  it("keeps other accounts out of the round", () => {
-    const other = session({
-      id: "other",
-      accountKey: "someone@example.com",
-      subagents: [
-        {
-          id: "a1",
-          description: null,
-          load: 90
-        }
-      ]
-    });
-    const over = session({
-      id: "over",
-      overPace: {
-        shed: 0.5,
-        saving: 0.5
-      }
-    });
-    const { plan, steps } = round({
-      reports: [
-        windowReport({
-          label: "main",
-          sessions: [over]
-        }),
-        windowReport({
-          label: "window-1",
-          sessions: [other]
-        })
-      ]
-    });
-    expect(steps).toEqual({});
-    expect(plan.throttles.find(entry => entry.sessionId === "other")?.isBlockingSpawns).toBe(false);
-  });
-
-  it("does not step a session again on a report older than its last step", () => {
-    const stale = session({
-      id: "s",
-      reportedAt: NOW - 30_000,
-      overPace: {
-        shed: 0.5,
-        saving: 0.5
-      }
-    });
-    const { plan } = round({
-      reports: [
-        windowReport({
-          label: "window-1",
-          sessions: [stale]
-        })
-      ],
-      steps: NO_STEPS,
-      steppedAt: new Map([["s", NOW - 10_000]])
-    });
-    expect(plan.climb).toEqual([]);
-  });
-
-  it("with room again on every session, eases holds and restores the lightest stepped-down session", () => {
-    const key = subagentKey({
-      sessionId: "a",
-      subagentId: "a1"
-    });
-    const steps: SubagentSteps = {
-      [key]: {
-        step: SubagentStepKind.enum.gate,
-        holdSeconds: 20
-      },
-      [subagentKey({
-        sessionId: "a",
-        subagentId: "finished"
-      })]: {
-        step: SubagentStepKind.enum.wrapUp
-      }
-    };
-    const reports = [
+  const { plan, steps } = round({
+    reports: [
       windowReport({
         label: "main",
-        sessions: [
-          session({
-            id: "a",
-            hasRoom: true,
-            subagents: [
-              {
-                id: "a1",
-                description: null,
-                load: 5
-              }
-            ]
-          })
-        ]
+        sessions: [light]
       }),
       windowReport({
         label: "window-1",
-        sessions: [
-          session({
-            id: "light",
-            load: 2,
-            hasRoom: true,
-            canStepUp: true
-          }),
-          session({
-            id: "heavy",
-            load: 20,
-            hasRoom: true,
-            canStepUp: true
-          })
-        ]
+        sessions: [heavy, middle]
       })
-    ];
-    const { plan, steps: next } = round({
-      reports,
-      steps
+    ]
+  });
+
+  it("slows each session over the level by its own share, whatever window holds it", () => {
+    expect(plan.climb).toEqual([
+      {
+        sessionId: "heavy",
+        keep: 25 / 60
+      },
+      {
+        sessionId: "middle",
+        keep: 25 / 30
+      }
+    ]);
+    expect(plan.steppedAccounts).toEqual([ACCOUNT]);
+  });
+
+  it("holds the subagents of a session stepping its choice to that session's share", () => {
+    expect(Object.values(steps)).toEqual(Array.from({ length: 3 }, () => gate(holdForSaving(1 - 25 / 60))));
+  });
+
+  it("blocks spawns only where the session's own shed passes the threshold", () => {
+    const blocked = plan.throttles.filter(throttle => throttle.isBlockingSpawns).map(throttle => throttle.sessionId);
+    expect(1 - 25 / 60).toBeGreaterThan(NO_SPAWN_SHED);
+    expect(blocked).toEqual(["heavy"]);
+  });
+
+  it("asks nothing of a session under the level, lifting what was held", () => {
+    const under = session({
+      id: "under",
+      load: 1,
+      overPace: over({ shed: 0.4 }),
+      subagents: [
+        subagent({
+          id: "a1",
+          load: 1
+        })
+      ]
     });
-    expect(next).toEqual({
-      [key]: {
-        step: SubagentStepKind.enum.gate,
-        holdSeconds: 10
+    const result = round({
+      reports: oneWindow([under, middle]),
+      steps: {
+        "under/a1": gate(20)
       }
     });
+    expect(result.plan.climb.map(entry => entry.sessionId)).toEqual(["middle"]);
+    expect(result.steps).toEqual({});
+  });
+
+  it("leaves a resting session's subagents to its rest", () => {
+    const resting = session({
+      id: "resting",
+      load: 1,
+      overPace: over({ shed: 0.4 }),
+      subagents: [
+        subagent({
+          id: "a1",
+          load: 50
+        })
+      ]
+    });
+    const result = round({ reports: oneWindow([resting]) });
+    expect(result.plan.climb).toHaveLength(1);
+    expect(result.steps).toEqual({});
+  });
+
+  it("counts a resting session's demand toward the level and asks nothing more of it", () => {
+    const result = round({
+      reports: oneWindow([
+        session({
+          id: "resting",
+          load: 60,
+          isResting: true
+        }),
+        session({
+          id: "working",
+          load: 20,
+          overPace: over({ shed: 0.5 })
+        })
+      ])
+    });
+    // 80 demanded, 40 to spend: the level is 20, so the working one is untouched.
+    expect(result.plan.climb).toEqual([]);
+  });
+
+  it("does not rest a session still working its stretch since its last rest", () => {
+    const result = round({
+      reports: oneWindow([
+        session({
+          id: "s",
+          overPace: {
+            ...over({ shed: 0.5 }),
+            restEndedAt: NOW - 60_000
+          }
+        })
+      ])
+    });
+    expect(result.plan.climb).toEqual([]);
+    expect(result.plan.steppedAccounts).toEqual([]);
+  });
+
+  it("nudges only the largest load while the shed is unknown", () => {
+    const result = round({
+      reports: oneWindow([
+        session({
+          id: "small",
+          overPace: over({ shed: null })
+        }),
+        session({
+          id: "large",
+          load: 40,
+          overPace: over({ shed: null })
+        })
+      ])
+    });
+    expect(result.plan.climb).toEqual([
+      {
+        sessionId: "large",
+        keep: null
+      }
+    ]);
+  });
+
+  it("keeps other accounts out of the round", () => {
+    const result = round({
+      reports: oneWindow([
+        session({
+          id: "over",
+          overPace: over({ shed: 0.5 })
+        }),
+        session({
+          id: "other",
+          accountKey: "someone@example.com",
+          load: 90
+        })
+      ])
+    });
+    expect(result.plan.climb.map(entry => entry.sessionId)).toEqual(["over"]);
+    expect(result.plan.throttles.find(entry => entry.sessionId === "other")?.isBlockingSpawns).toBe(false);
+  });
+
+  it("does not step a session again on a report older than its last step", () => {
+    const result = round({
+      reports: oneWindow([
+        session({
+          id: "s",
+          reportedAt: NOW - 30_000,
+          overPace: over({ shed: 0.5 })
+        })
+      ]),
+      steppedAt: new Map([["s", NOW - 10_000]])
+    });
+    expect(result.plan.climb).toEqual([]);
+  });
+});
+
+describe("planRound with room again", () => {
+  const key = subagentKey({
+    sessionId: "a",
+    subagentId: "a1"
+  });
+  const held: SubagentSteps = { [key]: gate(20) };
+  const roomy = session({
+    id: "a",
+    hasRoom: true,
+    subagents: [
+      subagent({
+        id: "a1",
+        load: 5
+      })
+    ]
+  });
+
+  it("eases holds and restores the lightest stepped-down session", () => {
+    const { plan, steps } = round({
+      reports: [
+        windowReport({
+          label: "main",
+          sessions: [roomy]
+        }),
+        windowReport({
+          label: "window-1",
+          sessions: [
+            session({
+              id: "light",
+              load: 2,
+              hasRoom: true,
+              canStepUp: true
+            }),
+            session({
+              id: "heavy",
+              load: 20,
+              hasRoom: true,
+              canStepUp: true
+            })
+          ]
+        })
+      ],
+      steps: {
+        ...held,
+        "a/finished": {
+          step: SubagentStepKind.enum.wrapUp
+        }
+      }
+    });
+    expect(steps).toEqual({ [key]: gate(10) });
     expect(plan.restore).toEqual(["light"]);
   });
 
   it("holds the steps while some session on the account has no room yet", () => {
-    const key = subagentKey({
-      sessionId: "a",
-      subagentId: "a1"
+    const { steps } = round({
+      reports: oneWindow([roomy, session({ id: "b" })]),
+      steps: held
     });
-    const steps: SubagentSteps = {
-      [key]: {
-        step: SubagentStepKind.enum.gate,
-        holdSeconds: 20
-      }
-    };
-    const { steps: next } = round({
-      reports: [
-        windowReport({
-          label: "main",
-          sessions: [
-            session({
-              id: "a",
-              hasRoom: true,
-              subagents: [
-                {
-                  id: "a1",
-                  description: null,
-                  load: 5
-                }
-              ]
-            })
-          ]
-        }),
-        windowReport({
-          label: "window-1",
-          sessions: [session({ id: "b" })]
-        })
-      ],
-      steps
-    });
-    expect(next).toEqual(steps);
+    expect(steps).toEqual(held);
   });
 });
 
 describe("the wire between windows", () => {
   it("accepts a well-formed plan and refuses a malformed one", () => {
-    const { plan } = round({
-      reports: [
-        windowReport({
-          label: "main",
-          sessions: [session({ id: "s" })]
-        })
-      ]
-    });
+    const { plan } = round({ reports: oneWindow([session({ id: "s" })]) });
     expect(
       parsePacingMessage({
         kind: PacingMessageKind.enum.plan,

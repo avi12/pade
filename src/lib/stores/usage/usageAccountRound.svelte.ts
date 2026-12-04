@@ -136,8 +136,8 @@ export function createAccountRound({
       key: SUBAGENT_STEPS_STORAGE_KEY,
       value: steps
     });
-    for (const id of plan.climb) {
-      steppedAt.set(id, now);
+    for (const { sessionId } of plan.climb) {
+      steppedAt.set(sessionId, now);
     }
 
     await writeThrottles({

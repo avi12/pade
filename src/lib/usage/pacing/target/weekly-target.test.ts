@@ -113,9 +113,9 @@ describe("weekly target", () => {
 });
 
 describe("pacing under a weekly budget", () => {
-  // A day before the reset, burning a percent an hour.
+  // A day before the reset, burning two percent an hour: more than lasts to it.
   const now = Date.parse(THIS_RESET) - DAY_MS;
-  const hourlyRate = 1 / (60 * 60_000);
+  const hourlyRate = 2 / (60 * 60_000);
 
   function bindingFor({ utilization, budget }: { utilization: number; budget: number }) {
     const [window] = account({
@@ -155,12 +155,13 @@ describe("pacing under a weekly budget", () => {
   });
 
   it("rations the last percents with no burst allowance", () => {
-    // 3% left over a day affords an eighth of a percent an hour.
+    // 3% left over a day affords an eighth of a percent an hour, a sixteenth of
+    // the two it burns.
     const binding = bindingFor({
       utilization: 97,
       budget: 100
     });
 
-    expect(binding?.keep).toBeCloseTo(3 / 23.83, 2);
+    expect(binding?.keep).toBeCloseTo(3 / 23.83 / 2, 2);
   });
 });

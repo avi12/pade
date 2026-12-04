@@ -4,34 +4,47 @@
 //
 // An account's burn is one number for all of it, so its slowdown is one
 // decision. Each window owns its own sessions - only it can switch a session's
-// model or stop it - so each window reports what its working sessions spend
-// and what their next step would save, and ONE window, the leader (the open
-// window whose label sorts first among those reporting), plans the round for
-// all of them:
+// model or stop it - so each window reports what its sessions demand and what
+// their steps would save, and ONE window, the leader (the open window whose
+// label sorts first among those reporting), plans the round for all of them:
 //
-//   * over pace, every candidate - each session by its own share (its running
-//     subagents excluded), each running subagent by its own - offers its next
-//     step and what it saves, and the steps go to the biggest share of the
-//     account saved, weighted by the session's fan-out (1 + its subagents, so
-//     a session fanning work out is slowed before a lone one), first until
-//     they cover what the account must shed
-//     (`planShedding`). A session's step goes back to its own window to take;
-//     a subagent's step (lib/usage/pacing/engine/subagent-steps) is applied by the
-//     leader straight to the session's pacing control file, which the agent's
-//     hook reads on every tool call - whichever window the session lives in;
-//   * while the account sheds past NO_SPAWN_SHED, no session on it may start
-//     a subagent;
+//   * over pace, every session may spend up to the same level (`water-level`),
+//     its load being its own demand plus its subagents'. A session at or under
+//     the level is left alone: no step, no rest, no hold, no spawn block. One
+//     above it sheds its own share: an effort or model step that covers it,
+//     else rests on the rhythm of what it keeps. A step goes back to its own
+//     window to take, with the session's keep share;
+//   * the running subagents of a session stepping its choice are held to the
+//     same share (lib/usage/pacing/engine/subagent-steps), written by the leader
+//     straight to the session's pacing control file, which the agent's hook
+//     reads on every tool call - whichever window the session lives in. A
+//     resting session's subagents are not held besides: the rest holds them;
+//   * a session shedding NO_SPAWN_SHED or more may not start a subagent;
+//   * a resting session is reported with its demand, so it counts toward the
+//     level, and nothing more is asked of it;
 //   * with room again on every session of the account, the lightest
-//     stepped-down session climbs back and each subagent's hold eases.
+//     stepped-down session climbs back and each subagent's hold eases;
+//   * a session nothing paces - its week about to reset or just reset
+//     (`week-reset`) - has its subagents' steps lifted at once.
 //
 // The leader's plan is broadcast; every window takes the session steps that
 // are its own. A session stepped by a round is skipped until its window reports
 // again, so a report older than the step never steps it twice.
 
 import { SubagentStep } from "@/lib/types/pacing";
-import { lightestToRestore, planShedding } from "@/lib/usage/pacing/engine/load-shedding";
-import type { ShedCandidate } from "@/lib/usage/pacing/engine/load-shedding";
-import { easedSubagentStep, isBlockingSpawns, nextSubagentStep } from "@/lib/usage/pacing/engine/subagent-steps";
+import {
+  hasCoveringStep,
+  isBetweenRests,
+  lightestToRestore,
+  shedFraction
+} from "@/lib/usage/pacing/engine/load-shedding";
+import {
+  easedSubagentStep,
+  isBlockingSpawns,
+  isHarderStep,
+  subagentStepFor
+} from "@/lib/usage/pacing/engine/subagent-steps";
+import { keepShares } from "@/lib/usage/pacing/engine/water-level";
 import { z } from "@/lib/zod";
 import { NonEmptyText } from "@/lib/zod-guard";
 
@@ -42,7 +55,7 @@ export const SubagentReport = z.object({
   /** The agent's own subagent id, as its hooks report its tool calls. */
   id: NonEmptyText,
   description: z.string().nullable(),
-  /** Its measured share of the account, on the sessions' scale. */
+  /** What it spends while unthrottled, on the sessions' scale. */
   load: z.number().nonnegative()
 });
 
@@ -55,14 +68,24 @@ const SessionReport = z.object({
   conversationId: z.string().nullable(),
   /** When its window measured it. */
   reportedAt: z.number(),
-  /** Its own share of the account, its running subagents excluded. */
+  /** What it spends while unthrottled, its running subagents excluded. */
   load: z.number().nonnegative(),
-  /** Over pace by its own project's settings: what the account must shed
-   *  (null while unmeasured) and what its next step saves of its own load. */
+  /** Resting now: it counts toward the level, and nothing more is asked. */
+  isResting: z.boolean(),
+  /** Nothing paces it: its week is about to reset or has just done so, and no
+   *  other window holds it. Whatever its subagents were held to is lifted. */
+  isUnpaced: z.boolean(),
+  /** Over pace: what the account must shed (null while unmeasured), what an
+   *  effort or model step would save of its own load (0 when it has none),
+   *  when its last rest ended, and whether what is left of the window can't
+   *  hold one stretch of work. */
   overPace: z
     .object({
       shed: z.number().nullable(),
-      saving: z.number().min(0).max(1)
+      effortSaving: z.number().min(0).max(1),
+      modelSaving: z.number().min(0).max(1),
+      restEndedAt: z.number().nullable(),
+      isShortOfStretch: z.boolean()
     })
     .nullable(),
   /** Stepped down, with room to step back up. */
@@ -106,8 +129,14 @@ export type ThrottledSession = z.infer<typeof ThrottledSession>;
 const RoundPlan = z.object({
   leader: z.string(),
   at: z.number(),
-  /** Sessions to take their next step, each in its own window. */
-  climb: z.array(z.string()),
+  /** Sessions to take their next step, each in its own window, with the share
+   *  of its spend each keeps (null while unknown). */
+  climb: z.array(
+    z.object({
+      sessionId: z.string(),
+      keep: z.number().min(0).max(1).nullable()
+    })
+  ),
   /** Stepped-down sessions to step back up. */
   restore: z.array(z.string()),
   /** Accounts a step went to: every window starts their burn rate over. */
@@ -139,6 +168,8 @@ export function parsePacingMessage(raw: unknown) {
   return PacingMessage.safeParse(raw);
 }
 
+const REPORT_LIFETIME_POLLS = 2.5;
+
 /** A window's report counts this long - a couple of its scans - so a window
  *  that closed without a goodbye stops leading and stops being planned for. */
 export function reportLifetime(pollMs: number) {
@@ -168,19 +199,26 @@ export function subagentKey({ sessionId, subagentId }: { sessionId: string; suba
   return `${sessionId}/${subagentId}`;
 }
 
-/** Candidate ids, which say whose step it is. */
-const REPORT_LIFETIME_POLLS = 2.5;
-
-const SESSION_CANDIDATE = "session:";
-const SUBAGENT_CANDIDATE = "subagent:";
-
-/** How many ways a session fans its work out: itself and each subagent it runs. */
-function fanOutOf(session: SessionReport) {
-  return 1 + session.subagents.length;
+/** What a round has of one account's sessions. */
+interface AccountInputs {
+  sessions: readonly SessionReport[];
+  steps: SubagentSteps;
+  /** When a round last stepped each session. */
+  steppedAt: ReadonlyMap<string, number>;
+  now: number;
 }
 
-/** Every running subagent of an account's sessions, under its round key, with
- *  its session's fan-out. */
+/** What the round decided for one account. */
+interface AccountPlan {
+  climb: RoundPlan["climb"];
+  restore: string[];
+  steps: SubagentSteps;
+  /** The sessions that may start no subagent. */
+  blocked: ReadonlySet<string>;
+  hasStepped: boolean;
+}
+
+/** Every running subagent of an account's sessions, under its round key. */
 function subagentsOf(sessions: readonly SessionReport[]) {
   return sessions.flatMap(session =>
     session.subagents.map(subagent => ({
@@ -188,10 +226,40 @@ function subagentsOf(sessions: readonly SessionReport[]) {
         sessionId: session.id,
         subagentId: subagent.id
       }),
-      load: subagent.load,
-      fanOut: fanOutOf(session)
+      load: subagent.load
     }))
   );
+}
+
+/** A session's load: its own demand and its subagents'. */
+function totalLoad(session: SessionReport) {
+  let total = session.load;
+  for (const subagent of session.subagents) {
+    total += subagent.load;
+  }
+
+  return total;
+}
+
+/** The steps `stepOf` leaves each of the sessions' running subagents. */
+function stepsOf({
+  sessions,
+  steps,
+  stepOf
+}: {
+  sessions: readonly SessionReport[];
+  steps: SubagentSteps;
+  stepOf: (current: SubagentStep | undefined) => SubagentStep | null | undefined;
+}) {
+  const next: SubagentSteps = {};
+  for (const { key } of subagentsOf(sessions)) {
+    const step = stepOf(steps[key]);
+    if (step !== undefined && step !== null) {
+      next[key] = step;
+    }
+  }
+
+  return next;
 }
 
 /** What the account must shed: the most any of its over-pace sessions asks
@@ -209,147 +277,232 @@ function accountShed(sessions: readonly SessionReport[]) {
   return shed;
 }
 
-/** An account on pace: once every session on it has room, each hold eases and
- *  the lightest stepped-down session climbs back. */
-function easeAccount({ sessions, steps }: { sessions: readonly SessionReport[]; steps: SubagentSteps }) {
-  const hasRoom = sessions.every(session => session.hasRoom);
-  const nextSteps: SubagentSteps = {};
-  for (const { key } of subagentsOf(sessions)) {
-    const current = steps[key];
-    const eased = current === undefined || !hasRoom ? current : easedSubagentStep(current);
-    if (eased !== undefined && eased !== null) {
-      nextSteps[key] = eased;
-    }
-  }
-
-  const restoring = lightestToRestore(sessions.filter(session => session.canStepUp));
+/** An account on pace: once every session working on it has room, each hold
+ *  eases and the lightest stepped-down session climbs back. */
+function easeAccount({ sessions, steps }: AccountInputs) {
+  const hasRoom = sessions.every(session => session.hasRoom || session.isResting);
+  const restoring = lightestToRestore(
+    sessions
+      .filter(session => session.canStepUp)
+      .map(session => ({
+        id: session.id,
+        load: totalLoad(session)
+      }))
+  );
   return {
     climb: [],
     restore: restoring === null ? [] : [restoring],
-    steps: nextSteps,
-    isBlockingSpawns: false,
+    steps: stepsOf({
+      sessions: sessions.filter(session => !session.isUnpaced),
+      steps,
+      stepOf: current => (current === undefined || !hasRoom ? current : easedSubagentStep(current))
+    }),
+    blocked: new Set<string>(),
     hasStepped: restoring !== null
-  };
+  } satisfies AccountPlan;
 }
 
-/** Every step the account could take this round: each over-pace session not
- *  stepped since its report, and each subagent with a step left. */
-function shedCandidates({
-  sessions,
+/** Whether the session was stepped after its window measured it. */
+function isStaleAfterStep({ session, steppedAt }: { session: SessionReport; steppedAt: AccountInputs["steppedAt"] }) {
+  return (steppedAt.get(session.id) ?? 0) > session.reportedAt;
+}
+
+/** One session's part of an over-pace round, by the share it keeps: whether it
+ *  climbs, the steps its subagents run under, and whether it may spawn. */
+function paceSession({
+  session,
+  keep,
   steps,
   steppedAt,
-  shed
-}: {
-  sessions: readonly SessionReport[];
-  steps: SubagentSteps;
-  steppedAt: ReadonlyMap<string, number>;
-  shed: number | null;
+  now
+}: Omit<AccountInputs, "sessions"> & {
+  session: SessionReport;
+  keep: number;
 }) {
-  const candidates: ShedCandidate[] = [];
-  for (const session of sessions) {
-    const isStaleAfterStep = (steppedAt.get(session.id) ?? 0) > session.reportedAt;
-    if (session.overPace !== null && !isStaleAfterStep) {
-      candidates.push({
-        id: `${SESSION_CANDIDATE}${session.id}`,
-        load: session.load,
-        saving: session.overPace.saving,
-        fanOut: fanOutOf(session)
-      });
-    }
-  }
-
-  const moves = new Map<string, SubagentStep>();
-  for (const subagent of subagentsOf(sessions)) {
-    const next = nextSubagentStep({
-      current: steps[subagent.key],
+  const shed = shedFraction(keep) ?? 0;
+  const { overPace } = session;
+  // Its own step when one covers the shed, else it rests. A session its window
+  // didn't judge over pace takes neither, and is reached through its subagents.
+  const isResting =
+    overPace !== null &&
+    !hasCoveringStep({
+      ...overPace,
       shed
     });
-    if (next !== null) {
-      moves.set(subagent.key, next.step);
-      candidates.push({
-        id: `${SUBAGENT_CANDIDATE}${subagent.key}`,
-        load: subagent.load,
-        saving: next.saving,
-        fanOut: subagent.fanOut
-      });
-    }
-  }
-
+  const isWaitingToRest =
+    isResting &&
+    !overPace.isShortOfStretch &&
+    isBetweenRests({
+      restEndedAt: overPace.restEndedAt,
+      keep,
+      now
+    });
+  const isStale = isStaleAfterStep({
+    session,
+    steppedAt
+  });
   return {
-    candidates,
-    moves
+    isClimbing: shed > 0 && overPace !== null && !isStale && !isWaitingToRest,
+    // A rest holds the subagents itself: holding them besides would slow them
+    // twice over.
+    steps: stepsOf({
+      sessions: [session],
+      steps,
+      stepOf: current =>
+        subagentStepFor({
+          current,
+          shed: isResting ? 0 : shed
+        })
+    }),
+    isBlockingSpawns: isBlockingSpawns(shed)
   };
 }
 
-/** An account over pace: the steps that save the most of it go first, until
- *  they cover its shed. */
-function shedAccount({
-  sessions,
-  steps,
-  steppedAt
-}: {
-  sessions: readonly SessionReport[];
-  steps: SubagentSteps;
-  steppedAt: ReadonlyMap<string, number>;
-}) {
-  const shed = accountShed(sessions);
-  const subagents = subagentsOf(sessions);
-  let totalLoad = 0;
-  for (const load of [...sessions, ...subagents].map(entry => entry.load)) {
-    totalLoad += load;
-  }
+/** An account over pace: every session may spend up to the same level, and each
+ *  one above it is slowed by its own share. */
+function levelAccount({ shed, ...inputs }: AccountInputs & { shed: number }) {
+  const { sessions, steps } = inputs;
+  const keeps = keepShares({
+    loads: sessions.map(session => totalLoad(session)),
+    keep: 1 - shed
+  });
+  const climb: RoundPlan["climb"] = [];
+  const blocked = new Set<string>();
+  let nextSteps: SubagentSteps = {};
+  for (const [i, session] of sessions.entries()) {
+    if (session.isResting) {
+      continue;
+    }
 
-  const { candidates, moves } = shedCandidates({
-    sessions,
-    steps,
-    steppedAt,
-    shed
-  });
-  const chosen = planShedding({
-    candidates,
-    totalLoad,
-    fraction: shed
-  });
-  const nextSteps: SubagentSteps = {};
-  for (const { key } of subagents) {
-    const isChosen = chosen.includes(`${SUBAGENT_CANDIDATE}${key}`);
-    const kept = isChosen ? moves.get(key) : steps[key];
-    if (kept !== undefined) {
-      nextSteps[key] = kept;
+    const keep = keeps[i] ?? 1;
+    const paced = paceSession({
+      ...inputs,
+      session,
+      keep
+    });
+    nextSteps = {
+      ...nextSteps,
+      ...paced.steps
+    };
+
+    if (paced.isClimbing) {
+      climb.push({
+        sessionId: session.id,
+        keep
+      });
+    }
+
+    if (paced.isBlockingSpawns) {
+      blocked.add(session.id);
     }
   }
 
+  const hasHarderHold = Object.entries(nextSteps).some(([key, next]) =>
+    isHarderStep({
+      current: steps[key],
+      next
+    })
+  );
   return {
-    climb: chosen.filter(id => id.startsWith(SESSION_CANDIDATE)).map(id => id.slice(SESSION_CANDIDATE.length)),
+    climb,
     restore: [],
     steps: nextSteps,
-    isBlockingSpawns: isBlockingSpawns(shed),
-    hasStepped: chosen.length > 0
+    blocked,
+    hasStepped: climb.length > 0 || hasHarderHold
+  } satisfies AccountPlan;
+}
+
+/** The session with the largest load a round can still step. */
+function largestSteppable({ sessions, steppedAt }: AccountInputs) {
+  let largest: SessionReport | undefined;
+  for (const session of sessions) {
+    const isSteppable =
+      session.overPace !== null &&
+      !isStaleAfterStep({
+        session,
+        steppedAt
+      });
+    const isLarger = largest === undefined || totalLoad(session) > totalLoad(largest);
+    if (isSteppable && isLarger) {
+      largest = session;
+    }
+  }
+
+  return largest;
+}
+
+/** The shed is unknown: the gentlest move that still acts, on the largest load
+ *  only - its own step if it has one, else the shortest hold on its largest
+ *  unheld subagent, else its next step. */
+function nudgeLargest(inputs: AccountInputs) {
+  const kept = stepsOf({
+    sessions: inputs.sessions,
+    steps: inputs.steps,
+    stepOf: current => current
+  });
+  const idle: AccountPlan = {
+    climb: [],
+    restore: [],
+    steps: kept,
+    blocked: new Set(),
+    hasStepped: false
+  };
+  const largest = largestSteppable(inputs);
+  const overPace = largest?.overPace ?? null;
+  if (largest === undefined || overPace === null) {
+    return idle;
+  }
+
+  const hasOwnStep = hasCoveringStep({
+    ...overPace,
+    shed: null
+  });
+  const unheld = subagentsOf([largest])
+    .filter(subagent => inputs.steps[subagent.key] === undefined)
+    .toSorted((first, second) => second.load - first.load)
+    .at(0);
+  const hold = subagentStepFor({
+    current: undefined,
+    shed: null
+  });
+  if (!hasOwnStep && unheld !== undefined && hold !== undefined) {
+    return {
+      ...idle,
+      steps: {
+        ...kept,
+        [unheld.key]: hold
+      },
+      hasStepped: true
+    };
+  }
+
+  return {
+    ...idle,
+    climb: [
+      {
+        sessionId: largest.id,
+        keep: null
+      }
+    ],
+    hasStepped: true
   };
 }
 
 /** One account's sessions and the round's say over them. */
-function planAccount({
-  sessions,
-  steps,
-  steppedAt
-}: {
-  sessions: readonly SessionReport[];
-  steps: SubagentSteps;
-  steppedAt: ReadonlyMap<string, number>;
-}) {
-  const isOverPace = sessions.some(session => session.overPace !== null);
+function planAccount(inputs: AccountInputs) {
+  const isOverPace = inputs.sessions.some(session => session.overPace !== null);
   if (!isOverPace) {
-    return easeAccount({
-      sessions,
-      steps
-    });
+    return easeAccount(inputs);
   }
 
-  return shedAccount({
-    sessions,
-    steps,
-    steppedAt
+  const shed = accountShed(inputs.sessions);
+  if (shed === null) {
+    return nudgeLargest(inputs);
+  }
+
+  return levelAccount({
+    ...inputs,
+    shed
   });
 }
 
@@ -392,7 +545,8 @@ export function planRound({
     const account = planAccount({
       sessions,
       steps,
-      steppedAt
+      steppedAt,
+      now
     });
     plan.climb.push(...account.climb);
     plan.restore.push(...account.restore);
@@ -410,7 +564,7 @@ export function planRound({
         sessionId: session.id,
         windowLabel: windowLabelBySession.get(session.id) ?? "",
         name: session.name,
-        isBlockingSpawns: account.isBlockingSpawns,
+        isBlockingSpawns: account.blocked.has(session.id),
         subagents: session.subagents.flatMap(subagent => {
           const step =
             account.steps[

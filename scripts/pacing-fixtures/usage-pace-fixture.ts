@@ -9,12 +9,15 @@ import {
   burnRate,
   hasRoomToSpare,
   isForecastOverPace,
+  isOutOfRoom,
+  isShortOfStretch,
   paceForecasts,
   projectedRate,
   slowRestUntil,
   workRhythm
 } from "@/lib/usage/pacing/engine/usage-pace";
 import type { PaceForecast, UsageSample } from "@/lib/usage/pacing/engine/usage-pace";
+import { fitsToReset } from "@/lib/usage/pacing/engine/week-reset";
 
 import { between, DAY, HOUR, MINUTE, NOW, perHour, pick, random } from "./fixture-primitives";
 
@@ -461,6 +464,54 @@ export function usagePaceFixture() {
     })),
     workRhythm: rest.rhythms,
     slowRest: rest.rests,
-    projectedRate: projectedRateFixtures()
+    projectedRate: projectedRateFixtures(),
+    windowEnd: windowEndCases()
   };
+}
+
+/** Windows in their last minutes and hours, where fit, the released headroom
+ *  and the stop are decided. */
+function windowEndCases() {
+  const utilizations = [50, 85, 91, 96, 99, 99.5, 100];
+  // None exactly at a headroom horizon, where one float's last digit decides.
+  const resetsIns = [3 * MINUTE, 10 * MINUTE, HOUR, 99 * MINUTE, 3 * HOUR + MINUTE, DAY];
+  const hourlyRates = [0, 0.25, 1, 7, 20, 90];
+  return utilizations.flatMap(utilization =>
+    resetsIns.flatMap(resetsIn =>
+      hourlyRates.map(hourly => {
+        const window = windowOf({
+          kind: UsageWindowKind.enum.weekly,
+          utilization,
+          resetsIn
+        });
+        const rate = perHour(hourly);
+        return {
+          window,
+          rate,
+          fitsToReset: fitsToReset({
+            window,
+            rate,
+            now: NOW
+          }),
+          isOutOfRoom: isOutOfRoom({
+            window,
+            rate,
+            now: NOW
+          }),
+          isShortOfStretch: isShortOfStretch({
+            window,
+            rate
+          }),
+          assessPace: assessmentOf({
+            windows: [window],
+            rates: {
+              [PacedWindowKind.enum.session]: null,
+              [PacedWindowKind.enum.weekly]: rate
+            },
+            isPaused: false
+          })
+        };
+      })
+    )
+  );
 }
