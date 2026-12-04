@@ -317,10 +317,8 @@ impl SettingsRepository {
             .map_err(|error| error.to_string())?;
         file.sync_all().map_err(|error| error.to_string())?;
 
-        #[cfg(windows)]
-        if path.exists() {
-            std::fs::remove_file(&path).map_err(|error| error.to_string())?;
-        }
+        // Replaces the old file in one step, so quitting mid-save never leaves
+        // no settings at all.
         std::fs::rename(&temporary, path).map_err(|error| error.to_string())?;
         Ok(json)
     }

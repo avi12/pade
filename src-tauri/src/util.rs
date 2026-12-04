@@ -31,8 +31,8 @@ pub(crate) use self::ipc::{
     owner_access, OwnerAccess, MAXIMUM_PATH_BYTES, MAXIMUM_SESSION_ID_BYTES,
 };
 pub(crate) use self::json::json_string_field;
-pub(crate) use self::latest::{LatestSlot, Requests};
 pub(crate) use self::json::{read_json, read_jsonc, write_json_atomically};
+pub(crate) use self::latest::{LatestSlot, Requests};
 pub(crate) use self::paths::{comparable_path, same_path};
 pub(crate) use self::paths::{home_directory, is_noise_directory, pade_data_directory};
 pub(crate) use self::process::{capture_within, COMMAND_SHELL, COMMAND_SHELL_RUN_FLAG};
