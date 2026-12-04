@@ -40,6 +40,13 @@ export function sendSettingsMessage<Key extends SettingsCommand>(
   });
 }
 
+/** Open a project. The app records it and moves its working directory off the UI
+ *  thread, so opens wait their turn in the same queue: the last project asked
+ *  for is the one that ends up open. */
+export function openWorkspace(path: string) {
+  return enqueueSettingsRequest(() => sendMessage(Command.WORKSPACE_OPEN, { path }));
+}
+
 /** Add a root folder. Only an `added` outcome carries settings to adopt; a
  *  missing path or a file comes back for the caller to act on. */
 export function addRoot(data: Parameters<CommandProtocolMap[typeof Command.WORKSPACE_ADD_ROOT]>[0]) {

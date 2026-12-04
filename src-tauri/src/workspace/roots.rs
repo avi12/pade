@@ -1,5 +1,6 @@
 //! Project roots: adding and removing them, scanning for projects, path probing and creating a project.
 
+use crate::util::off_worker;
 use crate::util::validated::PathText;
 use crate::util::validated::{check_optional_text, checked_text, OptionalText};
 use crate::workspace::recents::open_project;
@@ -126,32 +127,38 @@ pub(crate) async fn workspace_add_root(
     path: PathText,
     should_create: bool,
 ) -> Result<AddRootOutcome, String> {
-    let path = String::from(path);
-    let target = Path::new(&path);
-    if target.is_dir() {
-        return Ok(AddRootOutcome::Added {
+    off_worker(move || {
+        let path = String::from(path);
+        let target = Path::new(&path);
+        if target.is_dir() {
+            return Ok(AddRootOutcome::Added {
+                settings: Box::new(push_root(path)?),
+            });
+        }
+        if target.exists() {
+            return Ok(AddRootOutcome::NotADirectory);
+        }
+        if !should_create {
+            return Ok(AddRootOutcome::Missing);
+        }
+        std::fs::create_dir_all(target).map_err(|error| error.to_string())?;
+        Ok(AddRootOutcome::Added {
             settings: Box::new(push_root(path)?),
-        });
-    }
-    if target.exists() {
-        return Ok(AddRootOutcome::NotADirectory);
-    }
-    if !should_create {
-        return Ok(AddRootOutcome::Missing);
-    }
-    std::fs::create_dir_all(target).map_err(|error| error.to_string())?;
-    Ok(AddRootOutcome::Added {
-        settings: Box::new(push_root(path)?),
+        })
     })
+    .await
 }
 
 #[tauri::command]
-pub(crate) fn workspace_remove_root(path: PathText) -> Result<Settings, String> {
-    let path = String::from(path);
-    update_settings(|settings| {
-        settings.roots.retain(|root| root != &path);
-        Ok(())
+pub(crate) async fn workspace_remove_root(path: PathText) -> Result<Settings, String> {
+    off_worker(move || {
+        let path = String::from(path);
+        update_settings(|settings| {
+            settings.roots.retain(|root| root != &path);
+            Ok(())
+        })
     })
+    .await
 }
 
 /// Shown for a project folder whose name is not valid UTF-8.
@@ -160,23 +167,26 @@ pub(super) const UNREADABLE_NAME: &str = "?";
 /// Immediate sub-directories of `root` that look like projects.
 #[tauri::command]
 pub(crate) async fn workspace_scan(root: PathText) -> Result<Vec<ProjectEntry>, String> {
-    let directory = std::fs::read_dir(&root).map_err(|error| error.to_string())?;
-    let mut entries: Vec<ProjectEntry> = directory
-        .filter_map(Result::ok)
-        .map(|entry| entry.path())
-        .filter(|path| path.is_dir() && is_project(path))
-        .map(|path| ProjectEntry {
-            name: path
-                .file_name()
-                .and_then(|name| name.to_str())
-                .unwrap_or(UNREADABLE_NAME)
-                .to_string(),
-            is_git: path.join(GIT_DIRECTORY).exists(),
-            path: path.to_string_lossy().into_owned(),
-        })
-        .collect();
-    entries.sort_by_cached_key(|entry| entry.name.to_lowercase());
-    Ok(entries)
+    off_worker(move || {
+        let directory = std::fs::read_dir(&root).map_err(|error| error.to_string())?;
+        let mut entries: Vec<ProjectEntry> = directory
+            .filter_map(Result::ok)
+            .map(|entry| entry.path())
+            .filter(|path| path.is_dir() && is_project(path))
+            .map(|path| ProjectEntry {
+                name: path
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .unwrap_or(UNREADABLE_NAME)
+                    .to_string(),
+                is_git: path.join(GIT_DIRECTORY).exists(),
+                path: path.to_string_lossy().into_owned(),
+            })
+            .collect();
+        entries.sort_by_cached_key(|entry| entry.name.to_lowercase());
+        Ok(entries)
+    })
+    .await
 }
 
 /// A live look at a path the user is typing into the add-root field: what the
@@ -307,32 +317,38 @@ pub(super) fn next_segment_completion(
 /// Ctrl+Space completion. Pure query (no persistence); a bad or unreadable path
 /// just yields no completions.
 #[tauri::command]
-pub(crate) async fn workspace_probe_path(path: OptionalText) -> PathProbe {
-    let trimmed = path.as_ref().trim();
-    let target = Path::new(trimmed);
-    let (suggestions, completion) =
-        split_for_completion(trimmed).map_or_default(|(parent, prefix)| {
-            let matches = matching_directories(&parent, &prefix);
-            (
-                directory_completions(&matches),
-                next_segment_completion(&parent, &matches),
-            )
-        });
-    PathProbe {
-        is_directory: target.is_dir(),
-        is_file: target.is_file(),
-        has_parent: target.parent().is_some_and(Path::is_dir),
-        suggestions,
-        completion,
-    }
+pub(crate) async fn workspace_probe_path(path: OptionalText) -> Result<PathProbe, String> {
+    off_worker(move || {
+        let trimmed = path.as_ref().trim();
+        let target = Path::new(trimmed);
+        let (suggestions, completion) =
+            split_for_completion(trimmed).map_or_default(|(parent, prefix)| {
+                let matches = matching_directories(&parent, &prefix);
+                (
+                    directory_completions(&matches),
+                    next_segment_completion(&parent, &matches),
+                )
+            });
+        Ok(PathProbe {
+            is_directory: target.is_dir(),
+            is_file: target.is_file(),
+            has_parent: target.parent().is_some_and(Path::is_dir),
+            suggestions,
+            completion,
+        })
+    })
+    .await
 }
 
 /// Create a new project directory under `root` and open it.
 #[tauri::command]
 pub(crate) async fn workspace_create(root: PathText, name: FolderName) -> Result<String, String> {
-    let path = name.path_in(root.as_ref());
-    std::fs::create_dir_all(&path).map_err(|error| error.to_string())?;
-    let path_string = path.to_string_lossy().into_owned();
-    open_project(&path_string)?;
-    Ok(path_string)
+    off_worker(move || {
+        let path = name.path_in(root.as_ref());
+        std::fs::create_dir_all(&path).map_err(|error| error.to_string())?;
+        let path_string = path.to_string_lossy().into_owned();
+        open_project(&path_string)?;
+        Ok(path_string)
+    })
+    .await
 }

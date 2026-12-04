@@ -1,5 +1,6 @@
 //! Pruning vanished projects and deleting a project or its directory.
 
+use crate::util::off_worker;
 use crate::util::validated::PathText;
 use crate::workspace::patient_io::leave_if_inside;
 use crate::workspace::patient_io::remove_directory_all_patiently;
@@ -29,17 +30,20 @@ pub(super) fn has_vanished(path: &str) -> bool {
 /// script, or from a terminal leaves the page like one deleted from the menu.
 #[tauri::command]
 pub(crate) async fn workspace_prune(app: AppHandle) -> Result<Settings, String> {
-    delete_unused_temps(&crate::platform::window::open_projects(&app))?;
-    update_settings(|settings| {
-        settings
-            .workspace_last_used
-            .retain(|path, _| !has_vanished(path));
-        settings.recent_projects.retain(|path| !has_vanished(path));
-        settings.pinned_projects.retain(|path| !has_vanished(path));
-        settings.owned_workspaces.retain(|path| !has_vanished(path));
-        settings.labels.retain(|path, _| !has_vanished(path));
-        Ok(())
+    off_worker(move || {
+        delete_unused_temps(&crate::platform::window::open_projects(&app))?;
+        update_settings(|settings| {
+            settings
+                .workspace_last_used
+                .retain(|path, _| !has_vanished(path));
+            settings.recent_projects.retain(|path| !has_vanished(path));
+            settings.pinned_projects.retain(|path| !has_vanished(path));
+            settings.owned_workspaces.retain(|path| !has_vanished(path));
+            settings.labels.retain(|path, _| !has_vanished(path));
+            Ok(())
+        })
     })
+    .await
 }
 
 /// Remove `path` from disk (stepping the process out first, riding out the
@@ -72,13 +76,16 @@ pub(super) fn forget_directory(settings: &mut Settings, path: &str) {
 /// Delete an ADE-owned workspace directory and forget it.
 #[tauri::command]
 pub(crate) async fn workspace_delete(path: PathText) -> Result<Settings, String> {
-    let path = String::from(path);
-    require_ade_owned(&load(), &path, "deleted")?;
-    delete_directory(&path)?;
-    update_settings(|settings| {
-        forget_directory(settings, &path);
-        Ok(())
+    off_worker(move || {
+        let path = String::from(path);
+        require_ade_owned(&load(), &path, "deleted")?;
+        delete_directory(&path)?;
+        update_settings(|settings| {
+            forget_directory(settings, &path);
+            Ok(())
+        })
     })
+    .await
 }
 
 /// May `workspace_delete_directory` remove this directory? Only a project a
@@ -120,17 +127,20 @@ pub(super) fn is_deletable_project(settings: &Settings, path: &str, target: &Pat
 /// sessions holding the folder first.
 #[tauri::command]
 pub(crate) async fn workspace_delete_directory(path: PathText) -> Result<Settings, String> {
-    let path = String::from(path);
-    let settings = load();
-    let target = std::fs::canonicalize(&path).map_err(|error| error.to_string())?;
-    if !is_deletable_project(&settings, &path, &target) {
-        return Err(
-            "only a project shown on the home page or in the switcher can be deleted".into(),
-        );
-    }
-    delete_directory(&path)?;
-    update_settings(|settings| {
-        forget_directory(settings, &path);
-        Ok(())
+    off_worker(move || {
+        let path = String::from(path);
+        let settings = load();
+        let target = std::fs::canonicalize(&path).map_err(|error| error.to_string())?;
+        if !is_deletable_project(&settings, &path, &target) {
+            return Err(
+                "only a project shown on the home page or in the switcher can be deleted".into(),
+            );
+        }
+        delete_directory(&path)?;
+        update_settings(|settings| {
+            forget_directory(settings, &path);
+            Ok(())
+        })
     })
+    .await
 }

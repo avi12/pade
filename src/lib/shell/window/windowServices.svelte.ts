@@ -11,7 +11,7 @@ import { onMount, untrack } from "svelte";
 import { createAutoNamer } from "@/lib/agent/auto-name";
 import { Command, EventType, onMessage, sendMessage } from "@/lib/ipc/messaging";
 import { effective } from "@/lib/settings/prefs.svelte";
-import { sendSettingsMessage } from "@/lib/settings/settings-requests";
+import { openWorkspace, sendSettingsMessage } from "@/lib/settings/settings-requests";
 import { settings } from "@/lib/settings/settings.svelte";
 import type { createActiveRepository } from "@/lib/shell/activeRepository.svelte";
 import { updateDiscordPresence } from "@/lib/shell/window/discord-presence";
@@ -106,7 +106,7 @@ export function startWindowServices({
   // rail's order is the order projects were last in front. Best-effort: a
   // project that vanished meanwhile leaves the recents as they were.
   async function recordFrontProject(path: string) {
-    await Promise.allSettled([sendMessage(Command.WORKSPACE_OPEN, { path })]);
+    await Promise.allSettled([openWorkspace(path)]);
     await rereadSettings();
   }
   $effect(() => {

@@ -2,6 +2,7 @@
 //! already uses, without shadowing them. Everything stays on disk; the ADE just
 //! shows what's there. Editing writes back to the same files (planned).
 
+use crate::util::off_worker;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -193,17 +194,20 @@ pub(crate) async fn config_list(
     agent: OptionalText,
 ) -> Result<Vec<ConfigFile>, String> {
     let root = project_root(&window, &projects)?;
-    let files = KNOWN_CONFIG_FILES
-        .iter()
-        .filter(|definition| definition.applies_to(agent.as_ref()))
-        .map(|definition| ConfigFile {
-            name: definition.file_name().to_string(),
-            relative_path: definition.relative_path.to_string(),
-            kind: definition.kind,
-            is_present: root.join(definition.relative_path).is_file(),
-        })
-        .collect();
-    Ok(files)
+    off_worker(move || {
+        let files = KNOWN_CONFIG_FILES
+            .iter()
+            .filter(|definition| definition.applies_to(agent.as_ref()))
+            .map(|definition| ConfigFile {
+                name: definition.file_name().to_string(),
+                relative_path: definition.relative_path.to_string(),
+                kind: definition.kind,
+                is_present: root.join(definition.relative_path).is_file(),
+            })
+            .collect();
+        Ok(files)
+    })
+    .await
 }
 
 /// Read one known config file. Guarded to the allowlist so this can never read
@@ -215,5 +219,5 @@ pub(crate) async fn config_read(
     rel: ConfigFilePath,
 ) -> Result<String, String> {
     let path = project_root(&window, &projects)?.join(rel.0.relative_path);
-    std::fs::read_to_string(&path).map_err(|error| error.to_string())
+    off_worker(move || std::fs::read_to_string(&path).map_err(|error| error.to_string())).await
 }

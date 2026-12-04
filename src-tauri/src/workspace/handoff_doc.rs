@@ -1,5 +1,6 @@
 //! Deleting a handoff document a project kept for a continued session.
 
+use crate::util::off_worker;
 use crate::util::validated::checked_text;
 use crate::util::validated::PathText;
 use std::path::Path;
@@ -37,9 +38,12 @@ pub(crate) async fn handoff_doc_delete(
     directory: PathText,
     name: HandoffDocName,
 ) -> Result<(), String> {
-    let path = Path::new(directory.as_str()).join(name.as_ref());
-    if path.exists() {
-        std::fs::remove_file(&path).map_err(|error| error.to_string())?;
-    }
-    Ok(())
+    off_worker(move || {
+        let path = Path::new(directory.as_str()).join(name.as_ref());
+        if path.exists() {
+            std::fs::remove_file(&path).map_err(|error| error.to_string())?;
+        }
+        Ok(())
+    })
+    .await
 }

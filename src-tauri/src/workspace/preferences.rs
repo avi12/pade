@@ -1,5 +1,6 @@
 //! Per-project and default agent, user-added editors and the free-form preference patch.
 
+use crate::util::off_worker;
 use crate::util::validated::PathText;
 use crate::workspace::arguments::AgentId;
 use crate::workspace::roots::canonical_path;
@@ -11,21 +12,27 @@ use crate::workspace::store::Settings;
 /// Master switch: set the default agent for every project and clear per-project
 /// overrides so the whole workspace moves to it at once.
 #[tauri::command]
-pub(crate) fn set_default_agent(agent: AgentId) -> Result<Settings, String> {
-    update_settings(|settings| {
-        settings.default_agent = Some(agent.into());
-        settings.project_agents.clear();
-        Ok(())
+pub(crate) async fn set_default_agent(agent: AgentId) -> Result<Settings, String> {
+    off_worker(move || {
+        update_settings(|settings| {
+            settings.default_agent = Some(agent.into());
+            settings.project_agents.clear();
+            Ok(())
+        })
     })
+    .await
 }
 
 /// Override the agent for a single project.
 #[tauri::command]
-pub(crate) fn set_project_agent(path: PathText, agent: AgentId) -> Result<Settings, String> {
-    update_settings(|settings| {
-        settings.project_agents.insert(path.into(), agent.into());
-        Ok(())
+pub(crate) async fn set_project_agent(path: PathText, agent: AgentId) -> Result<Settings, String> {
+    off_worker(move || {
+        update_settings(|settings| {
+            settings.project_agents.insert(path.into(), agent.into());
+            Ok(())
+        })
     })
+    .await
 }
 
 /// Persist a user-added editor, de-duplicated by executable path (re-adding the
@@ -90,8 +97,9 @@ pub(super) fn apply_prefs_patch(
 /// Apply only the preference fields the frontend changed. A null value removes
 /// the optional key so its default takes effect again.
 #[tauri::command]
-pub(crate) fn set_prefs(
+pub(crate) async fn set_prefs(
     patch: serde_json::Map<String, serde_json::Value>,
 ) -> Result<Settings, String> {
-    update_settings(|settings| apply_prefs_patch(&mut settings.prefs, patch))
+    off_worker(move || update_settings(|settings| apply_prefs_patch(&mut settings.prefs, patch)))
+        .await
 }

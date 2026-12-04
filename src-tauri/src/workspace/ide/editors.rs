@@ -1,5 +1,7 @@
 //! Editor detection and the user-added editors: the `Ide` shape, its lookup and the add/remove commands.
 
+use crate::util::off_worker;
+use crate::util::off_worker_or_default;
 use crate::util::validated::PathText;
 use crate::util::{find_in, map_concurrently, search_directories};
 use crate::workspace::arguments::EditorId;
@@ -140,9 +142,7 @@ pub(crate) struct Ide {
 // synchronous command would run on the MAIN thread, freezing the window.
 #[tauri::command]
 pub(crate) async fn ide_detect() -> Vec<Ide> {
-    tauri::async_runtime::spawn_blocking(installed_ides)
-        .await
-        .unwrap_or_default()
+    off_worker_or_default(installed_ides).await
 }
 
 /// The installed-editor roster behind [`ide_detect`], synchronous so in-process
@@ -174,28 +174,31 @@ pub(super) fn installed_ides() -> Vec<Ide> {
 /// (e.g. `WinRAR.exe`) is rejected with a message the UI shows inline. On
 /// success the editor is persisted and appears in every editor menu.
 #[tauri::command]
-pub(crate) fn ide_add_editor(path: PathText) -> Result<crate::workspace::Settings, String> {
-    let path = path.as_str().trim().to_string();
-    let basename = executable_basename(&path);
-    let Some(family) = editor_family(&basename) else {
-        return Err(format!(
-            "\u{201c}{}\u{201d} isn\u{2019}t a supported editor. PADE can launch \
+pub(crate) async fn ide_add_editor(path: PathText) -> Result<crate::workspace::Settings, String> {
+    off_worker(move || {
+        let path = path.as_str().trim().to_string();
+        let basename = executable_basename(&path);
+        let Some(family) = editor_family(&basename) else {
+            return Err(format!(
+                "\u{201c}{}\u{201d} isn\u{2019}t a supported editor. PADE can launch \
              VS Code and its forks (Cursor, Antigravity, Windsurf, VSCodium), Zed, \
              Sublime Text, Neovim and the JetBrains IDEs",
-            executable_file_name(&path)
-        ));
-    };
-    crate::workspace::add_editor(crate::workspace::AddedEditor {
-        id: format!("{ADDED_EDITOR_ID_PREFIX}{basename}"),
-        label: family.label.to_string(),
-        path,
+                executable_file_name(&path)
+            ));
+        };
+        crate::workspace::add_editor(crate::workspace::AddedEditor {
+            id: format!("{ADDED_EDITOR_ID_PREFIX}{basename}"),
+            label: family.label.to_string(),
+            path,
+        })
     })
+    .await
 }
 
 /// Remove a user-added editor by its id (an `added-…` id from [`ide_add_editor`]).
 /// Auto-detected editors carry no stored entry, so removing one is a no-op. Returns
 /// the refreshed settings so every editor menu drops it at once.
 #[tauri::command]
-pub(crate) fn ide_remove_editor(id: EditorId) -> Result<crate::workspace::Settings, String> {
-    crate::workspace::remove_editor(id.as_ref())
+pub(crate) async fn ide_remove_editor(id: EditorId) -> Result<crate::workspace::Settings, String> {
+    off_worker(move || crate::workspace::remove_editor(id.as_ref())).await
 }

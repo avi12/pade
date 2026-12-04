@@ -2,7 +2,7 @@ import { Command, sendMessage } from "@/lib/ipc/messaging";
 import { chatsForProject } from "@/lib/session/chats/chat-registry";
 import { clearSessionSnapshot, restoreLiveSnapshot } from "@/lib/session/lifecycle/session-restore";
 import { effective } from "@/lib/settings/prefs.svelte";
-import { sendSettingsMessage } from "@/lib/settings/settings-requests";
+import { openWorkspace, sendSettingsMessage } from "@/lib/settings/settings-requests";
 import type { createActiveRepository } from "@/lib/shell/activeRepository.svelte";
 import type { AgentDetection } from "@/lib/shell/app/agentDetection.svelte";
 import type { ChatRegistry } from "@/lib/shell/app/chatRegistry.svelte";
@@ -99,7 +99,7 @@ async function bootFromLaunchContext(dependencies: BootDependencies) {
   const { projectFlow, repository, screen } = dependencies;
   const context = await sendMessage(Command.LAUNCH_CONTEXT);
   if (context.hasProject) {
-    await sendMessage(Command.WORKSPACE_OPEN, { path: context.cwd }); // records it in recent history
+    await openWorkspace(context.cwd); // records it in recent history
     await projectFlow.startAgentFlow({ path: context.cwd });
     await repository.load();
     return;
@@ -139,7 +139,7 @@ async function restoreLastProject({ registry, projectFlow, repository }: BootDep
   }
 
   try {
-    await sendMessage(Command.WORKSPACE_OPEN, { path: lastProject });
+    await openWorkspace(lastProject);
     await projectFlow.startAgentFlow({ path: lastProject });
     await repository.load();
     return true;
@@ -162,7 +162,7 @@ async function reattachAfterReload({ windowSessions, screen, repository }: BootD
   }
 
   try {
-    await sendMessage(Command.WORKSPACE_OPEN, { path: snapshot.project });
+    await openWorkspace(snapshot.project);
   } catch {
     // The project vanished while the window was reloading (deleted, moved,
     // unmounted). Boot falls through to the picker - so kill the snapshot's

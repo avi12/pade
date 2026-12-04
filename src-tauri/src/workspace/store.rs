@@ -1,5 +1,6 @@
 //! The settings store: the persisted `Settings` shapes, the config directory, the locked read-modify-write `update_settings` and the change broadcast.
 
+use crate::util::off_worker;
 use crate::workspace::roots::canonical_dedup;
 use crate::workspace::settings_sync;
 use serde::Deserialize;
@@ -357,6 +358,6 @@ pub(super) fn update_settings(
 }
 
 #[tauri::command]
-pub(crate) fn settings_get() -> Settings {
-    load()
+pub(crate) async fn settings_get() -> Result<Settings, String> {
+    off_worker(|| Ok(load())).await
 }

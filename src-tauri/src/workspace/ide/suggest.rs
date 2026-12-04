@@ -1,5 +1,6 @@
 //! Which editors to suggest for a project: ranking, coverage and the per-project choice.
 
+use crate::util::off_worker;
 use crate::util::validated::PathText;
 use crate::util::{find_in, search_directories};
 use crate::workspace::arguments::EditorId;
@@ -169,9 +170,7 @@ pub(super) fn preference_chain(
 // installed check probes PATH - far too much filesystem work for the UI thread.
 #[tauri::command]
 pub(crate) async fn ide_suggest(cwd: PathText) -> Result<Vec<Ide>, String> {
-    tauri::async_runtime::spawn_blocking(move || suggest_for(cwd.as_str()))
-        .await
-        .map_err(|error| error.to_string())?
+    off_worker(move || suggest_for(cwd.as_str())).await
 }
 
 /// The ranking pass behind [`ide_suggest`].
@@ -220,15 +219,18 @@ pub(super) fn suggest_for(cwd: &str) -> Result<Vec<Ide>, String> {
 /// through [`ide_suggest`], which puts it first. Only a known editor id (a
 /// registry entry or a user-added editor) is persisted.
 #[tauri::command]
-pub(crate) fn ide_choose_editor(
+pub(crate) async fn ide_choose_editor(
     cwd: PathText,
     id: EditorId,
 ) -> Result<crate::workspace::Settings, String> {
-    let id = String::from(id);
-    let is_known_editor = REGISTRY.iter().any(|editor| editor.id == id)
-        || added_editors().iter().any(|editor| editor.id == id);
-    if !is_known_editor {
-        return Err(format!("unknown editor id \u{201c}{id}\u{201d}"));
-    }
-    crate::workspace::set_project_editor(cwd.as_str(), &id)
+    off_worker(move || {
+        let id = String::from(id);
+        let is_known_editor = REGISTRY.iter().any(|editor| editor.id == id)
+            || added_editors().iter().any(|editor| editor.id == id);
+        if !is_known_editor {
+            return Err(format!("unknown editor id \u{201c}{id}\u{201d}"));
+        }
+        crate::workspace::set_project_editor(cwd.as_str(), &id)
+    })
+    .await
 }

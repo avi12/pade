@@ -2,7 +2,7 @@ import { Command, sendMessage } from "@/lib/ipc/messaging";
 import { enterProjectChats, joinProjectChats } from "@/lib/session/chats/project-entry";
 import type { ProjectEntryHost } from "@/lib/session/chats/project-entry";
 import { sessionsOfProject } from "@/lib/session/chats/session-projects";
-import { sendSettingsMessage } from "@/lib/settings/settings-requests";
+import { openWorkspace, sendSettingsMessage } from "@/lib/settings/settings-requests";
 import { settings } from "@/lib/settings/settings.svelte";
 import type { createActiveRepository } from "@/lib/shell/activeRepository.svelte";
 import type { AgentDetection } from "@/lib/shell/app/agentDetection.svelte";
@@ -134,7 +134,7 @@ export function createProjectFlow({
       return;
     }
 
-    await sendMessage(Command.WORKSPACE_OPEN, { path: target.path });
+    await openWorkspace(target.path);
     await sendSettingsMessage(Command.SETTINGS_GET); // pick up the updated recent history
     const isWindowEmpty = windowSessions.sessions.length === 0;
     if (isWindowEmpty) {

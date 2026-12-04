@@ -1,5 +1,6 @@
 //! Moving and renaming a workspace folder, then re-keying every path-keyed setting to the new path.
 
+use crate::util::off_worker;
 use crate::util::validated::PathText;
 use crate::workspace::patient_io::leave_if_inside;
 use crate::workspace::patient_io::rename_patiently;
@@ -80,14 +81,17 @@ pub(crate) async fn workspace_move(
     from: PathText,
     destination_directory: PathText,
 ) -> Result<String, String> {
-    let from = String::from(from);
-    require_ade_owned(&load(), &from, "moved")?;
-    let name = Path::new(&from)
-        .file_name()
-        .ok_or("bad source path")?
-        .to_owned();
-    let destination = Path::new(destination_directory.as_str()).join(name);
-    relocate_folder(&app, &from, &destination, MovedLabel::Keep).await
+    off_worker(move || {
+        let from = String::from(from);
+        require_ade_owned(&load(), &from, "moved")?;
+        let name = Path::new(&from)
+            .file_name()
+            .ok_or("bad source path")?
+            .to_owned();
+        let destination = Path::new(destination_directory.as_str()).join(name);
+        relocate_folder(&app, &from, &destination, MovedLabel::Keep)
+    })
+    .await
 }
 
 /// Rename the open workspace's folder where it stands - any project, not only
@@ -100,12 +104,15 @@ pub(crate) async fn workspace_rename_folder(
     from: PathText,
     new_name: FolderName,
 ) -> Result<String, String> {
-    let from = String::from(from);
-    let parent = Path::new(&from)
-        .parent()
-        .ok_or("a drive's root folder can't be renamed")?;
-    let destination = new_name.path_in(parent);
-    relocate_folder(&app, &from, &destination, MovedLabel::Drop).await
+    off_worker(move || {
+        let from = String::from(from);
+        let parent = Path::new(&from)
+            .parent()
+            .ok_or("a drive's root folder can't be renamed")?;
+        let destination = new_name.path_in(parent);
+        relocate_folder(&app, &from, &destination, MovedLabel::Drop)
+    })
+    .await
 }
 
 /// The steps a folder move goes through. Each is told to the frontend as it
@@ -145,25 +152,9 @@ pub(super) enum MovedLabel {
 /// folder renamed from a list keeps its place in it (`retarget` re-keys the
 /// entries it had) rather than jumping into the recents, and a window that had
 /// it open re-points itself.
-/// Off the async runtime: the rename retries while Windows closes handles, and
+/// Blocking: the rename retries while Windows closes handles, and
 /// the agents' memories are files and databases.
-pub(super) async fn relocate_folder(
-    app: &AppHandle,
-    from: &str,
-    destination: &Path,
-    label: MovedLabel,
-) -> Result<String, String> {
-    let app = app.clone();
-    let from = from.to_string();
-    let destination = destination.to_path_buf();
-    tauri::async_runtime::spawn_blocking(move || {
-        relocate_folder_now(&app, &from, &destination, label)
-    })
-    .await
-    .map_err(|error| error.to_string())?
-}
-
-pub(super) fn relocate_folder_now(
+pub(super) fn relocate_folder(
     app: &AppHandle,
     from: &str,
     destination: &Path,

@@ -1,5 +1,6 @@
 //! Saving a temp workspace as a real project: the destination root, the copy that skips dependencies, and the rename.
 
+use crate::util::off_worker;
 use crate::util::validated::PathText;
 use crate::workspace::provision;
 use crate::workspace::recents::record_recent;
@@ -55,12 +56,15 @@ pub(crate) async fn workspace_rename(
     new_name: FolderName,
     root: Option<PathText>,
 ) -> Result<String, String> {
-    let from = String::from(from);
-    let settings = load();
-    require_ade_owned(&settings, &from, "renamed")?;
-    let root = resolve_save_root(&settings, root.map(String::from))?;
-    let destination = new_name.path_in(Path::new(&root));
-    relocate_folder(&app, &from, &destination, MovedLabel::Drop).await
+    off_worker(move || {
+        let from = String::from(from);
+        let settings = load();
+        require_ade_owned(&settings, &from, "renamed")?;
+        let root = resolve_save_root(&settings, root.map(String::from))?;
+        let destination = new_name.path_in(Path::new(&root));
+        relocate_folder(&app, &from, &destination, MovedLabel::Drop)
+    })
+    .await
 }
 
 /// The outcome of saving a temp workspace by copy-migration: where the new real
@@ -120,41 +124,38 @@ pub(crate) async fn workspace_save_migrate(
     new_name: FolderName,
     root: Option<PathText>,
 ) -> Result<SaveMigration, String> {
-    let from = String::from(from);
-    let settings = load();
-    require_ade_owned(&settings, &from, "saved")?;
-    let root = resolve_save_root(&settings, root.map(String::from))?;
-    let destination = new_name.path_in(Path::new(&root));
-    let destination_string = destination.to_string_lossy().into_owned();
-    if Path::new(&destination_string).exists() {
-        return Err("a project with that name already exists there".into());
-    }
+    off_worker(move || {
+        let from = String::from(from);
+        let settings = load();
+        require_ade_owned(&settings, &from, "saved")?;
+        let root = resolve_save_root(&settings, root.map(String::from))?;
+        let destination = new_name.path_in(Path::new(&root));
+        let destination_string = destination.to_string_lossy().into_owned();
+        if Path::new(&destination_string).exists() {
+            return Err("a project with that name already exists there".into());
+        }
 
-    let copy_source = from.clone();
-    let copy_destination = destination.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        copy_tree_skipping_dependencies(Path::new(&copy_source), &copy_destination)
-            .map_err(|error| error.to_string())
+        copy_tree_skipping_dependencies(Path::new(&from), &destination)
+            .map_err(|error| error.to_string())?;
+
+        let install = provision::detect_install(Path::new(&destination_string));
+
+        // Re-point external tools (agent memory, IDE recents) at the copied project -
+        // best-effort, independent of the settings bookkeeping below. The temp is NOT
+        // moved: it stays owned/labeled until the frontend deletes it.
+        refs::update_references(&from, &destination_string, &|_| {});
+        update_settings(|settings| {
+            record_recent(settings, &destination_string);
+            // The chosen folder name is the real project's authoritative display name;
+            // drop any stale label carried from the temp so it can't shadow it.
+            settings.labels.remove(&destination_string);
+            Ok(())
+        })?;
+
+        Ok(SaveMigration {
+            path: destination_string,
+            install,
+        })
     })
     .await
-    .map_err(|error| error.to_string())??;
-
-    let install = provision::detect_install(Path::new(&destination_string));
-
-    // Re-point external tools (agent memory, IDE recents) at the copied project -
-    // best-effort, independent of the settings bookkeeping below. The temp is NOT
-    // moved: it stays owned/labeled until the frontend deletes it.
-    refs::update_references(&from, &destination_string, &|_| {});
-    update_settings(|settings| {
-        record_recent(settings, &destination_string);
-        // The chosen folder name is the real project's authoritative display name;
-        // drop any stale label carried from the temp so it can't shadow it.
-        settings.labels.remove(&destination_string);
-        Ok(())
-    })?;
-
-    Ok(SaveMigration {
-        path: destination_string,
-        install,
-    })
 }

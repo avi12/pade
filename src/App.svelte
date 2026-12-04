@@ -1,7 +1,6 @@
 <script lang="ts">
   import { publishToBoard } from "@/lib/dashboard/boardPublisher.svelte";
   import { createBoardRoster } from "@/lib/dashboard/boardRoster.svelte";
-  import { Command, sendMessage } from "@/lib/ipc/messaging";
   import { isChatRegistryKey } from "@/lib/session/chats/chat-registry";
   import { EmptyWorkspaceOutcome, emptyWorkspaceOutcome } from "@/lib/session/lifecycle/session-exit";
   import { effective } from "@/lib/settings/prefs.svelte";
@@ -31,6 +30,7 @@
   import OverflowTooltipLayer from "@/lib/ui/tooltip/OverflowTooltipLayer.svelte";
   import { isTemporaryWorkspace, shortDisplayName } from "@/lib/util/paths";
   import { createRelocator } from "@/lib/workspace/relocate/workspace-relocate";
+  import { openWorkspace } from "@/lib/settings/settings-requests";
   import Onboarding from "@/panels/Onboarding.svelte";
   import ProjectPicker from "@/panels/ProjectPicker.svelte";
   import { tick } from "svelte";
@@ -180,7 +180,7 @@
     windowSessions,
     joinProject: projectFlow.joinProject,
     async openWorkspace(path) {
-      await sendMessage(Command.WORKSPACE_OPEN, { path });
+      await openWorkspace(path);
     },
     onEmptiedByMove: projectFlow.returnToPicker
   });

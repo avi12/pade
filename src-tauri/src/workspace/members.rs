@@ -25,6 +25,7 @@ mod tests;
 mod toml_text;
 
 use crate::util::lenient::Lenient;
+use crate::util::off_worker;
 use crate::util::validated::PathText;
 use patterns::{collect_patterns, glob_match, MemberPatterns};
 use serde::Serialize;
@@ -86,11 +87,14 @@ pub(crate) struct Member {
 /// for the Change Feed's manifest-driven grouping. The root is always first.
 #[tauri::command]
 pub(crate) async fn members_list(root: PathText) -> Result<Vec<Member>, String> {
-    let root: &Path = root.as_ref();
-    if !root.is_dir() {
-        return Err(format!("not a directory: {}", root.display()));
-    }
-    Ok(discover_members(root))
+    off_worker(move || {
+        let root: &Path = root.as_ref();
+        if !root.is_dir() {
+            return Err(format!("not a directory: {}", root.display()));
+        }
+        Ok(discover_members(root))
+    })
+    .await
 }
 
 /// Every confirmed member: the root, plus each census directory that is either

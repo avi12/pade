@@ -1,5 +1,6 @@
 //! Workspace labels: the manual and automatic names a project row shows.
 
+use crate::util::off_worker;
 use crate::util::validated::OptionalText;
 use crate::util::validated::PathText;
 use crate::workspace::store::update_settings;
@@ -55,20 +56,23 @@ pub(super) fn apply_label(
 /// auto-name check-and-set happens under the settings lock, so an auto-name that
 /// lands after the user relabelled can't overwrite their choice.
 #[tauri::command]
-pub(crate) fn workspace_set_label(
+pub(crate) async fn workspace_set_label(
     path: PathText,
     name: OptionalText,
     source: LabelSource,
 ) -> Result<Settings, String> {
-    let path = String::from(path);
-    let label = match source {
-        LabelSource::Auto => crate::agents::naming::sanitize(name.as_ref()),
-        LabelSource::Manual => manual_label(name.as_ref()),
-    }
-    .ok_or("invalid name")?;
-    update_settings(|settings| {
-        require_ade_owned(settings, &path, "labeled")?;
-        apply_label(&mut settings.labels, path, label, source);
-        Ok(())
+    off_worker(move || {
+        let path = String::from(path);
+        let label = match source {
+            LabelSource::Auto => crate::agents::naming::sanitize(name.as_ref()),
+            LabelSource::Manual => manual_label(name.as_ref()),
+        }
+        .ok_or("invalid name")?;
+        update_settings(|settings| {
+            require_ade_owned(settings, &path, "labeled")?;
+            apply_label(&mut settings.labels, path, label, source);
+            Ok(())
+        })
     })
+    .await
 }

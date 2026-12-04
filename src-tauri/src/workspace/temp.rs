@@ -1,6 +1,7 @@
 //! Temp workspaces and ownership: which folders PADE created, which it may move or delete, and the expiry of unused temps.
 
 use crate::util::now_milliseconds;
+use crate::util::off_worker;
 use crate::workspace::delete::delete_directory;
 use crate::workspace::recents::open_project;
 use crate::workspace::recents::MILLISECONDS_PER_DAY;
@@ -163,19 +164,22 @@ pub(super) fn delete_unused_temps(open_projects: &[String]) -> Result<(), String
 /// choosing a project, then switch to a real one whenever they like.
 #[tauri::command]
 pub(crate) async fn workspace_temp() -> Result<String, String> {
-    let directory =
-        workspaces_directory()?.join(format!("{TEMP_WORKSPACE_PREFIX}{}", now_milliseconds()));
-    std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
-    let path = directory.to_string_lossy().into_owned();
+    off_worker(move || {
+        let directory =
+            workspaces_directory()?.join(format!("{TEMP_WORKSPACE_PREFIX}{}", now_milliseconds()));
+        std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
+        let path = directory.to_string_lossy().into_owned();
 
-    // Mark it ADE-owned so it can later be renamed/moved/deleted.
-    update_settings(|settings| {
-        if !settings.owned_workspaces.contains(&path) {
-            settings.owned_workspaces.push(path.clone());
-        }
-        Ok(())
-    })?;
+        // Mark it ADE-owned so it can later be renamed/moved/deleted.
+        update_settings(|settings| {
+            if !settings.owned_workspaces.contains(&path) {
+                settings.owned_workspaces.push(path.clone());
+            }
+            Ok(())
+        })?;
 
-    open_project(&path)?;
-    Ok(path)
+        open_project(&path)?;
+        Ok(path)
+    })
+    .await
 }
