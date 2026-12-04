@@ -21,6 +21,7 @@
 //! handoff fixed in `context.svelte.ts` (a stray tool-output token ÷ a real
 //! window). It needs its own trustworthy source first.
 
+use crate::util::off_worker_or_default;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs::File;
@@ -172,7 +173,7 @@ pub(crate) async fn agent_session_context(
     command: AgentCommand,
     conversation_id: Option<Identifier>,
 ) -> Option<SessionContext> {
-    tauri::async_runtime::spawn_blocking(move || {
+    off_worker_or_default(move || {
         let conversation_id = conversation_id.as_ref().map(Identifier::as_str);
         let log = claude_session_log(command.as_str(), conversation_id)?;
         Some(SessionContext {
@@ -181,8 +182,6 @@ pub(crate) async fn agent_session_context(
         })
     })
     .await
-    .ok()
-    .flatten()
 }
 
 /// The condition of the newest `/goal` the session set, or `None` when it set
@@ -193,14 +192,12 @@ pub(crate) async fn agent_session_goal(
     command: AgentCommand,
     conversation_id: Option<Identifier>,
 ) -> Option<String> {
-    tauri::async_runtime::spawn_blocking(move || {
+    off_worker_or_default(move || {
         let conversation_id = conversation_id.as_ref().map(Identifier::as_str);
         let log = claude_session_log(command.as_str(), conversation_id)?;
         newest_goal_in(&std::fs::read_to_string(log).ok()?)
     })
     .await
-    .ok()
-    .flatten()
 }
 
 /// How Claude records a typed slash command in its log.

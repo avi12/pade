@@ -11,6 +11,8 @@
 //! naming the grant and a fresh request id, so a retried claim is never counted
 //! twice. Spending a grant cannot be undone; the frontend confirms first.
 
+use crate::util::off_worker;
+use crate::util::off_worker_or_default;
 use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::Instant;
@@ -148,17 +150,13 @@ impl TryFrom<String> for GrantId {
 /// none (or Claude isn't signed in, or the endpoint can't be reached).
 #[tauri::command]
 pub(crate) async fn limit_reset_offers() -> Vec<LimitReset> {
-    tauri::async_runtime::spawn_blocking(fetch_offers)
-        .await
-        .unwrap_or_default()
+    off_worker_or_default(fetch_offers).await
 }
 
 /// Spend `grant_id` to reset the account's usage limits.
 #[tauri::command]
 pub(crate) async fn limit_reset_claim(grant_id: GrantId) -> Result<LimitResetOutcome, String> {
-    tauri::async_runtime::spawn_blocking(move || claim(&grant_id))
-        .await
-        .map_err(|error| error.to_string())?
+    off_worker(move || claim(&grant_id)).await
 }
 
 /// The last offers the endpoint answered, and when. Cached as long as a meter

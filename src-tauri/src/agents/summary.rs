@@ -11,6 +11,7 @@
 use crate::agents::boundary::AgentCommand;
 use crate::agents::naming::{first_agent_reply, readable_transcript, tail};
 use crate::agents::session_context::session_links;
+use crate::util::off_worker_or_default;
 use crate::util::validated::Identifier;
 
 /// Below this much readable conversation there is nothing worth summarizing.
@@ -46,16 +47,14 @@ pub(crate) async fn session_summarize(
 ) -> Result<Option<String>, String> {
     let transcript =
         crate::terminal::pty::transcript_of(&host, window.label(), id.as_str()).await?;
-    Ok(tauri::async_runtime::spawn_blocking(move || {
+    Ok(off_worker_or_default(move || {
         let links = conversation_id
             .as_ref()
             .map(Identifier::as_str)
             .map_or_default(session_links);
         session_summary(&transcript, agent.as_str(), &links)
     })
-    .await
-    .ok()
-    .flatten())
+    .await)
 }
 
 fn session_summary(transcript: &str, agent: &str, links: &[String]) -> Option<String> {

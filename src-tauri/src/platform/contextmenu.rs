@@ -27,6 +27,9 @@ const HEXADECIMAL_RADIX: u32 = 16;
 #[cfg(windows)]
 mod modern;
 
+#[cfg(windows)]
+use crate::util::{off_worker, off_worker_or_default};
+
 /// The legacy menu's registry keys: one for a folder, one for a folder's
 /// background.
 #[cfg(windows)]
@@ -177,9 +180,7 @@ fn is_legacy_registered() -> bool {
 #[cfg(windows)]
 #[tauri::command]
 pub(crate) async fn context_menu_register() -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(register_menu)
-        .await
-        .map_err(|error| error.to_string())?
+    off_worker(register_menu).await
 }
 
 /// Which machinery puts "Open in PADE" into Explorer for this copy.
@@ -240,9 +241,7 @@ fn register_sparse_package() -> Result<(), String> {
 #[cfg(windows)]
 #[tauri::command]
 pub(crate) async fn context_menu_unregister() -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(unregister_menu)
-        .await
-        .map_err(|error| error.to_string())?
+    off_worker(unregister_menu).await
 }
 
 #[cfg(windows)]
@@ -262,9 +261,7 @@ fn unregister_menu() -> Result<(), String> {
 #[tauri::command]
 pub(crate) async fn context_menu_status() -> bool {
     // A probe that panicked reports the menu as off, the state it can't prove.
-    tauri::async_runtime::spawn_blocking(is_menu_on)
-        .await
-        .unwrap_or(false)
+    off_worker_or_default(is_menu_on).await
 }
 
 #[cfg(windows)]

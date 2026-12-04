@@ -3,6 +3,7 @@
 //! last refused a subagent spawn. Each note is an epoch-ms stamp in its own
 //! file, written by the hook and read by the app.
 
+use crate::util::off_worker_or_default;
 use std::path::PathBuf;
 
 use crate::agents::running_model::is_plain_id;
@@ -67,7 +68,7 @@ impl HookNote {
         if !is_plain_id(conversation_id.as_str()) {
             return None;
         }
-        tauri::async_runtime::spawn_blocking(move || {
+        off_worker_or_default(move || {
             std::fs::read_to_string(self.file(conversation_id.as_str())?)
                 .ok()?
                 .trim()
@@ -75,8 +76,6 @@ impl HookNote {
                 .ok()
         })
         .await
-        .ok()
-        .flatten()
     }
 }
 

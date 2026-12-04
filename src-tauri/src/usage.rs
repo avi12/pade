@@ -47,6 +47,7 @@ use crate::agents::{
 };
 use crate::pacing::facts::AgentId;
 use crate::pacing::units::Percentage;
+use crate::util::off_worker_or_default;
 use serde::Serialize;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
@@ -170,10 +171,7 @@ pub(crate) struct Usage {
 // even several concurrent per-agent fetches off the async workers too.
 #[tauri::command]
 pub(crate) async fn usage_get(agent: AgentId) -> Option<Usage> {
-    tauri::async_runtime::spawn_blocking(move || usage_for(agent.as_str()))
-        .await
-        .ok()
-        .flatten()
+    off_worker_or_default(move || usage_for(agent.as_str())).await
 }
 
 /// The synchronous adapter dispatch behind [`usage_get`]: the live account

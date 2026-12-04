@@ -25,6 +25,7 @@ pub(crate) mod storage;
 pub(crate) mod summary;
 pub(crate) mod token_burn;
 
+use crate::util::off_worker_or_default;
 use std::path::PathBuf;
 
 use serde::Serialize;
@@ -298,9 +299,7 @@ pub(crate) struct Agent {
 /// so a sync detect fired on window-focus stalls dragging. Off-thread it can't.
 #[tauri::command]
 pub(crate) async fn agents_detect() -> Vec<Agent> {
-    tauri::async_runtime::spawn_blocking(detect_installed)
-        .await
-        .unwrap_or_default()
+    off_worker_or_default(detect_installed).await
 }
 
 fn detect_installed() -> Vec<Agent> {

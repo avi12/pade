@@ -1,6 +1,7 @@
 //! Kind commands: the per-kind editor options and the kind of each listed project.
 
 use crate::util::map_concurrently;
+use crate::util::off_worker_or_default;
 use crate::util::validated::PathText;
 use crate::workspace::ide::declarations::declarations_in;
 use crate::workspace::ide::declarations::has_extension;
@@ -29,9 +30,7 @@ use std::collections::BTreeMap;
 // [`ide_detect`], so it must stay off the UI thread too.
 #[tauri::command]
 pub(crate) async fn ide_kind_options() -> BTreeMap<String, Vec<String>> {
-    tauri::async_runtime::spawn_blocking(kind_options)
-        .await
-        .unwrap_or_default()
+    off_worker_or_default(kind_options).await
 }
 
 /// The per-kind editor options behind [`ide_kind_options`].
@@ -110,9 +109,7 @@ pub(crate) fn ide_kinds() -> Vec<KindInfo> {
 #[tauri::command]
 pub(crate) async fn ide_project_kinds(paths: Vec<PathText>) -> BTreeMap<String, String> {
     let paths: Vec<String> = paths.into_iter().map(String::from).collect();
-    tauri::async_runtime::spawn_blocking(move || project_kinds(paths))
-        .await
-        .unwrap_or_default()
+    off_worker_or_default(move || project_kinds(paths)).await
 }
 
 /// The kind most of a workspace's project roots declare - six C# projects

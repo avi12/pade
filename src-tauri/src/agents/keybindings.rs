@@ -7,6 +7,8 @@
 //! shape is checked where it is used (`lib/agent/interrupt-keys.ts`); a file
 //! Claude itself would reject is read as no customisation, as Claude does.
 
+use crate::util::off_worker_or_default;
+
 /// Claude Code's own keybindings file, beside its settings.
 const CLAUDE_KEYBINDINGS_FILE: &str = "keybindings.json";
 
@@ -14,11 +16,9 @@ const CLAUDE_KEYBINDINGS_FILE: &str = "keybindings.json";
 /// none (or they don't parse). Off the UI thread: it reads a file.
 #[tauri::command]
 pub(crate) async fn claude_keybindings() -> Option<serde_json::Value> {
-    tauri::async_runtime::spawn_blocking(|| {
+    off_worker_or_default(|| {
         let path = crate::agents::claude_directory()?.join(CLAUDE_KEYBINDINGS_FILE);
         crate::util::read_jsonc(&path)
     })
     .await
-    .ok()
-    .flatten()
 }

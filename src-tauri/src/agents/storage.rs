@@ -19,6 +19,7 @@
 
 mod scan;
 
+use crate::util::off_worker;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::Read;
 use std::num::NonZeroU32;
@@ -153,14 +154,13 @@ pub(crate) async fn chat_storage(
     size_limit_megabytes: Option<NonZeroU32>,
     storage_limit_megabytes: Option<NonZeroU32>,
 ) -> Result<ChatStorage, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        measure(Limits::from_megabytes(
+    off_worker(move || {
+        Ok(measure(Limits::from_megabytes(
             size_limit_megabytes.map(NonZeroU32::get),
             storage_limit_megabytes.map(NonZeroU32::get),
-        ))
+        )))
     })
     .await
-    .map_err(|error| error.to_string())
 }
 
 /// Delete the chats the user ticked (`ids`), then measure again against the
@@ -169,7 +169,7 @@ pub(crate) async fn chat_storage(
 /// else on disk is reachable through this command.
 #[tauri::command]
 pub(crate) async fn chat_storage_delete(ids: Vec<PathText>) -> Result<ChatStorage, String> {
-    tauri::async_runtime::spawn_blocking(move || {
+    off_worker(move || {
         let limits = Limits::saved();
         let ticked: HashSet<String> = ids.into_iter().map(String::from).collect();
         let chats = recorded_chats();
@@ -181,10 +181,9 @@ pub(crate) async fn chat_storage_delete(ids: Vec<PathText>) -> Result<ChatStorag
                 delete_chat(chat);
             }
         }
-        measure(limits)
+        Ok(measure(limits))
     })
     .await
-    .map_err(|error| error.to_string())
 }
 
 fn measure(limits: Limits) -> ChatStorage {

@@ -26,6 +26,7 @@
 //! Only Claude keeps such a log (see `session_context`); any other agent
 //! measures nothing, which the caller reads as "estimate instead".
 
+use crate::util::off_worker;
 use std::collections::{BTreeMap, HashSet};
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
@@ -132,13 +133,12 @@ pub(crate) async fn session_token_usage(
     conversation_id: Option<Identifier>,
     since: EpochMilliseconds,
 ) -> Result<SessionTokenUsage, String> {
-    tauri::async_runtime::spawn_blocking(move || {
+    off_worker(move || {
         let conversation_id = conversation_id.as_ref().map(Identifier::as_str);
-        claude_session_log(command.as_str(), conversation_id)
-            .map_or_default(|log| session_usage(&log, since.milliseconds()))
+        Ok(claude_session_log(command.as_str(), conversation_id)
+            .map_or_default(|log| session_usage(&log, since.milliseconds())))
     })
     .await
-    .map_err(|error| error.to_string())
 }
 
 /// Every reply the session's transcripts logged since `since`, each counted

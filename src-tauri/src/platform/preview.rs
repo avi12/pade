@@ -4,6 +4,7 @@
 //! confinement, a commit's git object); this module only turns those bytes into
 //! the one wire shape both views render.
 
+use crate::util::off_worker;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
@@ -146,9 +147,7 @@ pub(crate) enum FeedVideo {
 /// ffmpeg (see [`crate::platform::media`]) on a blocking thread, so a slow video
 /// never stalls the async runtime. `None` when ffmpeg couldn't read it.
 pub(crate) async fn video_preview(source: PathBuf) -> Result<Option<FeedVideo>, String> {
-    let clip = tauri::async_runtime::spawn_blocking(move || preview_clip(&source))
-        .await
-        .map_err(|error| error.to_string())?;
+    let clip = off_worker(move || Ok(preview_clip(&source))).await?;
     match clip {
         Ok(bytes) => Ok(Some(FeedVideo::Ready {
             data_url: data_url(PREVIEW_CLIP_MIME, &bytes),

@@ -14,6 +14,7 @@ mod manifests;
 mod native_build;
 mod package_managers;
 
+use crate::util::off_worker;
 use std::fs::{DirEntry, FileType};
 use std::path::{Path, PathBuf};
 
@@ -89,9 +90,7 @@ pub(crate) enum TaskManifestDescriptor {
 /// workers.
 #[tauri::command]
 pub(crate) async fn tasks_list(cwd: PathText) -> Result<Vec<TaskGroup>, String> {
-    tauri::async_runtime::spawn_blocking(move || list_tasks(cwd.as_ref()))
-        .await
-        .map_err(|error| error.to_string())?
+    off_worker(move || list_tasks(cwd.as_ref())).await
 }
 
 fn list_tasks(root: &Path) -> Result<Vec<TaskGroup>, String> {

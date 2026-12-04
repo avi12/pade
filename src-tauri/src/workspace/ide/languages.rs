@@ -1,6 +1,7 @@
 //! Per-project language shares and the cache that keeps their census cheap.
 
 use crate::util::map_concurrently;
+use crate::util::off_worker_or_default;
 use crate::util::validated::PathText;
 use crate::workspace::ide::census::source_profile;
 use crate::workspace::ide::project_registry::language_named;
@@ -35,7 +36,7 @@ pub(crate) struct LanguageShare {
 pub(crate) async fn ide_project_languages(
     paths: Vec<PathText>,
 ) -> BTreeMap<String, Vec<LanguageShare>> {
-    tauri::async_runtime::spawn_blocking(move || {
+    off_worker_or_default(move || {
         let paths: Vec<String> = paths.into_iter().map(String::from).collect();
         // An uncounted project waits on several git processes, so the rows are
         // counted side by side; each census then reads on its share of the bound.
@@ -47,7 +48,6 @@ pub(crate) async fn ide_project_languages(
             .collect()
     })
     .await
-    .unwrap_or_default()
 }
 
 /// What a project's count was made against. The index moves when the tracked

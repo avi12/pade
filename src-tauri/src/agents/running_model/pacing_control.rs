@@ -39,6 +39,7 @@
 //! session is paced whole, between turns. Copilot reads hooks only from the
 //! user's global config, which PADE does not edit.
 
+use crate::util::off_worker;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -245,7 +246,7 @@ pub(crate) async fn agent_set_pacing_control(
     if !is_plain_id(conversation_id.as_str()) {
         return Err("that conversation id isn't valid".into());
     }
-    tauri::async_runtime::spawn_blocking(move || {
+    off_worker(move || {
         let conversation_id = conversation_id.as_str();
         let path = control_file(conversation_id).ok_or("no PADE data directory")?;
         let _guard = CONTROL_WRITES
@@ -269,7 +270,6 @@ pub(crate) async fn agent_set_pacing_control(
         write_json(&path, &next).map_err(|error| error.to_string())
     })
     .await
-    .map_err(|error| error.to_string())?
 }
 
 /// Answer Claude's `PreToolUse` for any tool, from the session's main thread

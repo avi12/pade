@@ -1,6 +1,7 @@
 //! Small cross-cutting helpers shared by multiple modules (DRY). Each concern lives in its own
 //! module; this file re-exports them so every caller keeps the one `util::` path.
 
+mod blocking;
 mod concurrent;
 mod digest;
 mod encoding;
@@ -19,6 +20,7 @@ mod tests;
 mod time;
 pub(crate) mod validated;
 
+pub(crate) use self::blocking::{off_worker, off_worker_or_default};
 pub(crate) use self::concurrent::{joined, map_concurrently, map_then_in_order};
 pub(crate) use self::digest::{instance_key, short_digest};
 pub(crate) use self::encoding::{lowercase_hex, percent_encode};

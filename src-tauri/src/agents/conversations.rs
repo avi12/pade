@@ -14,6 +14,7 @@
 //! Claude and Copilot reopen a conversation through the id PADE pins at spawn
 //! (`session_id_flag`), Codex through `codex resume <id>`.
 
+use crate::util::off_worker_or_default;
 use std::collections::HashMap;
 use std::fs::{DirEntry, File};
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
@@ -120,9 +121,7 @@ pub(crate) struct RecordedConversation {
 #[tauri::command]
 pub(crate) async fn agent_conversations(project: PathText) -> Vec<RecordedConversation> {
     remember_listed_project(project.as_str());
-    tauri::async_runtime::spawn_blocking(move || project_conversations(project.as_str()))
-        .await
-        .unwrap_or_default()
+    off_worker_or_default(move || project_conversations(project.as_str())).await
 }
 
 fn project_conversations(project: &str) -> Vec<RecordedConversation> {

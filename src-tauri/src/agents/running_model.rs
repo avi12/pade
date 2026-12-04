@@ -46,6 +46,8 @@ pub(crate) use sink::run_hook_sink_if_requested;
 pub(crate) use state::reported_transcript;
 pub(crate) use watch::init;
 
+use crate::util::off_worker;
+use crate::util::off_worker_or_default;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use tauri::{AppHandle, Manager};
@@ -171,7 +173,7 @@ pub(crate) async fn agent_running_model(
     command: AgentCommand,
     conversation_id: Identifier,
 ) -> Option<SessionModel> {
-    tauri::async_runtime::spawn_blocking(move || {
+    off_worker_or_default(move || {
         let is_claude = command.as_str() == ID_CLAUDE;
         let is_switchable_conversation = is_claude && is_plain_id(conversation_id.as_str());
         if is_switchable_conversation {
@@ -188,8 +190,6 @@ pub(crate) async fn agent_running_model(
         })
     })
     .await
-    .ok()
-    .flatten()
 }
 
 /// The models `command` offers to switch to, from the agent's own local
@@ -197,7 +197,7 @@ pub(crate) async fn agent_running_model(
 /// reads files.
 #[tauri::command]
 pub(crate) async fn agent_model_options(command: AgentCommand) -> Vec<ModelOption> {
-    tauri::async_runtime::spawn_blocking(move || match command.as_str() {
+    off_worker_or_default(move || match command.as_str() {
         ID_CLAUDE => claude::options(),
         ID_CODEX => codex::options(),
         ID_COPILOT => copilot::options(),
@@ -205,7 +205,6 @@ pub(crate) async fn agent_model_options(command: AgentCommand) -> Vec<ModelOptio
         _ => Vec::new(),
     })
     .await
-    .unwrap_or_default()
 }
 
 /// Apply a model and effort picked from the tab to a running session. Claude
@@ -231,7 +230,7 @@ pub(crate) async fn agent_apply_model(
     }
 
     let owner = window.label().to_string();
-    tauri::async_runtime::spawn_blocking(move || {
+    off_worker(move || {
         let host = app.state::<crate::terminal::pty_host::client::HostClient>();
         // On the blocking pool, so waiting here for each keystroke's round trip
         // to the PTY host holds no async worker.
@@ -247,7 +246,6 @@ pub(crate) async fn agent_apply_model(
             .map(|()| SwitchOutcome::Applied)
     })
     .await
-    .map_err(|error| error.to_string())?
 }
 
 /// Prepare a launch of `program` so it reports its model - and, when a model

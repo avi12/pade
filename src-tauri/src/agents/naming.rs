@@ -17,6 +17,7 @@
 //!   3. a local heuristic (package/Cargo name, README heading, dominant file) -
 //!      the always-on fallback for project naming.
 
+use crate::util::off_worker_or_default;
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -43,10 +44,7 @@ trait Namer {
 /// (possibly slow) CLI call off the UI thread.
 #[tauri::command]
 pub(crate) async fn project_autoname(path: PathText, agent: AgentCommand) -> Option<String> {
-    tauri::async_runtime::spawn_blocking(move || autoname(path.as_str(), agent.as_str()))
-        .await
-        .ok()
-        .flatten()
+    off_worker_or_default(move || autoname(path.as_str(), agent.as_str())).await
 }
 
 /// Suggest a short display name for a live agent *session* from its recent
@@ -62,12 +60,7 @@ pub(crate) async fn session_generate_name(
 ) -> Result<Option<String>, String> {
     let transcript =
         crate::terminal::pty::transcript_of(&host, window.label(), id.as_str()).await?;
-    Ok(
-        tauri::async_runtime::spawn_blocking(move || session_name(&transcript, agent.as_str()))
-            .await
-            .ok()
-            .flatten(),
-    )
+    Ok(off_worker_or_default(move || session_name(&transcript, agent.as_str())).await)
 }
 
 /// Minimum transcript length before a session name is worth generating.

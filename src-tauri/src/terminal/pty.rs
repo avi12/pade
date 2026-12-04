@@ -7,6 +7,7 @@
 //! into events for that window. The command names, arguments and replies are exactly what they
 //! were when the app owned the PTYs itself - the frontend cannot tell.
 
+use crate::util::off_worker;
 use std::time::Duration;
 
 use serde::Serialize;
@@ -255,11 +256,7 @@ pub(crate) async fn session_task_stop(
         return Ok(false);
     };
 
-    tauri::async_runtime::spawn_blocking(move || {
-        crate::terminal::process_tree::stop_task_tree(root, &command)
-    })
-    .await
-    .map_err(|error| error.to_string())?
+    off_worker(move || crate::terminal::process_tree::stop_task_tree(root, &command)).await
 }
 
 /// Whether a known task the agent started is still running - a live process under
@@ -281,11 +278,7 @@ pub(crate) async fn session_task_running(
         return Ok(false);
     };
 
-    tauri::async_runtime::spawn_blocking(move || {
-        crate::terminal::process_tree::task_running(root, &command)
-    })
-    .await
-    .map_err(|error| error.to_string())?
+    off_worker(move || crate::terminal::process_tree::task_running(root, &command)).await
 }
 
 /// Hand live sessions from window `from` to window `to` - the move behind

@@ -16,6 +16,7 @@ mod manifest;
 mod tests;
 
 use self::manifest::{offer_from, Offer, Version};
+use crate::util::off_worker;
 use serde::Serialize;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -228,12 +229,11 @@ pub(crate) async fn update_check(app: AppHandle) -> Result<UpdateStatus, String>
     if !is_noticing() {
         return Ok(status(&state));
     }
-    tauri::async_runtime::spawn_blocking(move || {
+    off_worker(move || {
         if check(&state)?.is_some() {
             let _ = app.emit(AVAILABLE_EVENT, status(&state));
         }
         Ok(status(&state))
     })
     .await
-    .map_err(|error| error.to_string())?
 }

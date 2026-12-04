@@ -3,6 +3,7 @@
 //! standard pattern is: save the bitmap to a temp file and paste its *path*;
 //! agent composers (Claude Code, `OpenCode`) then attach the file.
 
+use crate::util::off_worker;
 use std::fs;
 use std::io::BufWriter;
 use std::path::{Path, PathBuf};
@@ -68,9 +69,7 @@ fn encode_png(image: &tauri::image::Image<'_>, path: &Path) -> Result<(), String
 /// write all run on the blocking pool, never the main thread or an async worker.
 #[tauri::command]
 pub(crate) async fn clipboard_image_save(app: tauri::AppHandle) -> Result<Option<String>, String> {
-    tauri::async_runtime::spawn_blocking(move || save_clipboard_image(&app))
-        .await
-        .map_err(|error| error.to_string())?
+    off_worker(move || save_clipboard_image(&app)).await
 }
 
 fn save_clipboard_image(app: &tauri::AppHandle) -> Result<Option<String>, String> {
