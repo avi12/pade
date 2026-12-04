@@ -1,5 +1,6 @@
 //! Language-census watches: tells the frontend when a project's languages may have changed.
 
+use crate::util::off_worker;
 use crate::util::validated::PathText;
 use crate::workspace::watcher::change::ChangeKind;
 use crate::workspace::watcher::ignore::compute_ignore_policy;
@@ -7,6 +8,7 @@ use crate::workspace::watcher::ignore::is_git_metadata;
 use crate::workspace::watcher::ignore::is_gitignore_file;
 use crate::workspace::watcher::ignore::IgnoreRules;
 use crate::workspace::watcher::registry::prune_closed_windows;
+use crate::workspace::watcher::registry::window_slot;
 use crate::workspace::watcher::registry::window_watches;
 use crate::workspace::watcher::registry::LanguageWatch;
 use crate::workspace::watcher::registry::WatcherState;
@@ -21,6 +23,7 @@ use std::sync::Arc;
 use std::sync::Mutex;
 use tauri::AppHandle;
 use tauri::Emitter;
+use tauri::Manager;
 use tauri::State;
 use tauri::WebviewWindow;
 
@@ -229,10 +232,12 @@ pub(super) fn handle_language_event(
 /// it spells them), re-deciding which of them the Change Feed covers. Folders
 /// that stay keep their watch and memoized ignore rules, so a scroll that only
 /// adds a row costs that row's watch alone. An empty list drops the watch.
+/// `held` is that window's slot, locked by the caller for the whole re-aim.
 pub(super) fn rearm_language_watch(
     app: &AppHandle,
     state: &WatcherState,
     label: &str,
+    held: &mut Option<LanguageWatch>,
     requested: Vec<String>,
 ) -> Result<(), String> {
     let feed_roots: HashSet<String> = window_watches(state, label)
@@ -240,15 +245,11 @@ pub(super) fn rearm_language_watch(
         .iter()
         .map(|project| crate::workspace::ide::project_key(&project.root))
         .collect();
-    let mut guard = state
-        .language_watchers
-        .lock()
-        .map_err(|error| error.to_string())?;
     if requested.is_empty() {
-        guard.remove(label);
+        *held = None;
         return Ok(());
     }
-    if !guard.contains_key(label) {
+    if held.is_none() {
         let routes: Arc<Mutex<HashMap<PathBuf, LanguageRoute>>> = Arc::default();
         let callback_routes = Arc::clone(&routes);
         let app_handle = app.clone();
@@ -258,17 +259,14 @@ pub(super) fn rearm_language_watch(
             handle_language_event(&app_handle, &callback_label, &callback_routes, &event);
         })
         .map_err(|error| error.to_string())?;
-        guard.insert(
-            label.to_string(),
-            LanguageWatch {
-                watcher,
-                routes,
-                canonical_folders: HashMap::new(),
-                requested: Vec::new(),
-            },
-        );
+        *held = Some(LanguageWatch {
+            watcher,
+            routes,
+            canonical_folders: HashMap::new(),
+            requested: Vec::new(),
+        });
     }
-    let Some(language_watch) = guard.get_mut(label) else {
+    let Some(language_watch) = held.as_mut() else {
         return Ok(());
     };
 
@@ -336,21 +334,37 @@ pub(crate) async fn watch_languages(
     paths: Vec<PathText>,
 ) -> Result<(), String> {
     let paths = paths.into_iter().map(String::from).collect();
-    prune_closed_windows(&app, &state);
-    rearm_language_watch(&app, &state, window.label(), paths)
+    let label = window.label().to_string();
+    let slot = window_slot(&state.language_watchers, &label)?;
+    let ticket = slot.requests.begin();
+    off_worker(move || {
+        let state = app.state::<WatcherState>();
+        prune_closed_windows(&app, &state);
+        let mut held = slot.held.lock().map_err(|error| error.to_string())?;
+        if !slot.requests.is_latest(ticket) {
+            return Ok(());
+        }
+        rearm_language_watch(&app, &state, &label, &mut held, paths)
+    })
+    .await
 }
 
 /// Re-decide which followed projects the window's Change Feed covers after its
 /// set of held projects changes, so no project is left watched twice or not at all.
 pub(super) fn rearm_language_watch_after_feed(app: &AppHandle, state: &WatcherState, label: &str) {
-    let requested = state
+    let slot = state
         .language_watchers
         .lock()
         .ok()
-        .and_then(|guard| Some(guard.get(label)?.requested.clone()));
-    if let Some(requested) = requested {
-        if let Err(error) = rearm_language_watch(app, state, label, requested) {
-            eprintln!("pade: could not re-aim the language watch: {error}");
-        }
+        .and_then(|slots| slots.get(label).cloned());
+    let Some(slot) = slot else { return };
+    let Ok(mut held) = slot.held.lock() else {
+        return;
+    };
+    let Some(requested) = held.as_ref().map(|watch| watch.requested.clone()) else {
+        return;
+    };
+    if let Err(error) = rearm_language_watch(app, state, label, &mut held, requested) {
+        eprintln!("pade: could not re-aim the language watch: {error}");
     }
 }

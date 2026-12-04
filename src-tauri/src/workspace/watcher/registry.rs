@@ -1,5 +1,6 @@
 //! Per-window, per-project watch state and the registry that owns it.
 
+use crate::util::{LatestSlot, Requests};
 use crate::workspace::watcher::ignore::IgnoreRules;
 use crate::workspace::watcher::languages::LanguageRoute;
 use notify::RecommendedWatcher;
@@ -9,7 +10,6 @@ use std::collections::HashSet;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicU64;
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::time::Instant;
@@ -82,24 +82,14 @@ pub(super) struct ProjectWatch {
 #[derive(Default)]
 pub(super) struct WindowWatches {
     pub(super) projects: Mutex<HashMap<String, Arc<ProjectWatch>>>,
-    /// The ticket of the newest `watch_projects` request. `watch_projects` asks
-    /// git about new roots before it takes the projects lock, so two requests
-    /// can finish out of order; only the holder of the newest ticket may apply
-    /// its set, which keeps "the latest set wins" on a quick switch.
-    latest_arm_request: AtomicU64,
+    /// The `watch_projects` requests. It asks git about new roots before it
+    /// takes the projects lock, so two requests can finish out of order; only
+    /// the newest may apply its set, which keeps "the latest set wins" on a
+    /// quick switch.
+    pub(super) arm_requests: Requests,
 }
 
 impl WindowWatches {
-    /// Take a ticket for a new arming request, superseding every earlier one.
-    pub(super) fn begin_arm_request(&self) -> u64 {
-        self.latest_arm_request.fetch_add(1, Ordering::SeqCst) + 1
-    }
-
-    /// Whether no newer arming request has started since `ticket` was taken.
-    pub(super) fn is_latest_arm_request(&self, ticket: u64) -> bool {
-        self.latest_arm_request.load(Ordering::SeqCst) == ticket
-    }
-
     /// A snapshot of this window's project watches, cloned out under a brief
     /// lock so callers never hold it across I/O. Empty when the lock is poisoned.
     pub(super) fn snapshot(&self) -> Vec<Arc<ProjectWatch>> {
@@ -206,10 +196,43 @@ pub(crate) struct WatcherState {
     /// The picker's folder watcher - see `watch_dirs`. Also per window: each
     /// window has its own picker, watching its own folders, and its
     /// appearance/disappearance events route back only to it.
-    pub(super) directory_watchers: Mutex<HashMap<String, RecommendedWatcher>>,
+    pub(super) directory_watchers: WindowSlots<Option<RecommendedWatcher>>,
     /// The language-bar watch - see `watch_languages`. Per window, like the
     /// picker's: each window watches the projects it follows.
-    pub(super) language_watchers: Mutex<HashMap<String, LanguageWatch>>,
+    pub(super) language_watchers: WindowSlots<Option<LanguageWatch>>,
+}
+
+/// One [`LatestSlot`] per window. The map is only a registry lookup: each
+/// slot is cloned out of it before any watch is opened or dropped.
+pub(super) type WindowSlots<Held> = Mutex<HashMap<String, Arc<LatestSlot<Held>>>>;
+
+/// The window's slot in `slots`, created empty on first use.
+pub(super) fn window_slot<Held: Default>(
+    slots: &WindowSlots<Held>,
+    label: &str,
+) -> Result<Arc<LatestSlot<Held>>, String> {
+    let mut slots = slots.lock().map_err(|error| error.to_string())?;
+    Ok(Arc::clone(slots.entry(label.to_string()).or_default()))
+}
+
+/// Take the entries of windows not in `live` out of `entries`, handing them
+/// back so their watchers are dropped after the lock is released.
+fn take_closed<Value>(
+    entries: &Mutex<HashMap<String, Value>>,
+    live: &HashSet<String>,
+) -> Vec<Value> {
+    let Ok(mut entries) = entries.lock() else {
+        return Vec::new();
+    };
+    let closed: Vec<String> = entries
+        .keys()
+        .filter(|label| !live.contains(*label))
+        .cloned()
+        .collect();
+    closed
+        .iter()
+        .filter_map(|label| entries.remove(label))
+        .collect()
 }
 
 /// One window's language watch: a single notify watcher over the folders of
@@ -270,15 +293,26 @@ pub(crate) fn release_watches_under(app: &AppHandle, folder: &Path) {
     }
     // A language watch on a project inside the folder holds it open too; it
     // re-arms the next time its window's rows change.
-    let Ok(mut language_watchers) = state.language_watchers.lock() else {
+    let Ok(language_watchers) = state.language_watchers.lock() else {
         return;
     };
-    language_watchers.retain(|_, watch| {
-        !watch
-            .canonical_folders
-            .values()
-            .any(|watched| watched.starts_with(&folder))
-    });
+    let slots: Vec<_> = language_watchers.values().cloned().collect();
+    drop(language_watchers);
+    for slot in slots {
+        // Waits for a re-arm under way, so none of its handles survive this.
+        let Ok(mut held) = slot.held.lock() else {
+            continue;
+        };
+        let is_holding_folder = held.as_ref().is_some_and(|watch| {
+            watch
+                .canonical_folders
+                .values()
+                .any(|watched| watched.starts_with(&folder))
+        });
+        if is_holding_folder {
+            *held = None;
+        }
+    }
 }
 
 /// Drop the watch bookkeeping of every window that has since closed. There is no
@@ -288,13 +322,7 @@ pub(crate) fn release_watches_under(app: &AppHandle, folder: &Path) {
 /// Keeps the maps bounded to live windows over a long multi-window session.
 pub(super) fn prune_closed_windows(app: &AppHandle, state: &WatcherState) {
     let live: HashSet<String> = app.webview_windows().into_keys().collect();
-    if let Ok(mut windows) = state.windows.lock() {
-        windows.retain(|label, _| live.contains(label));
-    }
-    if let Ok(mut directory_watchers) = state.directory_watchers.lock() {
-        directory_watchers.retain(|label, _| live.contains(label));
-    }
-    if let Ok(mut language_watchers) = state.language_watchers.lock() {
-        language_watchers.retain(|label, _| live.contains(label));
-    }
+    drop(take_closed(&state.windows, &live));
+    drop(take_closed(&state.directory_watchers, &live));
+    drop(take_closed(&state.language_watchers, &live));
 }

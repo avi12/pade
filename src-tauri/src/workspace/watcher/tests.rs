@@ -32,10 +32,10 @@ use std::sync::Arc;
 #[test]
 fn only_the_newest_arm_request_may_arm() {
     let watches = WindowWatches::default();
-    let older = watches.begin_arm_request();
-    let newer = watches.begin_arm_request();
-    assert!(!watches.is_latest_arm_request(older));
-    assert!(watches.is_latest_arm_request(newer));
+    let older = watches.arm_requests.begin();
+    let newer = watches.arm_requests.begin();
+    assert!(!watches.arm_requests.is_latest(older));
+    assert!(watches.arm_requests.is_latest(newer));
 }
 
 #[test]

@@ -1,5 +1,6 @@
 //! Arming and releasing the Change Feed watch for the projects a window holds.
 
+use crate::util::off_worker;
 use crate::util::validated::PathText;
 use crate::util::{map_concurrently, now_milliseconds};
 use crate::workspace::watcher::events::handle_event;
@@ -23,6 +24,7 @@ use std::sync::atomic::AtomicU64;
 use std::sync::Arc;
 use std::sync::Mutex;
 use tauri::AppHandle;
+use tauri::Manager;
 use tauri::State;
 use tauri::WebviewWindow;
 
@@ -130,76 +132,75 @@ pub(crate) async fn watch_projects(
     let roots: Vec<String> = roots.into_iter().map(String::from).collect();
     let label = window.label().to_string();
 
-    // Retire the bookkeeping of any window that has since closed before taking on
-    // this one's - no per-window teardown hook fires otherwise (see
-    // `prune_closed_windows`).
-    prune_closed_windows(&app, &state);
     let Some(watches) = window_watches(&state, &label) else {
         return Err("watcher state unavailable".to_string());
     };
 
-    let ticket = watches.begin_arm_request();
-    let current_roots: Vec<String> = watches
-        .projects
-        .lock()
-        .map_err(|error| error.to_string())?
-        .keys()
-        .cloned()
-        .collect();
-
-    let to_arm = watch_set_change(&current_roots, &roots).to_arm;
-    // Each root waits on its own git processes, so the roots are built side by
-    // side, off the async workers.
-    let (builder_app, builder_label) = (app.clone(), label.clone());
-    let built = tauri::async_runtime::spawn_blocking(move || {
-        map_concurrently(&to_arm, |requested_root| {
-            build_project_watch(&builder_app, &builder_label, requested_root)
-        })
-    })
-    .await
-    .map_err(|error| error.to_string())?;
-    let mut armed: Vec<Arc<ProjectWatch>> = Vec::new();
-    let mut failures: Vec<String> = Vec::new();
-    for watch in built {
-        match watch {
-            Ok(watch) => armed.push(watch),
-            Err(error) => failures.push(error),
-        }
-    }
-
-    let released: Vec<Arc<ProjectWatch>> = {
-        let mut projects = watches.projects.lock().map_err(|error| error.to_string())?;
-        if !watches.is_latest_arm_request(ticket) {
-            // A newer `watch_projects` has begun; it owns the set. The watches
-            // built here drop after the lock is released.
-            drop(projects);
-            return Ok(());
-        }
-        // Re-planned under the lock: the set may have moved since the snapshot.
-        let change = watch_set_change(projects.keys(), &roots);
-        let mut released: Vec<Arc<ProjectWatch>> = change
-            .to_drop
-            .iter()
-            .filter_map(|root| projects.remove(root))
+    let ticket = watches.arm_requests.begin();
+    off_worker(move || {
+        let state = app.state::<WatcherState>();
+        // Retire the bookkeeping of any window that has since closed before taking on
+        // this one's - no per-window teardown hook fires otherwise (see
+        // `prune_closed_windows`).
+        prune_closed_windows(&app, &state);
+        let current_roots: Vec<String> = watches
+            .projects
+            .lock()
+            .map_err(|error| error.to_string())?
+            .keys()
+            .cloned()
             .collect();
-        for watch in armed {
-            // A root armed meanwhile keeps its live watch; the duplicate goes.
-            if projects.contains_key(&watch.requested_root) {
-                released.push(watch);
-            } else {
-                projects.insert(watch.requested_root.clone(), watch);
+
+        let to_arm = watch_set_change(&current_roots, &roots).to_arm;
+        // Each root waits on its own git processes, so the roots are built side by
+        // side.
+        let built = map_concurrently(&to_arm, |requested_root| {
+            build_project_watch(&app, &label, requested_root)
+        });
+        let mut armed: Vec<Arc<ProjectWatch>> = Vec::new();
+        let mut failures: Vec<String> = Vec::new();
+        for watch in built {
+            match watch {
+                Ok(watch) => armed.push(watch),
+                Err(error) => failures.push(error),
             }
         }
-        released
-    };
-    // Dropped outside the projects lock: tearing a watcher down waits on its
-    // OS handle, which must never stall a status read.
-    drop(released);
 
-    rearm_language_watch_after_feed(&app, &state, &label);
-    if failures.is_empty() {
-        Ok(())
-    } else {
-        Err(failures.join("; "))
-    }
+        let released: Vec<Arc<ProjectWatch>> = {
+            let mut projects = watches.projects.lock().map_err(|error| error.to_string())?;
+            if !watches.arm_requests.is_latest(ticket) {
+                // A newer `watch_projects` has begun; it owns the set. The watches
+                // built here drop after the lock is released.
+                drop(projects);
+                return Ok(());
+            }
+            // Re-planned under the lock: the set may have moved since the snapshot.
+            let change = watch_set_change(projects.keys(), &roots);
+            let mut released: Vec<Arc<ProjectWatch>> = change
+                .to_drop
+                .iter()
+                .filter_map(|root| projects.remove(root))
+                .collect();
+            for watch in armed {
+                // A root armed meanwhile keeps its live watch; the duplicate goes.
+                if projects.contains_key(&watch.requested_root) {
+                    released.push(watch);
+                } else {
+                    projects.insert(watch.requested_root.clone(), watch);
+                }
+            }
+            released
+        };
+        // Dropped outside the projects lock: tearing a watcher down waits on its
+        // OS handle, which must never stall a status read.
+        drop(released);
+
+        rearm_language_watch_after_feed(&app, &state, &label);
+        if failures.is_empty() {
+            Ok(())
+        } else {
+            Err(failures.join("; "))
+        }
+    })
+    .await
 }

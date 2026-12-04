@@ -5,6 +5,7 @@ use crate::platform::preview::video_preview;
 use crate::platform::preview::FeedImage;
 use crate::platform::preview::FeedVideo;
 use crate::platform::preview::MAXIMUM_IMAGE_BYTES;
+use crate::util::off_worker;
 use crate::util::validated::PathText;
 use crate::workspace::watcher::change::authorize_path;
 use crate::workspace::watcher::change::read_authorized_file;
@@ -44,9 +45,9 @@ pub(crate) struct WatchStatus {
 }
 
 /// The live watch state of `root` in this window (see [`WatchStatus`]); the
-/// default, empty status when the window doesn't watch that root. `async`:
-/// whether the root has ignore rules can be a filesystem check, which must not
-/// run on the main thread a synchronous command runs on.
+/// default, empty status when the window doesn't watch that root. Whether the
+/// root has ignore rules can be a filesystem check, so it runs off the async
+/// workers.
 #[tauri::command]
 pub(crate) async fn watch_status(
     window: WebviewWindow,
@@ -58,13 +59,16 @@ pub(crate) async fn watch_status(
     else {
         return Ok(WatchStatus::default());
     };
-    Ok(WatchStatus {
-        root: Some(watch.root.to_string_lossy().into_owned()),
-        armed_at: Some(watch.armed_at),
-        surfaced: watch.surfaced.load(Ordering::Relaxed),
-        ignored: watch.ignored.load(Ordering::Relaxed),
-        has_gitignore: watch.ignore_rules.has_rules(),
+    off_worker(move || {
+        Ok(WatchStatus {
+            root: Some(watch.root.to_string_lossy().into_owned()),
+            armed_at: Some(watch.armed_at),
+            surfaced: watch.surfaced.load(Ordering::Relaxed),
+            ignored: watch.ignored.load(Ordering::Relaxed),
+            has_gitignore: watch.ignore_rules.has_rules(),
+        })
     })
+    .await
 }
 
 /// The window's project watch that owns `path` (see [`WindowWatches::owner_of`]).
@@ -99,25 +103,28 @@ pub(crate) async fn feed_diff(
     state: State<'_, WatcherState>,
     path: PathText,
 ) -> Result<Option<FeedDiff>, String> {
-    let file: &Path = path.as_ref();
-    let Some(watch) = owning_watch(&state, window.label(), file) else {
+    let Some(watch) = owning_watch(&state, window.label(), path.as_ref()) else {
         return Ok(None);
     };
-    let before = {
-        let baselines = watch.baselines.lock().map_err(|error| error.to_string())?;
-        let Some(Some(text)) = baselines.get(file) else {
-            return Ok(None);
+    off_worker(move || {
+        let file: &Path = path.as_ref();
+        let before = {
+            let baselines = watch.baselines.lock().map_err(|error| error.to_string())?;
+            let Some(Some(text)) = baselines.get(file) else {
+                return Ok(None);
+            };
+            text.clone()
         };
-        text.clone()
-    };
 
-    let after = match read_preview_text(&watch.canonical_root, file) {
-        Ok(Some(text)) => text,
-        Ok(None) => String::new(),
-        Err(()) => return Ok(None),
-    };
+        let after = match read_preview_text(&watch.canonical_root, file) {
+            Ok(Some(text)) => text,
+            Ok(None) => String::new(),
+            Err(()) => return Ok(None),
+        };
 
-    Ok(Some(FeedDiff { before, after }))
+        Ok(Some(FeedDiff { before, after }))
+    })
+    .await
 }
 
 /// The current text of a watched `path`, for the Change Feed's markdown/HTML
@@ -133,16 +140,19 @@ pub(crate) async fn feed_text(
     state: State<'_, WatcherState>,
     path: PathText,
 ) -> Result<Option<String>, String> {
-    let file: &Path = path.as_ref();
-    let Some(watch) = owning_watch(&state, window.label(), file) else {
+    let Some(watch) = owning_watch(&state, window.label(), path.as_ref()) else {
         return Ok(None);
     };
-    if !was_surfaced(&watch, file)? {
-        return Ok(None);
-    }
-    Ok(read_preview_text(&watch.canonical_root, file)
-        .ok()
-        .flatten())
+    off_worker(move || {
+        let file: &Path = path.as_ref();
+        if !was_surfaced(&watch, file)? {
+            return Ok(None);
+        }
+        Ok(read_preview_text(&watch.canonical_root, file)
+            .ok()
+            .flatten())
+    })
+    .await
 }
 
 /// Whether this window's watch surfaced `path` this session (it holds a
@@ -167,23 +177,27 @@ pub(crate) async fn feed_image(
     state: State<'_, WatcherState>,
     path: PathText,
 ) -> Result<Option<FeedImage>, String> {
-    let file: &Path = path.as_ref();
-    let Some(watch) = owning_watch(&state, window.label(), file) else {
+    let Some(watch) = owning_watch(&state, window.label(), path.as_ref()) else {
         return Ok(None);
     };
-    if !was_surfaced(&watch, file)? {
-        return Ok(None);
-    }
+    off_worker(move || {
+        let file: &Path = path.as_ref();
+        if !was_surfaced(&watch, file)? {
+            return Ok(None);
+        }
 
-    if image_mime_type(file).is_none() {
-        return Ok(None);
-    }
-    let Ok(Some(bytes)) = read_authorized_file(&watch.canonical_root, file, MAXIMUM_IMAGE_BYTES)
-    else {
-        return Ok(None);
-    };
+        if image_mime_type(file).is_none() {
+            return Ok(None);
+        }
+        let Ok(Some(bytes)) =
+            read_authorized_file(&watch.canonical_root, file, MAXIMUM_IMAGE_BYTES)
+        else {
+            return Ok(None);
+        };
 
-    Ok(FeedImage::from_bytes(file, &bytes))
+        Ok(FeedImage::from_bytes(file, &bytes))
+    })
+    .await
 }
 
 /// The video preview for `path`: its opening seconds transcoded by ffmpeg into a
@@ -196,16 +210,20 @@ pub(crate) async fn feed_video(
     state: State<'_, WatcherState>,
     path: PathText,
 ) -> Result<Option<FeedVideo>, String> {
-    let file: &Path = path.as_ref();
-    let Some(watch) = owning_watch(&state, window.label(), file) else {
+    let Some(watch) = owning_watch(&state, window.label(), path.as_ref()) else {
         return Ok(None);
     };
-    let is_not_surfaceable =
-        !crate::platform::media::is_video(file) || !was_surfaced(&watch, file)?;
-    if is_not_surfaceable {
-        return Ok(None);
-    }
-    let Ok(Some(source)) = authorize_path(&watch.canonical_root, file) else {
+    let source = off_worker(move || {
+        let file: &Path = path.as_ref();
+        let is_not_surfaceable =
+            !crate::platform::media::is_video(file) || !was_surfaced(&watch, file)?;
+        if is_not_surfaceable {
+            return Ok(None);
+        }
+        Ok(authorize_path(&watch.canonical_root, file).ok().flatten())
+    })
+    .await?;
+    let Some(source) = source else {
         return Ok(None);
     };
 
@@ -225,14 +243,17 @@ pub(crate) async fn feed_ignored(
 ) -> Result<Vec<String>, String> {
     let projects =
         window_watches(&state, window.label()).map_or_default(|watches| watches.snapshot());
-    Ok(paths
-        .into_iter()
-        .map(String::from)
-        .filter(|candidate| {
-            let path = Path::new(candidate);
-            is_git_metadata(path)
-                || owning_project(&projects, path)
-                    .is_some_and(|project| project.ignore_rules.excludes(path))
-        })
-        .collect())
+    off_worker(move || {
+        Ok(paths
+            .into_iter()
+            .map(String::from)
+            .filter(|candidate| {
+                let path = Path::new(candidate);
+                is_git_metadata(path)
+                    || owning_project(&projects, path)
+                        .is_some_and(|project| project.ignore_rules.excludes(path))
+            })
+            .collect())
+    })
+    .await
 }
