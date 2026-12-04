@@ -1,5 +1,5 @@
 use crate::agents::conversations::{
-    first_typed_prompt, transcript_title, user_turn, yaml_value, UserTurn, SYNTHETIC_RECORD_FLAGS,
+    first_typed_prompt, transcript_title, user_turn, yaml_value, UserTurn,
 };
 
 fn scratch_transcript(name: &str, lines: &[&str]) -> std::path::PathBuf {
@@ -78,7 +78,7 @@ fn typed(prompt: &str) -> UserTurn {
 
 #[test]
 fn a_flagged_record_is_claudes_own() {
-    for flag in SYNTHETIC_RECORD_FLAGS {
+    for flag in ["isMeta", "isCompactSummary", "isVisibleInTranscriptOnly"] {
         let record = format!(r#"{{"type":"user","{flag}":true,"message":{{"content":"hi"}}}}"#);
         assert_eq!(turn(&record), None, "{flag}");
     }

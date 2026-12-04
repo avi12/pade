@@ -21,6 +21,7 @@ use std::path::Path;
 use std::sync::LazyLock;
 use std::time::SystemTime;
 
+use serde::de::DeserializeOwned;
 use serde::Serialize;
 
 use crate::agents::conversation_watch::remember_listed_project;
@@ -29,8 +30,13 @@ use crate::agents::resume::{
     first_line, rollout_files, InteractiveSession, CODEX_SESSIONS_DIRECTORY,
 };
 use crate::agents::running_model::{copilot_session_root, session_resume_arguments};
+use crate::agents::vendor_json::Lenient;
 use crate::agents::{claude_projects_directory, codex_home, ID_CLAUDE, ID_CODEX, ID_COPILOT};
+use crate::util::validated::PathText;
 use crate::util::{encode_project, milliseconds_since_unix_epoch, same_path};
+use records::{MessageContent, ThreadNameRecord, TranscriptRecord};
+
+mod records;
 
 /// Each file's parse, kept until the file is written again: a project is
 /// re-listed about once a second while an agent works.
@@ -57,11 +63,6 @@ const USER_RECORD: &str = "user";
 /// Claude's `entrypoint` for a headless `claude -p` run (PADE's own naming
 /// asks it this way), which `/resume` doesn't offer either.
 const HEADLESS_ENTRYPOINT_PREFIX: &str = "sdk";
-/// The flags Claude sets on a user record it wrote itself - an expanded skill
-/// or slash command, an image's source note, a classifier notice, the summary
-/// a compaction carries over.
-const SYNTHETIC_RECORD_FLAGS: [&str; 3] =
-    ["isMeta", "isCompactSummary", "isVisibleInTranscriptOnly"];
 /// How the text of an unflagged user record Claude wrote itself begins: a
 /// local command's caveat and output, a `!` command's output, a background
 /// task's notice, an injected reminder, a hook's echo, an interruption marker
@@ -117,9 +118,9 @@ pub(crate) struct RecordedConversation {
 // `async` plus `spawn_blocking`: it reads many files, which must stay off the
 // main thread.
 #[tauri::command]
-pub(crate) async fn agent_conversations(project: String) -> Vec<RecordedConversation> {
-    remember_listed_project(&project);
-    tauri::async_runtime::spawn_blocking(move || project_conversations(&project))
+pub(crate) async fn agent_conversations(project: PathText) -> Vec<RecordedConversation> {
+    remember_listed_project(project.as_str());
+    tauri::async_runtime::spawn_blocking(move || project_conversations(project.as_str()))
         .await
         .unwrap_or_default()
 }
@@ -195,15 +196,11 @@ fn claude_conversations(project: &str) -> Vec<RecordedConversation> {
 
 /// The JSON records of a transcript's lines, skipping any that don't parse (a
 /// line cut by a bounded read).
-fn records(reader: impl BufRead) -> impl Iterator<Item = serde_json::Value> {
+fn records<Record: DeserializeOwned>(reader: impl BufRead) -> impl Iterator<Item = Record> {
     reader
         .lines()
         .map_while(Result::ok)
         .filter_map(|line| serde_json::from_str(&line).ok())
-}
-
-fn record_type(record: &serde_json::Value) -> Option<&str> {
-    record.get("type")?.as_str()
 }
 
 /// The newest `/rename` title, else Claude's own generated one.
@@ -216,19 +213,20 @@ fn transcript_title(path: &Path) -> Option<String> {
     .ok()?;
     let mut custom_title = None;
     let mut ai_title = None;
-    for record in records(BufReader::new(file)) {
-        match record_type(&record) {
-            Some(CUSTOM_TITLE_RECORD) => custom_title = string_field(&record, "customTitle"),
-            Some(AI_TITLE_RECORD) => ai_title = string_field(&record, "aiTitle"),
+    for record in records::<TranscriptRecord>(BufReader::new(file)) {
+        match record.kind.as_deref() {
+            Some(CUSTOM_TITLE_RECORD) => custom_title = record.custom_title.and_then(non_blank),
+            Some(AI_TITLE_RECORD) => ai_title = record.ai_title.and_then(non_blank),
             _ => {}
         }
     }
     custom_title.or(ai_title)
 }
 
-fn string_field(record: &serde_json::Value, key: &str) -> Option<String> {
-    let value = record.get(key)?.as_str()?.trim();
-    (!value.is_empty()).then(|| value.to_string())
+/// `value` trimmed, `None` when nothing is left.
+fn non_blank(value: String) -> Option<String> {
+    let trimmed = value.trim();
+    (!trimmed.is_empty()).then(|| trimmed.to_string())
 }
 
 /// What one user record of a transcript holds, once Claude's own are set aside.
@@ -248,12 +246,12 @@ enum UserTurn {
 fn first_typed_prompt(path: &Path) -> Option<String> {
     let head = File::open(path).ok()?.take(TRANSCRIPT_HEAD_BYTES);
     let mut user_records = records(BufReader::new(head))
-        .filter(|record| record_type(record) == Some(USER_RECORD))
+        .filter(|record: &TranscriptRecord| record.kind.as_deref() == Some(USER_RECORD))
         .peekable();
     let is_headless = user_records
         .peek()?
-        .get("entrypoint")
-        .and_then(serde_json::Value::as_str)
+        .entrypoint
+        .as_deref()
         .is_some_and(|entrypoint| entrypoint.starts_with(HEADLESS_ENTRYPOINT_PREFIX));
     if is_headless {
         return None;
@@ -272,17 +270,14 @@ fn first_typed_prompt(path: &Path) -> Option<String> {
 }
 
 /// What the person put into one user record, `None` for a record Claude wrote
-/// itself (see [`SYNTHETIC_RECORD_FLAGS`] and [`SYNTHETIC_PROMPT_MARKERS`]) or
-/// one carrying a tool's result.
-fn user_turn(record: &serde_json::Value) -> Option<UserTurn> {
-    let is_synthetic_record = SYNTHETIC_RECORD_FLAGS
-        .iter()
-        .any(|flag| record.get(flag).and_then(serde_json::Value::as_bool) == Some(true));
-    if is_synthetic_record {
+/// itself (flagged, or see [`SYNTHETIC_PROMPT_MARKERS`]) or one carrying a
+/// tool's result.
+fn user_turn(record: &TranscriptRecord) -> Option<UserTurn> {
+    if record.is_flagged_synthetic() {
         return None;
     }
 
-    let text = typed_text(record.get("message")?.get("content")?)?;
+    let text = typed_text(record.message.as_ref()?.content.as_ref()?)?;
     let is_tagged = text.starts_with('<');
     if is_tagged {
         if let Some(name) = tag_content(text, COMMAND_NAME_TAG) {
@@ -312,22 +307,24 @@ fn user_turn(record: &serde_json::Value) -> Option<UserTurn> {
 /// A user message's text, trimmed: the string itself, or the first text part
 /// of a part list. `None` for a list carrying a tool's result, which Claude
 /// records as a user turn.
-fn typed_text(content: &serde_json::Value) -> Option<&str> {
-    if let Some(text) = content.as_str() {
-        return Some(text.trim());
-    }
-
-    let parts = content.as_array()?;
-    let is_tool_result = parts
-        .iter()
-        .any(|part| record_type(part) == Some(TOOL_RESULT_PART));
+fn typed_text(content: &MessageContent) -> Option<&str> {
+    let parts = match content {
+        MessageContent::Text(text) => return Some(text.trim()),
+        MessageContent::Parts(parts) => parts,
+    };
+    let known_parts = || {
+        parts.iter().filter_map(|part| match part {
+            Lenient::Known(part) => Some(part),
+            Lenient::Other(_) => None,
+        })
+    };
+    let is_tool_result = known_parts().any(|part| part.kind.as_deref() == Some(TOOL_RESULT_PART));
     if is_tool_result {
         return None;
     }
-    parts
-        .iter()
-        .filter(|part| record_type(part) == Some(TEXT_PART))
-        .find_map(|part| part.get(TEXT_PART)?.as_str())
+    known_parts()
+        .filter(|part| part.kind.as_deref() == Some(TEXT_PART))
+        .find_map(|part| part.text.as_deref())
         .map(str::trim)
 }
 
@@ -419,13 +416,8 @@ pub(super) fn codex_titles(index: &Path) -> HashMap<String, String> {
     let Ok(file) = File::open(index) else {
         return HashMap::new();
     };
-    records(BufReader::new(file))
-        .filter_map(|record| {
-            Some((
-                string_field(&record, "id")?,
-                string_field(&record, "thread_name")?,
-            ))
-        })
+    records::<ThreadNameRecord>(BufReader::new(file))
+        .filter_map(|record| Some((non_blank(record.id)?, non_blank(record.thread_name)?)))
         .collect()
 }
 
