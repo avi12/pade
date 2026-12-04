@@ -5,7 +5,8 @@ use serde::Deserialize;
 const HTTPS_SCHEME: &str = "https://";
 
 /// A release version, `major.minor.patch`, ordered the way releases are.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
+#[serde(try_from = "String")]
 pub(super) struct Version {
     pub(super) major: u64,
     pub(super) minor: u64,
@@ -34,12 +35,36 @@ impl std::fmt::Display for Version {
     }
 }
 
+impl TryFrom<String> for Version {
+    type Error = &'static str;
+
+    fn try_from(text: String) -> Result<Self, Self::Error> {
+        Self::parse(&text).ok_or("not a major.minor.patch version")
+    }
+}
+
+/// An https release page.
+#[derive(Deserialize)]
+#[serde(try_from = "String")]
+struct HttpsUrl(String);
+
+impl TryFrom<String> for HttpsUrl {
+    type Error = &'static str;
+
+    fn try_from(url: String) -> Result<Self, Self::Error> {
+        if !url.starts_with(HTTPS_SCHEME) {
+            return Err("not an https URL");
+        }
+        Ok(Self(url))
+    }
+}
+
 /// The manifest as the repository hosts it.
 #[derive(Deserialize)]
 struct Manifest {
-    version: String,
+    version: Version,
     #[serde(rename = "releaseUrl")]
-    release_url: String,
+    release_url: HttpsUrl,
 }
 
 /// A release newer than the running one, and the page to install it from.
@@ -53,10 +78,9 @@ pub(super) struct Offer {
 /// names a newer version and an https release page.
 pub(super) fn offer_from(manifest: &str, current: Version) -> Option<Offer> {
     let manifest: Manifest = serde_json::from_str(manifest).ok()?;
-    let version = Version::parse(&manifest.version)?;
-    let is_offered = version > current && manifest.release_url.starts_with(HTTPS_SCHEME);
+    let is_offered = manifest.version > current;
     is_offered.then_some(Offer {
-        version,
-        release_url: manifest.release_url,
+        version: manifest.version,
+        release_url: manifest.release_url.0,
     })
 }
