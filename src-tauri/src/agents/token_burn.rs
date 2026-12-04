@@ -39,6 +39,7 @@ use crate::agents::running_model::pacing_control::EpochMilliseconds;
 use crate::agents::running_model::{modified_milliseconds, timestamp_milliseconds};
 use crate::agents::session_context::{claude_session_log, LogLine, TokenUsage, SYNTHETIC_MODEL};
 use crate::util::lenient::{known_or_none, read_as};
+use crate::util::map_concurrently;
 use crate::util::validated::Identifier;
 
 /// The folder beside a transcript (named by its conversation) that holds its
@@ -144,20 +145,44 @@ pub(crate) async fn session_token_usage(
 /// once, summed per model - its own transcript, then each subagent's that was
 /// written in the window.
 fn session_usage(log: &Path, since: u64) -> SessionTokenUsage {
-    let mut tally = Tally::default();
-    let own = if is_written_since(log, since) {
-        tally.count(transcript_replies(log, since))
-    } else {
-        Vec::new()
-    };
-    let subagents = subagent_transcripts(log)
+    let own_transcript = is_written_since(log, since).then(|| log.to_path_buf());
+    let written: Vec<(String, Option<u64>, PathBuf)> = subagent_transcripts(log)
         .into_iter()
         .filter_map(|(id, transcript)| {
             let written_at = modified_milliseconds(&transcript);
-            if written_at.is_some_and(|written_at| written_at < since) {
-                return None;
-            }
-            let usage = tally.count(transcript_replies(&transcript, since));
+            let is_older = written_at.is_some_and(|written_at| written_at < since);
+            (!is_older).then_some((id, written_at, transcript))
+        })
+        .collect();
+    // The transcripts are read side by side and tallied one after another: which
+    // of two transcripts a repeated reply counts for depends on the order.
+    let transcripts: Vec<&Path> = own_transcript
+        .as_deref()
+        .into_iter()
+        .chain(
+            written
+                .iter()
+                .map(|(_, _, transcript)| transcript.as_path()),
+        )
+        .collect();
+    let mut replies = map_concurrently(&transcripts, |transcript| {
+        transcript_replies(transcript, since)
+    })
+    .into_iter();
+
+    let mut tally = Tally::default();
+    let own = if own_transcript.is_some() {
+        replies
+            .next()
+            .map_or_default(|replies| tally.count(replies))
+    } else {
+        Vec::new()
+    };
+    let subagents = written
+        .into_iter()
+        .zip(replies)
+        .filter_map(|((id, written_at, transcript), replies)| {
+            let usage = tally.count(replies);
             (!usage.is_empty()).then(|| SubagentTokenUsage {
                 description: subagent_description(&transcript),
                 written_at: written_at.unwrap_or(since),
