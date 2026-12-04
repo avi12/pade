@@ -21,7 +21,7 @@ use serde::Serialize;
 
 use self::manifests::MANIFESTS;
 use crate::util::validated::PathText;
-use crate::util::is_noise_directory;
+use crate::util::{is_noise_directory, map_concurrently};
 
 /// One runnable task: a display `name` and the shell `command` that runs it.
 #[derive(Serialize)]
@@ -101,11 +101,14 @@ fn list_tasks(root: &Path) -> Result<Vec<TaskGroup>, String> {
             root.display()
         ));
     }
-    let mut groups = Vec::new();
-    for directory in manifest_directories(root) {
-        collect_group(root, &directory, &mut groups);
-    }
-    Ok(groups)
+    let directories = manifest_directories(root);
+    // One listing, a stat per file and the manifest reads: the disk is waited on.
+    let groups = map_concurrently(&directories, |directory| {
+        let mut groups = Vec::new();
+        collect_group(root, directory, &mut groups);
+        groups
+    });
+    Ok(groups.into_iter().flatten().collect())
 }
 
 /// Describe every manifest understood by [`tasks_list`], in discovery order.
