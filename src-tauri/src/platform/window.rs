@@ -7,6 +7,7 @@
 //! a window that loads the app with the right query. New windows clone the main
 //! window's sizing/decorations so they feel identical.
 
+pub(crate) mod label;
 pub(crate) mod order;
 #[cfg(test)]
 mod tests;
@@ -14,7 +15,11 @@ pub(crate) mod theme;
 
 use self::order::order_key;
 use self::theme::surface_for;
+use crate::platform::window_handoff::{session_ids, HandoffPayload};
+use crate::terminal::requests::PathOrBlank;
+use crate::util::validated::{Identifier, PathText};
 use crate::util::{comparable_path, same_path};
+use serde::Deserialize;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Mutex;
@@ -41,9 +46,6 @@ const SPAWNED_LABEL_PREFIX: &str = "w-";
 /// brings the open one up. `capabilities/default.json` lists it by this name
 /// beside `main` and `w-*`, so it gets the same permissions.
 const DASHBOARD_LABEL: &str = "dashboard";
-
-/// The `mode` a window spawned to receive a hand-off asks for.
-const HANDOFF_MODE: &str = "handoff";
 
 /// The frontend event carrying an OS theme flip's authoritative scheme.
 pub(crate) const THEME_CHANGED_EVENT: &str = "theme://changed";
@@ -203,8 +205,9 @@ fn bring_to_front(window: &WebviewWindow) -> bool {
 pub(crate) fn window_register_project(
     window: WebviewWindow,
     state: tauri::State<WindowProjects>,
-    path: String,
+    path: PathOrBlank,
 ) {
+    let path = String::from(path);
     let previous = state.projects.lock().ok().and_then(|mut projects| {
         // Stored verbatim so the switcher's "Open windows" list can show the real
         // path/name; comparison normalizes on read (see `window_focus_project`).
@@ -224,9 +227,9 @@ pub(crate) fn window_focus_project(
     app: AppHandle,
     window: WebviewWindow,
     state: tauri::State<WindowProjects>,
-    path: String,
+    path: PathText,
 ) -> bool {
-    let target = comparable_path(&path);
+    let target = comparable_path(path.as_str());
     let current_label = window.label();
     let candidates: Vec<String> = {
         let Ok(projects) = state.projects.lock() else {
@@ -258,8 +261,19 @@ pub(crate) fn window_focus_project(
 /// unique per app run; a simple atomic is enough and needs no dependency.
 static NEXT_WINDOW_SEQUENCE: AtomicU32 = AtomicU32::new(1);
 
+/// The `mode` a new window is asked for - the frontend's `WindowMode`.
+#[derive(Deserialize, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum WindowMode {
+    Empty,
+    Temp,
+    Open,
+    Dashboard,
+    Handoff,
+}
+
 /// The launch intents a spawned window can carry. One authoritative home for the
-/// mode literals and the `w=` query strings the frontend router reads.
+/// `w=` query strings the frontend router reads.
 enum LaunchMode<'path> {
     Empty,
     Temp,
@@ -274,18 +288,17 @@ impl<'path> LaunchMode<'path> {
     /// Resolve the requested `mode` + optional `path` into a launch intent. A
     /// present `path` means "open that project" - taking a hand-off there when
     /// the mode asks for one.
-    fn resolve(mode: &str, path: Option<&'path str>) -> Self {
+    fn resolve(mode: WindowMode, path: Option<&'path str>) -> Self {
         if let Some(path) = path {
-            let is_handoff_mode = mode == HANDOFF_MODE;
-            if is_handoff_mode {
+            if mode == WindowMode::Handoff {
                 return Self::Handoff(path);
             }
             return Self::Open(path);
         }
         match mode {
-            "temp" => Self::Temp,
-            "dashboard" => Self::Dashboard,
-            _ => Self::Empty,
+            WindowMode::Temp => Self::Temp,
+            WindowMode::Dashboard => Self::Dashboard,
+            WindowMode::Empty | WindowMode::Open | WindowMode::Handoff => Self::Empty,
         }
     }
 
@@ -324,8 +337,7 @@ impl<'path> LaunchMode<'path> {
 }
 
 /// Spawn a new PADE window loading the app with a `w=` query describing what to
-/// boot into. `mode` is `"empty"` | `"temp"` | `"dashboard"`; a present `path`
-/// opens that project. The dashboard is one window: asking again focuses it.
+/// boot into. A present `path` opens that project. The dashboard is one window: asking again focuses it.
 ///
 /// **`async` is load-bearing on Windows.** Tauri runs a synchronous command *on the
 /// event loop thread*, and building a webview window blocks that thread waiting for
@@ -343,18 +355,18 @@ impl<'path> LaunchMode<'path> {
 pub(crate) async fn window_create(
     app: AppHandle,
     window: WebviewWindow,
-    mode: String,
-    path: Option<String>,
-    sessions: Option<Vec<String>>,
-    payload: Option<String>,
+    mode: WindowMode,
+    path: Option<PathText>,
+    sessions: Option<Vec<Identifier>>,
+    payload: Option<HandoffPayload>,
 ) -> Result<(), String> {
-    let launch = LaunchMode::resolve(&mode, path.as_deref());
+    let launch = LaunchMode::resolve(mode, path.as_ref().map(PathText::as_str));
     let label = launch.label();
     if let Some(open) = app.get_webview_window(&label) {
         bring_to_front(&open);
         return Ok(());
     }
-    let handed_sessions = sessions.unwrap_or_default();
+    let handed_sessions = session_ids(sessions.unwrap_or_default());
     let is_handoff = matches!(launch, LaunchMode::Handoff(_));
     if is_handoff {
         crate::platform::window_handoff::hand_off(

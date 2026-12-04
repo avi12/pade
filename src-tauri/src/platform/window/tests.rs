@@ -1,6 +1,6 @@
 use crate::platform::window::order::{cycled_index, order_key, window_sort_key, CycleDirection};
 use crate::platform::window::{
-    labels_to_recreate, reserve_sequences_past, LaunchMode, NEXT_WINDOW_SEQUENCE,
+    labels_to_recreate, reserve_sequences_past, LaunchMode, WindowMode, NEXT_WINDOW_SEQUENCE,
 };
 
 #[test]
@@ -73,11 +73,20 @@ fn cycling_wraps_around_at_both_ends() {
 
 #[test]
 fn a_path_always_opens_that_project_whatever_the_mode() {
-    assert_eq!(LaunchMode::resolve("temp", None).query(), "w=temp");
-    assert_eq!(LaunchMode::resolve("empty", None).query(), "w=empty");
-    assert_eq!(LaunchMode::resolve("anything", None).query(), "w=empty");
     assert_eq!(
-        LaunchMode::resolve("temp", Some(r"C:\my project")).query(),
+        LaunchMode::resolve(WindowMode::Temp, None).query(),
+        "w=temp"
+    );
+    assert_eq!(
+        LaunchMode::resolve(WindowMode::Empty, None).query(),
+        "w=empty"
+    );
+    assert_eq!(
+        LaunchMode::resolve(WindowMode::Open, None).query(),
+        "w=empty"
+    );
+    assert_eq!(
+        LaunchMode::resolve(WindowMode::Temp, Some(r"C:\my project")).query(),
         "w=open&path=C%3A%5Cmy%20project"
     );
 }
@@ -85,18 +94,22 @@ fn a_path_always_opens_that_project_whatever_the_mode() {
 #[test]
 fn a_handoff_window_boots_its_own_route_only_with_a_project() {
     assert_eq!(
-        LaunchMode::resolve("handoff", Some(r"C:\work")).query(),
+        LaunchMode::resolve(WindowMode::Handoff, Some(r"C:\work")).query(),
         "w=handoff&path=C%3A%5Cwork"
     );
-    assert_eq!(LaunchMode::resolve("handoff", None).query(), "w=empty");
+    assert_eq!(
+        LaunchMode::resolve(WindowMode::Handoff, None).query(),
+        "w=empty"
+    );
 }
 
 #[test]
 fn the_dashboard_always_takes_its_one_label() {
-    let dashboard = LaunchMode::resolve("dashboard", None);
+    let dashboard = LaunchMode::resolve(WindowMode::Dashboard, None);
     assert_eq!(dashboard.query(), "w=dashboard");
     assert_eq!(dashboard.label(), dashboard.label());
-    assert!(LaunchMode::resolve("empty", None).label().starts_with("w-"));
+    let empty = LaunchMode::resolve(WindowMode::Empty, None);
+    assert!(empty.label().starts_with("w-"));
     assert!(dashboard.has_browser_zoom());
-    assert!(!LaunchMode::resolve("empty", None).has_browser_zoom());
+    assert!(!empty.has_browser_zoom());
 }

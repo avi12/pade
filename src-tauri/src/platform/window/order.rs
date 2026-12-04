@@ -1,5 +1,6 @@
 //! The order windows are listed, reordered and cycled through, and focusing one by label or relative position.
 
+use crate::platform::window::label::WindowLabel;
 use crate::platform::window::{
     bring_to_front, broadcast_windows_changed, WindowProjects, MAIN_WINDOW_LABEL,
     SPAWNED_LABEL_PREFIX,
@@ -62,10 +63,10 @@ fn sorted_live_labels(app: &AppHandle, state: &WindowProjects) -> Vec<String> {
 pub(crate) fn window_reorder(
     app: AppHandle,
     state: tauri::State<WindowProjects>,
-    labels: Vec<String>,
+    labels: Vec<WindowLabel>,
 ) {
     if let Ok(mut order) = state.order.lock() {
-        *order = labels;
+        *order = labels.into_iter().map(String::from).collect();
     }
     broadcast_windows_changed(&app);
 }
@@ -149,7 +150,7 @@ pub(crate) fn window_list(
 /// Focus a specific open PADE window by label - the switcher's "Open windows"
 /// rows. Returns true when that window existed and took focus.
 #[tauri::command]
-pub(crate) fn window_focus_label(app: AppHandle, label: String) -> bool {
+pub(crate) fn window_focus_label(app: AppHandle, label: WindowLabel) -> bool {
     app.get_webview_window(&label)
         .is_some_and(|target| bring_to_front(&target))
 }

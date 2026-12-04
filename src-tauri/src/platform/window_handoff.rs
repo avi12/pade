@@ -16,8 +16,11 @@ use std::sync::Mutex;
 
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 
+use crate::platform::window::label::WindowLabel;
 use crate::terminal::pty::transfer_sessions;
 use crate::terminal::pty_host::client::HostClient;
+use crate::terminal::requests::{check_length, checked_text};
+use crate::util::validated::{Identifier, Refusal};
 
 /// The event a receiving window takes its parked hand-offs on.
 const HANDOFF_EVENT: &str = "window://handoff";
@@ -26,6 +29,22 @@ const HANDOFF_EVENT: &str = "window://handoff";
 const MAXIMUM_HANDOFF_BYTES: usize = 64 * 1024;
 /// How many hand-offs may wait for one window before it takes them.
 const MAXIMUM_PARKED_HANDOFFS: usize = 16;
+
+fn check_handoff_payload(payload: &str) -> Result<(), Refusal> {
+    check_length(payload, MAXIMUM_HANDOFF_BYTES)
+}
+
+checked_text!(
+    /// The webview's own description of what it hands off, opaque here.
+    #[derive(Default)]
+    HandoffPayload,
+    check_handoff_payload
+);
+
+/// The session ids as the PTY host takes them.
+pub(crate) fn session_ids(sessions: Vec<Identifier>) -> Vec<String> {
+    sessions.into_iter().map(String::from).collect()
+}
 
 /// Hand-off payloads waiting for their receiving window, keyed by its label.
 #[derive(Default, Debug)]
@@ -39,15 +58,11 @@ pub(crate) async fn hand_off(
     from: &str,
     to: &str,
     sessions: &[String],
-    payload: String,
+    payload: HandoffPayload,
 ) -> Result<(), String> {
-    let is_payload_too_large = payload.len() > MAXIMUM_HANDOFF_BYTES;
-    if is_payload_too_large {
-        return Err("hand-off exceeds its size limit".into());
-    }
     let host = app.state::<HostClient>();
     transfer_sessions(&host, from, to, sessions).await?;
-    let is_parked = park(app, to, payload)?;
+    let is_parked = park(app, to, payload.into())?;
     if !is_parked {
         transfer_sessions(&host, to, from, sessions).await?;
         return Err("the receiving window has too many hand-offs waiting".into());
@@ -85,17 +100,18 @@ pub(crate) async fn undo_hand_off(app: &AppHandle, from: &str, to: &str, session
 pub(crate) async fn window_hand_off(
     app: AppHandle,
     window: WebviewWindow,
-    to: String,
-    sessions: Vec<String>,
-    payload: String,
+    to: WindowLabel,
+    sessions: Vec<Identifier>,
+    payload: HandoffPayload,
 ) -> Result<bool, String> {
-    let is_other_open_window = to != window.label() && app.get_webview_window(&to).is_some();
+    let to: &str = &to;
+    let is_other_open_window = to != window.label() && app.get_webview_window(to).is_some();
     if !is_other_open_window {
         return Ok(false);
     }
-    hand_off(&app, window.label(), &to, &sessions, payload).await?;
-    let _ = app.emit_to(to.as_str(), HANDOFF_EVENT, ());
-    if let Some(target) = app.get_webview_window(&to) {
+    hand_off(&app, window.label(), to, &session_ids(sessions), payload).await?;
+    let _ = app.emit_to(to, HANDOFF_EVENT, ());
+    if let Some(target) = app.get_webview_window(to) {
         let _ = target.unminimize();
         let _ = target.set_focus();
     }

@@ -1,7 +1,9 @@
 //! OS integrations - reveal a project in the system file manager or a terminal,
 //! open a URL in the default browser, or restart PADE.
 
+use crate::terminal::requests::checked_text;
 use crate::util;
+use crate::util::validated::{PathText, Refusal};
 use std::path::Path;
 use std::process::Command;
 use tauri::AppHandle;
@@ -14,9 +16,7 @@ pub(crate) fn restart(app: AppHandle) {
     app.request_restart();
 }
 
-/// Open a URL in the default browser. Only http(s) schemes are allowed - this is
-/// the one seam that hands a string to the OS, so we refuse anything that isn't a
-/// plain web URL (no `file:`, `javascript:`, custom handlers, etc.).
+/// Open a URL in the default browser.
 ///
 /// Hands the URL to the platform opener (`ShellExecute` / `open` / `xdg-open`) via
 /// the Tauri opener plugin, which passes it through untouched. Shelling out to
@@ -24,18 +24,30 @@ pub(crate) fn restart(app: AppHandle) {
 /// has several (`?code=true&client_id=…`) - split it into commands, so the browser
 /// only ever received the URL up to the first `&`.
 #[tauri::command]
-pub(crate) async fn open_url(app: AppHandle, url: String) -> Result<(), String> {
-    let is_web_url = WEB_URL_SCHEMES.iter().any(|scheme| url.starts_with(scheme));
-    if !is_web_url {
-        return Err("only http(s) URLs may be opened".into());
-    }
+pub(crate) async fn open_url(app: AppHandle, url: WebUrl) -> Result<(), String> {
     app.opener()
-        .open_url(url, None::<&str>)
+        .open_url(String::from(url), None::<&str>)
         .map_err(|error| error.to_string())
 }
 
 /// The only URL prefixes [`open_url`] hands to the OS.
 const WEB_URL_SCHEMES: [&str; 2] = ["https://", "http://"];
+
+/// This is the one seam that hands a string to the OS, so anything that isn't a
+/// plain web URL is refused (no `file:`, `javascript:`, custom handlers, etc.).
+fn check_web_url(url: &str) -> Result<(), Refusal> {
+    let is_web_url = WEB_URL_SCHEMES.iter().any(|scheme| url.starts_with(scheme));
+    if !is_web_url {
+        return Err(Refusal::ForbiddenCharacter);
+    }
+    Ok(())
+}
+
+checked_text!(
+    /// An http(s) URL, passed on exactly as written.
+    WebUrl,
+    check_web_url
+);
 
 /// The platform file manager's launcher: Explorer, Finder (via `open`), or the
 /// desktop's default through `xdg-open`.
@@ -49,9 +61,9 @@ const FILE_MANAGER: &str = if cfg!(windows) {
 
 /// Open `path` in the platform file manager.
 #[tauri::command]
-pub(crate) async fn open_in_explorer(path: String) -> Result<(), String> {
+pub(crate) async fn open_in_explorer(path: PathText) -> Result<(), String> {
     Command::new(FILE_MANAGER)
-        .arg(&path)
+        .arg(path.as_str())
         .spawn()
         .map(|_| ())
         .map_err(|error| error.to_string())
@@ -60,8 +72,8 @@ pub(crate) async fn open_in_explorer(path: String) -> Result<(), String> {
 /// Show `path` selected in the platform file manager without opening it - the
 /// safe way to surface a binary, since an `.exe` handed to Explorer would run.
 #[tauri::command]
-pub(crate) async fn reveal_in_explorer(path: String) -> Result<(), String> {
-    let target = Path::new(&path);
+pub(crate) async fn reveal_in_explorer(path: PathText) -> Result<(), String> {
+    let target = Path::new(path.as_str());
     if !target.exists() {
         return Err(format!("{path} no longer exists"));
     }
@@ -101,8 +113,8 @@ fn reveal_command(target: &Path) -> Command {
 /// Open a terminal rooted at `path`. Prefers Windows Terminal, falling back to
 /// the classic console; Terminal.app on macOS; `x-terminal-emulator` on Linux.
 #[tauri::command]
-pub(crate) async fn open_in_terminal(path: String) -> Result<(), String> {
-    let directory = std::fs::canonicalize(&path).map_err(|error| error.to_string())?;
+pub(crate) async fn open_in_terminal(path: PathText) -> Result<(), String> {
+    let directory = std::fs::canonicalize(path.as_str()).map_err(|error| error.to_string())?;
     if !directory.is_dir() {
         return Err("terminal path must be an existing directory".into());
     }

@@ -7,13 +7,25 @@
 //! → Stitch) is surfaced first, the rest follow as general design tools. Adding
 //! one is a single `REGISTRY` entry (DRY); nothing else hard-codes a product.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindowBuilder};
 
 use crate::agents::{ID_ANTIGRAVITY, ID_CLAUDE};
+use crate::util::validated::Identifier;
+
+/// The products in the roster - the closed set `design_open` accepts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum DesignToolId {
+    Claude,
+    Stitch,
+    #[serde(rename = "v0")]
+    VercelV0,
+    FigmaMake,
+}
 
 struct DesignDefinition {
-    id: &'static str,
+    id: DesignToolId,
     label: &'static str,
     /// Vendor, shown as a subtle tag next to the name.
     vendor: &'static str,
@@ -28,28 +40,28 @@ struct DesignDefinition {
 /// Known AI design/UI-generation products, Claude first.
 const REGISTRY: &[DesignDefinition] = &[
     DesignDefinition {
-        id: "claude",
+        id: DesignToolId::Claude,
         label: "Claude",
         vendor: "Anthropic",
         url: "https://claude.ai/new",
         agents: &[ID_CLAUDE],
     },
     DesignDefinition {
-        id: "stitch",
+        id: DesignToolId::Stitch,
         label: "Stitch",
         vendor: "Google",
         url: "https://stitch.withgoogle.com",
         agents: &[ID_ANTIGRAVITY],
     },
     DesignDefinition {
-        id: "v0",
+        id: DesignToolId::VercelV0,
         label: "v0",
         vendor: "Vercel",
         url: "https://v0.app",
         agents: &[],
     },
     DesignDefinition {
-        id: "figma-make",
+        id: DesignToolId::FigmaMake,
         label: "Figma Make",
         vendor: "Figma",
         url: "https://www.figma.com/make",
@@ -60,7 +72,7 @@ const REGISTRY: &[DesignDefinition] = &[
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct DesignTool {
-    id: String,
+    id: DesignToolId,
     label: String,
     vendor: String,
     url: String,
@@ -72,11 +84,11 @@ pub(crate) struct DesignTool {
 /// The curated roster, ranked for the active `agent`: the vendor-matched tool is
 /// pinned first (and flagged), the rest keep registry order.
 #[tauri::command]
-pub(crate) fn design_tools(agent: String) -> Vec<DesignTool> {
+pub(crate) fn design_tools(agent: Identifier) -> Vec<DesignTool> {
     let mut tools: Vec<DesignTool> = REGISTRY
         .iter()
         .map(|definition| DesignTool {
-            id: definition.id.into(),
+            id: definition.id,
             label: definition.label.into(),
             vendor: definition.vendor.into(),
             url: definition.url.into(),
@@ -91,12 +103,17 @@ pub(crate) fn design_tools(agent: String) -> Vec<DesignTool> {
 #[cfg(test)]
 mod tests {
     use crate::agents::{ID_ANTIGRAVITY, ID_CODEX};
-    use crate::platform::design::design_tools;
+    use crate::platform::design::{design_tools, DesignTool, DesignToolId};
+    use crate::util::validated::Identifier;
+
+    fn tools_for(agent: &str) -> Vec<DesignTool> {
+        design_tools(Identifier::try_from(agent.to_string()).expect("an agent id"))
+    }
 
     #[test]
     fn the_active_agents_vendor_tool_is_pinned_first_and_flagged() {
-        let tools = design_tools(ID_ANTIGRAVITY.to_string());
-        assert_eq!(tools[0].id, "stitch");
+        let tools = tools_for(ID_ANTIGRAVITY);
+        assert_eq!(tools[0].id, DesignToolId::Stitch);
         assert!(tools[0].is_recommended);
         assert!(tools[1..].iter().all(|tool| !tool.is_recommended));
 
@@ -106,11 +123,14 @@ mod tests {
 
     #[test]
     fn an_agent_with_no_vendor_tool_keeps_registry_order() {
-        let ids: Vec<String> = design_tools(ID_CODEX.to_string())
+        let ids: Vec<DesignToolId> = tools_for(ID_CODEX)
             .into_iter()
             .map(|tool| tool.id)
             .collect();
-        assert_eq!(ids, ["claude", "stitch", "v0", "figma-make"]);
+        assert_eq!(
+            serde_json::to_value(ids).expect("serializes"),
+            serde_json::json!(["claude", "stitch", "v0", "figma-make"])
+        );
     }
 }
 
@@ -130,10 +150,10 @@ const DESIGN_WINDOW_TITLE: &str = "Design · PADE";
 const DESIGN_WINDOW_SIZE: (f64, f64) = (1100.0, 820.0);
 const DESIGN_WINDOW_MINIMUM_SIZE: (f64, f64) = (480.0, 480.0);
 
-/// Open a registry-selected design tool. The renderer supplies only its opaque id,
+/// Open a registry-selected design tool. The renderer supplies only its id,
 /// so it cannot navigate the application-branded webview to an arbitrary origin.
 #[tauri::command]
-pub(crate) async fn design_open(app: AppHandle, id: String) -> Result<(), String> {
+pub(crate) async fn design_open(app: AppHandle, id: DesignToolId) -> Result<(), String> {
     let definition = REGISTRY
         .iter()
         .find(|definition| definition.id == id)

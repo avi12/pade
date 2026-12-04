@@ -82,20 +82,16 @@ pub(crate) fn disarm(label: &str) {
 /// manual-restart behavior.
 #[cfg(not(windows))]
 #[tauri::command]
-pub fn recovery_arm(_window: WebviewWindow, _url: String) {}
+pub fn recovery_arm(_window: WebviewWindow, _url: tauri::Url) {}
 
 /// Arm crash auto-recovery for the calling window (see the non-Windows stub's
 /// doc for the contract; this is the working half).
 #[cfg(windows)]
 #[tauri::command]
-pub(crate) fn recovery_arm(window: WebviewWindow, url: String) {
+pub(crate) fn recovery_arm(window: WebviewWindow, url: tauri::Url) {
     use tauri::Manager;
 
     let label = window.label().to_string();
-    let Ok(url) = tauri::Url::parse(&url) else {
-        eprintln!("webview crash recovery: unparseable url from {label}");
-        return;
-    };
     let Ok(mut armed_addresses) = ARMED_ADDRESSES.lock() else {
         eprintln!("webview crash recovery not armed for {label}: its registry is poisoned");
         return;

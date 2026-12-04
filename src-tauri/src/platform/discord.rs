@@ -17,6 +17,8 @@ use std::thread;
 use serde_json::{json, Value};
 use tauri::State;
 
+use crate::terminal::requests::{check_length, checked_text};
+use crate::util::validated::Refusal;
 use crate::util::{now_milliseconds, since_unix_epoch};
 
 /// PADE's **public** Discord application (client) id - the VS-Code-extension model:
@@ -453,18 +455,31 @@ fn socket_directories() -> Vec<std::path::PathBuf> {
 #[tauri::command]
 pub(crate) fn discord_set_activity(
     presence: State<DiscordState>,
-    details: Option<String>,
-    state: Option<String>,
-    image: Option<String>,
-    caption: Option<String>,
+    details: Option<ActivityText>,
+    state: Option<ActivityText>,
+    image: Option<ActivityText>,
+    caption: Option<ActivityText>,
 ) -> Result<(), String> {
     presence.dispatch(Command::Set(OwnedActivity {
-        details,
-        state,
-        image,
-        caption,
+        details: details.map(String::from),
+        state: state.map(String::from),
+        image: image.map(String::from),
+        caption: caption.map(String::from),
     }))
 }
+
+/// Far past what Discord displays, so only a malformed call is refused.
+const MAXIMUM_ACTIVITY_TEXT_BYTES: usize = 4096;
+
+fn check_activity_text(text: &str) -> Result<(), Refusal> {
+    check_length(text, MAXIMUM_ACTIVITY_TEXT_BYTES)
+}
+
+checked_text!(
+    /// One line or art-asset key of the rich presence.
+    ActivityText,
+    check_activity_text
+);
 
 /// Clear PADE's rich presence, keeping the connection for a later re-enable.
 #[tauri::command]
