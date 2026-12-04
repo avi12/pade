@@ -6,6 +6,7 @@
 //! clobbered. A branch that has diverged from its upstream (no fast-forward
 //! possible) surfaces git's own error verbatim through `run_git`.
 
+use crate::util::validated::PathText;
 use serde::Serialize;
 
 use crate::vcs::run_git;
@@ -66,7 +67,8 @@ fn is_already_up_to_date(pull_output: &str) -> bool {
 // fetch takes - a synchronous command would run it on the MAIN thread and freeze
 // the window, and a wait that long shouldn't tie up an async worker either.
 #[tauri::command]
-pub(crate) async fn vcs_pull(cwd: String) -> Result<PullOutcome, String> {
+pub(crate) async fn vcs_pull(cwd: PathText) -> Result<PullOutcome, String> {
+    let cwd = String::from(cwd);
     tauri::async_runtime::spawn_blocking(move || fast_forward_pull(&cwd))
         .await
         .map_err(|error| error.to_string())?

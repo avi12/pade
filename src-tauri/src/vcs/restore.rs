@@ -1,11 +1,12 @@
 //! Restore a version - natural-language query → ranked commits → checkout.
 
+use crate::util::validated::{CommitSha, PathText};
+use crate::vcs::log::CommitLimit;
+use crate::workspace::arguments::OptionalText;
 use serde::Serialize;
 
 use crate::util::since_unix_epoch;
-use crate::vcs::{
-    commit_header_format, run_git, validate_object_id, CommitHeader, FIELD_SEPARATOR,
-};
+use crate::vcs::{commit_header_format, run_git, CommitHeader, FIELD_SEPARATOR};
 
 /// A commit ranked against a natural-language restore query: the Log view's
 /// header fields plus a relevance `score`.
@@ -109,11 +110,12 @@ fn parse_days_ago(query: &str) -> Option<u64> {
 /// Returns all candidates, best score first, ties keeping git-log recency order.
 #[tauri::command]
 pub(crate) async fn vcs_restore_candidates(
-    cwd: String,
-    query: String,
-    limit: Option<u32>,
+    cwd: PathText,
+    query: OptionalText,
+    limit: Option<CommitLimit>,
 ) -> Result<Vec<RestoreCandidate>, String> {
-    let candidate_limit = limit.unwrap_or(DEFAULT_CANDIDATE_LIMIT);
+    let cwd = String::from(cwd);
+    let candidate_limit = limit.map_or(DEFAULT_CANDIDATE_LIMIT, |limit| limit.0);
     // %ct is the committer unix timestamp, used for time-hint scoring.
     let format = format!(
         "--pretty=format:{}{FIELD_SEPARATOR}%ct",
@@ -121,8 +123,8 @@ pub(crate) async fn vcs_restore_candidates(
     );
     let raw = run_git(&cwd, &["log", &format!("-n{candidate_limit}"), &format])?;
 
-    let query_tokens = tokenize(&query);
-    let window = time_hint_window(&query, since_unix_epoch().as_secs());
+    let query_tokens = tokenize(query.as_ref());
+    let window = time_hint_window(query.as_ref(), since_unix_epoch().as_secs());
 
     let mut candidates: Vec<RestoreCandidate> = raw
         .lines()
@@ -172,8 +174,9 @@ fn subject_match_ratio(subject: &str, query_tokens: &[String]) -> f32 {
 /// Creates (or re-enters) `pade/restore-<shortsha>` pointing at `sha` - never
 /// touches the working tree with `reset --hard`. Returns the branch name.
 #[tauri::command]
-pub(crate) async fn vcs_restore_checkout(cwd: String, sha: String) -> Result<String, String> {
-    let sha = validate_object_id(&sha)?;
+pub(crate) async fn vcs_restore_checkout(cwd: PathText, sha: CommitSha) -> Result<String, String> {
+    let cwd = String::from(cwd);
+    let sha = sha.as_str();
     let short = run_git(&cwd, &["rev-parse", "--short", "--end-of-options", sha])?
         .trim()
         .to_string();

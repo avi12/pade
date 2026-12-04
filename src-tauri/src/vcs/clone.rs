@@ -4,6 +4,9 @@
 //! only through a short-lived askpass environment, never process arguments or
 //! the saved remote.
 
+use crate::util::validated::PathText;
+use crate::workspace::arguments::{check_optional_text, check_text, checked_text};
+use serde::Deserialize;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
@@ -55,10 +58,10 @@ const PROBE_REMOTE_TIMEOUT: Duration = Duration::from_secs(10);
 // `async` + `spawn_blocking`: a network round-trip (bounded, but seconds) that
 // must never run synchronously on the MAIN thread.
 #[tauri::command]
-pub(crate) async fn vcs_probe_remote(url: String) -> bool {
-    if !is_valid_clone_url(&url) {
+pub(crate) async fn vcs_probe_remote(url: ProbedRemote) -> bool {
+    let Some(url) = url.0.map(String::from) else {
         return false;
-    }
+    };
     tauri::async_runtime::spawn_blocking(move || probe_remote(&url))
         .await
         .unwrap_or(false)
@@ -105,6 +108,50 @@ const MAXIMUM_CLONE_URL_LENGTH: usize = 2048;
 /// The environment variable the askpass script reads the password from, so the
 /// password never appears in a process argument.
 const PASSWORD_ENVIRONMENT_VARIABLE: &str = "PADE_GIT_PASSWORD";
+
+checked_text!(
+    /// A repository URL over an authenticated transport: HTTPS, SSH, or
+    /// scp-like SSH, with no secret inside.
+    CloneUrl,
+    check_clone_url
+);
+checked_text!(
+    /// The user name an HTTPS clone signs in with.
+    GitUsername,
+    check_text
+);
+checked_text!(
+    /// A password or access token, kept exactly as typed.
+    GitSecret,
+    check_secret
+);
+
+/// What the probe is asked about: a URL that can't be cloned is simply not
+/// reachable, so it is no error.
+#[derive(Deserialize)]
+#[serde(from = "String")]
+pub(crate) struct ProbedRemote(Option<CloneUrl>);
+
+impl From<String> for ProbedRemote {
+    fn from(url: String) -> Self {
+        Self(CloneUrl::try_from(url).ok())
+    }
+}
+
+fn check_clone_url(url: &str) -> Result<(), &'static str> {
+    if is_valid_clone_url(url) {
+        Ok(())
+    } else {
+        Err("repository URL must use HTTPS or SSH")
+    }
+}
+
+fn check_secret(secret: &str) -> Result<(), &'static str> {
+    if secret.is_empty() {
+        return Err("the value is empty");
+    }
+    check_optional_text(secret)
+}
 
 /// Clone transports accepted at the native boundary. Plain HTTP and `git://`
 /// provide no server authentication, so the backend refuses them even if a
@@ -191,12 +238,16 @@ impl Drop for AskPass {
 // takes - never on the MAIN thread, and too long for an async worker.
 #[tauri::command]
 pub(crate) async fn vcs_clone(
-    url: String,
-    root: String,
+    url: CloneUrl,
+    root: PathText,
     name: FolderName,
-    username: Option<String>,
-    password: Option<String>,
+    username: Option<GitUsername>,
+    password: Option<GitSecret>,
 ) -> Result<String, String> {
+    let url = String::from(url);
+    let root = String::from(root);
+    let username = username.map(String::from);
+    let password = password.map(String::from);
     tauri::async_runtime::spawn_blocking(move || {
         clone_repository(&url, &root, &name, username, password)
     })
@@ -212,9 +263,6 @@ fn clone_repository(
     username: Option<String>,
     password: Option<String>,
 ) -> Result<String, String> {
-    if !is_valid_clone_url(url) {
-        return Err("repository URL must use HTTPS or SSH".into());
-    }
     let destination = name.path_in(Path::new(root));
     if destination.exists() {
         return Err("that folder already exists - pick another name".into());

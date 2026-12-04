@@ -1,6 +1,8 @@
 //! Branch queries: the current HEAD branch, the local branch list, the branches
 //! only a remote has yet, and the switch between them.
 
+use crate::util::validated::PathText;
+use crate::workspace::arguments::{check_text, checked_text};
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::util::map_concurrently;
@@ -24,7 +26,8 @@ pub(super) fn current_branch(cwd: &str) -> Option<String> {
 /// chip. Queries git per path, several at once; a path that isn't a git repo or is on a detached
 /// HEAD is omitted, so the frontend shows a chip only where one exists.
 #[tauri::command]
-pub(crate) async fn vcs_branch_of(paths: Vec<String>) -> BTreeMap<String, String> {
+pub(crate) async fn vcs_branch_of(paths: Vec<PathText>) -> BTreeMap<String, String> {
+    let paths: Vec<String> = paths.into_iter().map(String::from).collect();
     tauri::async_runtime::spawn_blocking(move || branches_of(paths))
         .await
         .unwrap_or_default()
@@ -58,9 +61,16 @@ fn local_branches(cwd: &str) -> Result<Vec<String>, String> {
     branch_names(cwd, &["branch", "--format=%(refname:short)"])
 }
 
+checked_text!(
+    /// A branch's name, as git is asked for it.
+    BranchName,
+    check_text
+);
+
 /// Local branches in the current repo (empty/Err when not a git repo).
 #[tauri::command]
-pub(crate) async fn vcs_branches(cwd: String) -> Result<Vec<String>, String> {
+pub(crate) async fn vcs_branches(cwd: PathText) -> Result<Vec<String>, String> {
+    let cwd = String::from(cwd);
     local_branches(&cwd)
 }
 
@@ -71,7 +81,8 @@ pub(crate) async fn vcs_branches(cwd: String) -> Result<Vec<String>, String> {
 /// slashed branch name (`feat/x`) whole; `HEAD` is the remote's symbolic
 /// default pointer, not a branch of its own.
 #[tauri::command]
-pub(crate) async fn vcs_remote_branches(cwd: String) -> Result<Vec<String>, String> {
+pub(crate) async fn vcs_remote_branches(cwd: PathText) -> Result<Vec<String>, String> {
+    let cwd = String::from(cwd);
     let local: BTreeSet<String> = local_branches(&cwd)?.into_iter().collect();
     let remote = branch_names(
         &cwd,
@@ -96,7 +107,9 @@ pub(crate) async fn vcs_remote_branches(cwd: String) -> Result<Vec<String>, Stri
 /// already checked out in another worktree; that refusal surfaces verbatim
 /// through `run_git` so the caller can say what stands in the way.
 #[tauri::command]
-pub(crate) async fn vcs_switch_branch(cwd: String, branch: String) -> Result<String, String> {
+pub(crate) async fn vcs_switch_branch(cwd: PathText, branch: BranchName) -> Result<String, String> {
+    let cwd = String::from(cwd);
+    let branch = String::from(branch);
     run_git(&cwd, &["switch", "--end-of-options", &branch])?;
     current_branch(&cwd).ok_or_else(|| format!("switched to {branch} but HEAD is detached"))
 }

@@ -1,6 +1,7 @@
 //! Working-tree status: the changed-path list feeding the panel's
 //! unreviewed/staged groups, and the per-path working-tree/staged diff.
 
+use crate::util::validated::PathText;
 use serde::Serialize;
 
 use crate::vcs::{run_git, StatusKind};
@@ -38,7 +39,8 @@ fn classify(index: char, worktree: char) -> (StatusKind, bool) {
 }
 
 #[tauri::command]
-pub(crate) async fn vcs_status(cwd: String) -> Result<Vec<StatusEntry>, String> {
+pub(crate) async fn vcs_status(cwd: PathText) -> Result<Vec<StatusEntry>, String> {
+    let cwd = String::from(cwd);
     // NUL-delimited records survive paths with spaces/newlines.
     let raw = run_git(&cwd, &["status", "--porcelain=v1", "-z"])?;
     Ok(parse_status(&raw))
@@ -79,13 +81,18 @@ fn parse_status(raw: &str) -> Vec<StatusEntry> {
 
 /// Raw unified diff for one path (staged or working-tree).
 #[tauri::command]
-pub(crate) async fn vcs_diff(cwd: String, path: String, is_staged: bool) -> Result<String, String> {
+pub(crate) async fn vcs_diff(
+    cwd: PathText,
+    path: PathText,
+    is_staged: bool,
+) -> Result<String, String> {
+    let cwd = String::from(cwd);
     let mut arguments = vec!["diff", "--no-color"];
     if is_staged {
         arguments.push("--staged");
     }
     arguments.push("--");
-    arguments.push(&path);
+    arguments.push(path.as_str());
     run_git(&cwd, &arguments)
 }
 

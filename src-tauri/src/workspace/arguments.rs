@@ -47,7 +47,7 @@ pub(crate) fn check_optional_text(value: &str) -> Result<(), &'static str> {
 }
 
 /// Bounded text that says something.
-fn check_text(value: &str) -> Result<(), &'static str> {
+pub(crate) fn check_text(value: &str) -> Result<(), &'static str> {
     if value.trim().is_empty() {
         return Err("the value is empty");
     }

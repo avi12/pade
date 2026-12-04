@@ -39,11 +39,6 @@ const DEFAULT_REMOTE_NAME: &str = "origin";
 /// checkout, and the name of a remote's default-branch pointer.
 const HEAD_REFERENCE: &str = "HEAD";
 
-/// The shortest abbreviated object id git prints, and the longest full one
-/// (SHA-256).
-const MINIMUM_OBJECT_ID_LENGTH: usize = 4;
-const MAXIMUM_OBJECT_ID_LENGTH: usize = 64;
-
 /// The `--format` placeholders for the header every commit listing shows -
 /// full id, short id, subject, author, relative date - in [`CommitHeader`]'s
 /// field order. A listing appends its own extra fields after these.
@@ -229,18 +224,6 @@ pub(crate) fn head_file_text(
     (within_limit && !text.contains('\0')).then_some(text)
 }
 
-/// Accept only object ids Git produced for the UI. This prevents a renderer from
-/// turning a revision position into an option such as an external-diff switch.
-fn validate_object_id(object_id: &str) -> Result<&str, String> {
-    let is_valid_length =
-        (MINIMUM_OBJECT_ID_LENGTH..=MAXIMUM_OBJECT_ID_LENGTH).contains(&object_id.len());
-    let is_object_id = is_valid_length && object_id.bytes().all(|byte| byte.is_ascii_hexdigit());
-    if is_object_id {
-        return Ok(object_id);
-    }
-    Err("invalid Git object id".into())
-}
-
 /// How a working-tree path changed. Serializes to the exact lowercase wire
 /// strings the frontend reads - the one authoritative home for those literals.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -275,9 +258,7 @@ impl StatusKind {
 
 #[cfg(test)]
 mod tests {
-    use crate::vcs::{
-        head_file_text, run_git, tracked_set_indexes, validate_object_id, NumstatRow, StatusKind,
-    };
+    use crate::vcs::{head_file_text, run_git, tracked_set_indexes, NumstatRow, StatusKind};
 
     #[test]
     fn a_projects_tracked_set_includes_its_submodules_indexes() {
@@ -335,17 +316,6 @@ mod tests {
             serde_json::to_string(&kinds).expect("serialize kinds"),
             r#"["created","modified","deleted","renamed","untracked"]"#
         );
-    }
-
-    #[test]
-    fn object_ids_reject_options_and_non_hex_revisions() {
-        assert_eq!(validate_object_id("a1b2c3d"), Ok("a1b2c3d"));
-        for object_id in ["--ext-diff", "HEAD", "abc", "gggg"] {
-            assert!(
-                validate_object_id(object_id).is_err(),
-                "accepted {object_id}"
-            );
-        }
     }
 
     #[test]

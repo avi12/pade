@@ -1,5 +1,7 @@
 //! Git worktrees - an isolated checkout per branch for per-branch agents.
 
+use crate::util::validated::PathText;
+use crate::vcs::branches::BranchName;
 use std::path::Path;
 
 use crate::workspace::ensure_config_directory;
@@ -16,10 +18,12 @@ const FALLBACK_REPOSITORY_NAME: &str = "repo";
 /// `create` makes a new branch (`git worktree add -b`) off the current HEAD.
 #[tauri::command]
 pub(crate) async fn vcs_worktree_add(
-    cwd: String,
-    branch: String,
+    cwd: PathText,
+    branch: BranchName,
     should_create: bool,
 ) -> Result<String, String> {
+    let cwd = String::from(cwd);
+    let branch = String::from(branch);
     let toplevel = run_git(&cwd, &["rev-parse", "--show-toplevel"])?;
     let repository_name = Path::new(toplevel.trim())
         .file_name()

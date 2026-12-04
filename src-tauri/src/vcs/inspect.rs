@@ -1,6 +1,7 @@
 //! Commit inspection - one commit's message, per-file stats, a file's diff, and
 //! its rendered preview (picture, clip or document) as the commit left it.
 
+use crate::util::validated::{CommitSha, PathText, RelativePath};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -15,8 +16,8 @@ use crate::platform::preview::{
 use crate::util::joined;
 use crate::vcs::branches::current_branch;
 use crate::vcs::{
-    commit_header_format, run_git, run_git_bytes, run_git_into, validate_object_id, CommitHeader,
-    NumstatRow, StatusKind, FIELD_SEPARATOR,
+    commit_header_format, run_git, run_git_bytes, run_git_into, CommitHeader, NumstatRow,
+    StatusKind, FIELD_SEPARATOR,
 };
 
 const COMMIT_FIELD_COUNT: usize = 6;
@@ -51,14 +52,14 @@ pub(crate) struct CommitDetail {
 }
 
 #[tauri::command]
-pub(crate) async fn vcs_commit(cwd: String, sha: String) -> Result<CommitDetail, String> {
-    tauri::async_runtime::spawn_blocking(move || commit_detail(&cwd, &sha))
+pub(crate) async fn vcs_commit(cwd: PathText, sha: CommitSha) -> Result<CommitDetail, String> {
+    let cwd = String::from(cwd);
+    tauri::async_runtime::spawn_blocking(move || commit_detail(&cwd, sha.as_str()))
         .await
         .map_err(|error| error.to_string())?
 }
 
 fn commit_detail(cwd: &str, sha: &str) -> Result<CommitDetail, String> {
-    let sha = validate_object_id(sha)?;
     // Header + full body in one shot: subject on its own line, then the body.
     let format = format!("--format={}{FIELD_SEPARATOR}%b", commit_header_format());
     // Both listings use `-z` so a renamed path arrives as its own NUL-separated
@@ -174,11 +175,13 @@ fn status_kinds_by_path(name_status: &str) -> HashMap<&str, StatusKind> {
 /// Raw unified diff for one path within a commit.
 #[tauri::command]
 pub(crate) async fn vcs_commit_diff(
-    cwd: String,
-    sha: String,
-    path: String,
+    cwd: PathText,
+    sha: CommitSha,
+    path: RelativePath,
 ) -> Result<String, String> {
-    let sha = validate_object_id(&sha)?;
+    let cwd = String::from(cwd);
+    let path = String::from(path);
+    let sha = sha.as_str();
     run_git(
         &cwd,
         &["show", "--no-color", "--end-of-options", sha, "--", &path],
@@ -250,11 +253,13 @@ fn write_commit_blob(cwd: &str, sha: &str, path: &str) -> Option<ScratchFile> {
 /// image, is absent from the commit, or is over [`MAXIMUM_IMAGE_BYTES`].
 #[tauri::command]
 pub(crate) async fn vcs_commit_image(
-    cwd: String,
-    sha: String,
-    path: String,
+    cwd: PathText,
+    sha: CommitSha,
+    path: RelativePath,
 ) -> Result<Option<FeedImage>, String> {
-    let sha = validate_object_id(&sha)?;
+    let cwd = String::from(cwd);
+    let path = String::from(path);
+    let sha = sha.as_str();
     if image_mime_type(Path::new(&path)).is_none() {
         return Ok(None);
     }
@@ -268,11 +273,13 @@ pub(crate) async fn vcs_commit_image(
 /// the commit, or ffmpeg couldn't read it.
 #[tauri::command]
 pub(crate) async fn vcs_commit_video(
-    cwd: String,
-    sha: String,
-    path: String,
+    cwd: PathText,
+    sha: CommitSha,
+    path: RelativePath,
 ) -> Result<Option<FeedVideo>, String> {
-    let sha = validate_object_id(&sha)?.to_owned();
+    let cwd = String::from(cwd);
+    let path = String::from(path);
+    let sha = String::from(sha);
     if !is_video(Path::new(&path)) {
         return Ok(None);
     }
@@ -291,11 +298,13 @@ pub(crate) async fn vcs_commit_video(
 /// it is absent from the commit, binary, or over [`MAXIMUM_PREVIEW_BYTES`].
 #[tauri::command]
 pub(crate) async fn vcs_commit_text(
-    cwd: String,
-    sha: String,
-    path: String,
+    cwd: PathText,
+    sha: CommitSha,
+    path: RelativePath,
 ) -> Result<Option<String>, String> {
-    let sha = validate_object_id(&sha)?;
+    let cwd = String::from(cwd);
+    let path = String::from(path);
+    let sha = sha.as_str();
     Ok(read_commit_blob(&cwd, sha, &path, MAXIMUM_PREVIEW_BYTES).and_then(preview_text))
 }
 

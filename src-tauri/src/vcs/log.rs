@@ -1,6 +1,7 @@
 //! Recent-commit log with per-commit `--numstat` totals.
 
-use serde::Serialize;
+use crate::util::validated::PathText;
+use serde::{Deserialize, Serialize};
 
 use crate::vcs::{
     commit_header_format, run_git, CommitHeader, NumstatRow, FIELD_SEPARATOR, RECORD_SEPARATOR,
@@ -30,13 +31,19 @@ impl Commit {
     }
 }
 
+/// How many commits a listing reads at most.
+#[derive(Deserialize, Clone, Copy)]
+#[serde(transparent)]
+pub(crate) struct CommitLimit(pub(super) u32);
+
 #[tauri::command]
-pub(crate) async fn vcs_log(cwd: String, limit: u32) -> Result<Vec<Commit>, String> {
+pub(crate) async fn vcs_log(cwd: PathText, limit: CommitLimit) -> Result<Vec<Commit>, String> {
+    let cwd = String::from(cwd);
     let raw = run_git(
         &cwd,
         &[
             "log",
-            &format!("-n{limit}"),
+            &format!("-n{}", limit.0),
             "--numstat",
             &format!(
                 "--pretty=format:{RECORD_SEPARATOR}{}",
