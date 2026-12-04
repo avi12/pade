@@ -463,9 +463,11 @@ writes.
   **Around a reset the pace decides, never a fixed number of minutes**
   (`lib/usage/pacing/engine/week-reset.ts`). What is left of a window is read
   allowing half a percent, since readings are whole percents. When the measured
-  pace, held to the reset, fits in it, that window paces no one: nothing is
+  pace, held to the reset, fits in it, a window paces no one: nothing is
   stopped, rested, stepped, held or kept from spawning, and a session it paused
-  goes on at once - whatever the weekly target says. Once the reset is nearer
+  goes on at once. For the weekly window this holds only close to the reset, once
+  time left × pace is no more than the target's headroom; further out the target
+  paces it as usual. Once the reset is nearer
   than the pace would take to spend the target's headroom, the headroom is
   released and the window is paced to land on its limit at the reset, with no
   burst allowance. The 5-hour window has no headroom, so only the fit applies;
