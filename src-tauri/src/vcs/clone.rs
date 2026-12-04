@@ -13,7 +13,7 @@ use tauri::Url;
 use crate::util::{
     command, home_directory, is_on_path, percent_encode, since_unix_epoch, succeeds_within,
 };
-use crate::workspace::validated_child_path;
+use crate::workspace::FolderName;
 
 use crate::vcs::DEFAULT_REMOTE_NAME;
 
@@ -193,7 +193,7 @@ impl Drop for AskPass {
 pub(crate) async fn vcs_clone(
     url: String,
     root: String,
-    name: String,
+    name: FolderName,
     username: Option<String>,
     password: Option<String>,
 ) -> Result<String, String> {
@@ -208,14 +208,14 @@ pub(crate) async fn vcs_clone(
 fn clone_repository(
     url: &str,
     root: &str,
-    name: &str,
+    name: &FolderName,
     username: Option<String>,
     password: Option<String>,
 ) -> Result<String, String> {
     if !is_valid_clone_url(url) {
         return Err("repository URL must use HTTPS or SSH".into());
     }
-    let destination = validated_child_path(Path::new(&root), name)?;
+    let destination = name.path_in(Path::new(root));
     if destination.exists() {
         return Err("that folder already exists - pick another name".into());
     }

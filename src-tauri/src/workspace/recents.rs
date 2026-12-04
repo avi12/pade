@@ -1,6 +1,7 @@
 //! Recent projects and pins: opening a project records it, leaving stamps it, and the pinned list and its order.
 
 use crate::util::now_milliseconds;
+use crate::util::validated::PathText;
 use crate::workspace::roots::canonical_path;
 use crate::workspace::store::update_settings;
 use crate::workspace::store::Settings;
@@ -38,10 +39,15 @@ pub(crate) fn mark_left(path: &str) -> Result<(), String> {
 /// Open a project: point the process (and thus the watcher/VCS/agent) at it and
 /// remember it in the recent history.
 #[tauri::command]
-pub(crate) fn workspace_open(path: String) -> Result<(), String> {
-    std::env::set_current_dir(&path).map_err(|error| error.to_string())?;
+pub(crate) fn workspace_open(path: PathText) -> Result<(), String> {
+    open_project(path.as_str())
+}
+
+/// [`workspace_open`] for a folder the backend itself just made.
+pub(super) fn open_project(path: &str) -> Result<(), String> {
+    std::env::set_current_dir(path).map_err(|error| error.to_string())?;
     update_settings(|settings| {
-        record_recent(settings, &path);
+        record_recent(settings, path);
         Ok(())
     })?;
     Ok(())
@@ -59,7 +65,8 @@ pub(crate) fn workspace_clear_recent() -> Result<Settings, String> {
 /// Pin or unpin a project in the switcher. Pinning moves it to the front of the
 /// pinned list; unpinning drops it. Returns the refreshed settings.
 #[tauri::command]
-pub(crate) fn workspace_set_pinned(path: String, is_pinned: bool) -> Result<Settings, String> {
+pub(crate) fn workspace_set_pinned(path: PathText, is_pinned: bool) -> Result<Settings, String> {
+    let path = String::from(path);
     update_settings(|settings| {
         settings
             .pinned_projects
@@ -77,7 +84,8 @@ pub(crate) fn workspace_set_pinned(path: String, is_pinned: bool) -> Result<Sett
 /// untouched, and its display label is kept so a later re-open keeps the friendly
 /// name. Returns the refreshed settings.
 #[tauri::command]
-pub(crate) fn workspace_remove_recent(path: String) -> Result<Settings, String> {
+pub(crate) fn workspace_remove_recent(path: PathText) -> Result<Settings, String> {
+    let path = String::from(path);
     update_settings(|settings| {
         settings.recent_projects.retain(|entry| entry != &path);
         settings.pinned_projects.retain(|entry| entry != &path);
@@ -91,10 +99,11 @@ pub(crate) fn workspace_remove_recent(path: String) -> Result<Settings, String> 
 /// and any current pin the caller omitted is appended in its existing order, so a
 /// list that raced with a toggle in another window can't silently drop a pin.
 #[tauri::command]
-pub(crate) fn workspace_set_pinned_order(paths: Vec<String>) -> Result<Settings, String> {
+pub(crate) fn workspace_set_pinned_order(paths: Vec<PathText>) -> Result<Settings, String> {
     update_settings(|settings| {
         let mut reordered: Vec<String> = paths
             .into_iter()
+            .map(String::from)
             .filter(|path| settings.pinned_projects.contains(path))
             .collect();
         for pinned in &settings.pinned_projects {

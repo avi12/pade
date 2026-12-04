@@ -24,6 +24,7 @@ mod patterns;
 mod tests;
 mod toml_text;
 
+use crate::util::validated::PathText;
 use crate::workspace::lenient::Lenient;
 use patterns::{collect_patterns, glob_match, MemberPatterns};
 use serde::Serialize;
@@ -84,8 +85,8 @@ pub(crate) struct Member {
 /// Manifest-confirmed members of the workspace at `root` (the open project),
 /// for the Change Feed's manifest-driven grouping. The root is always first.
 #[tauri::command]
-pub(crate) async fn members_list(root: String) -> Result<Vec<Member>, String> {
-    let root = Path::new(&root);
+pub(crate) async fn members_list(root: PathText) -> Result<Vec<Member>, String> {
+    let root: &Path = root.as_ref();
     if !root.is_dir() {
         return Err(format!("not a directory: {}", root.display()));
     }

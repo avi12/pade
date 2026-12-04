@@ -1,5 +1,7 @@
 //! Workspace labels: the manual and automatic names a project row shows.
 
+use crate::util::validated::PathText;
+use crate::workspace::arguments::OptionalText;
 use crate::workspace::store::update_settings;
 use crate::workspace::store::Settings;
 use crate::workspace::temp::require_ade_owned;
@@ -54,13 +56,14 @@ pub(super) fn apply_label(
 /// lands after the user relabelled can't overwrite their choice.
 #[tauri::command]
 pub(crate) fn workspace_set_label(
-    path: String,
-    name: String,
+    path: PathText,
+    name: OptionalText,
     source: LabelSource,
 ) -> Result<Settings, String> {
+    let path = String::from(path);
     let label = match source {
-        LabelSource::Auto => crate::agents::naming::sanitize(&name),
-        LabelSource::Manual => manual_label(&name),
+        LabelSource::Auto => crate::agents::naming::sanitize(name.as_ref()),
+        LabelSource::Manual => manual_label(name.as_ref()),
     }
     .ok_or("invalid name")?;
     update_settings(|settings| {

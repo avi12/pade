@@ -1,5 +1,7 @@
 //! Per-project and default agent, user-added editors and the free-form preference patch.
 
+use crate::util::validated::PathText;
+use crate::workspace::arguments::AgentId;
 use crate::workspace::roots::canonical_path;
 use crate::workspace::store::update_settings;
 use crate::workspace::store::AddedEditor;
@@ -9,9 +11,9 @@ use crate::workspace::store::Settings;
 /// Master switch: set the default agent for every project and clear per-project
 /// overrides so the whole workspace moves to it at once.
 #[tauri::command]
-pub(crate) fn set_default_agent(agent: String) -> Result<Settings, String> {
+pub(crate) fn set_default_agent(agent: AgentId) -> Result<Settings, String> {
     update_settings(|settings| {
-        settings.default_agent = Some(agent);
+        settings.default_agent = Some(agent.into());
         settings.project_agents.clear();
         Ok(())
     })
@@ -19,9 +21,9 @@ pub(crate) fn set_default_agent(agent: String) -> Result<Settings, String> {
 
 /// Override the agent for a single project.
 #[tauri::command]
-pub(crate) fn set_project_agent(path: String, agent: String) -> Result<Settings, String> {
+pub(crate) fn set_project_agent(path: PathText, agent: AgentId) -> Result<Settings, String> {
     update_settings(|settings| {
-        settings.project_agents.insert(path, agent);
+        settings.project_agents.insert(path.into(), agent.into());
         Ok(())
     })
 }

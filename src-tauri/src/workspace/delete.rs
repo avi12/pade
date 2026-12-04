@@ -1,5 +1,6 @@
 //! Pruning vanished projects and deleting a project or its directory.
 
+use crate::util::validated::PathText;
 use crate::workspace::patient_io::leave_if_inside;
 use crate::workspace::patient_io::remove_directory_all_patiently;
 use crate::workspace::store::is_project;
@@ -70,7 +71,8 @@ pub(super) fn forget_directory(settings: &mut Settings, path: &str) {
 
 /// Delete an ADE-owned workspace directory and forget it.
 #[tauri::command]
-pub(crate) async fn workspace_delete(path: String) -> Result<Settings, String> {
+pub(crate) async fn workspace_delete(path: PathText) -> Result<Settings, String> {
+    let path = String::from(path);
     require_ade_owned(&load(), &path, "deleted")?;
     delete_directory(&path)?;
     update_settings(|settings| {
@@ -117,7 +119,8 @@ pub(super) fn is_deletable_project(settings: &Settings, path: &str, target: &Pat
 /// confirmation before calling it, and the caller (the relocator) kills the
 /// sessions holding the folder first.
 #[tauri::command]
-pub(crate) async fn workspace_delete_directory(path: String) -> Result<Settings, String> {
+pub(crate) async fn workspace_delete_directory(path: PathText) -> Result<Settings, String> {
+    let path = String::from(path);
     let settings = load();
     let target = std::fs::canonicalize(&path).map_err(|error| error.to_string())?;
     if !is_deletable_project(&settings, &path, &target) {

@@ -1,12 +1,13 @@
 //! Saving a temp workspace as a real project: the destination root, the copy that skips dependencies, and the rename.
 
+use crate::util::validated::PathText;
 use crate::workspace::provision;
 use crate::workspace::recents::record_recent;
 use crate::workspace::refs;
 use crate::workspace::relocate::relocate_folder;
 use crate::workspace::relocate::MovedLabel;
 use crate::workspace::roots::canonical_path;
-use crate::workspace::roots::validated_child_path;
+use crate::workspace::roots::FolderName;
 use crate::workspace::store::load;
 use crate::workspace::store::update_settings;
 use crate::workspace::store::Settings;
@@ -50,14 +51,15 @@ pub(super) fn resolve_save_root(
 #[tauri::command]
 pub(crate) async fn workspace_rename(
     app: AppHandle,
-    from: String,
-    new_name: String,
-    root: Option<String>,
+    from: PathText,
+    new_name: FolderName,
+    root: Option<PathText>,
 ) -> Result<String, String> {
+    let from = String::from(from);
     let settings = load();
     require_ade_owned(&settings, &from, "renamed")?;
-    let root = resolve_save_root(&settings, root)?;
-    let destination = validated_child_path(Path::new(&root), &new_name)?;
+    let root = resolve_save_root(&settings, root.map(String::from))?;
+    let destination = new_name.path_in(Path::new(&root));
     relocate_folder(&app, &from, &destination, MovedLabel::Drop).await
 }
 
@@ -114,14 +116,15 @@ pub(super) fn copy_tree_skipping_dependencies(from: &Path, to: &Path) -> std::io
 /// left in place for the frontend to delete separately after it opens the copy.
 #[tauri::command]
 pub(crate) async fn workspace_save_migrate(
-    from: String,
-    new_name: String,
-    root: Option<String>,
+    from: PathText,
+    new_name: FolderName,
+    root: Option<PathText>,
 ) -> Result<SaveMigration, String> {
+    let from = String::from(from);
     let settings = load();
     require_ade_owned(&settings, &from, "saved")?;
-    let root = resolve_save_root(&settings, root)?;
-    let destination = validated_child_path(Path::new(&root), &new_name)?;
+    let root = resolve_save_root(&settings, root.map(String::from))?;
+    let destination = new_name.path_in(Path::new(&root));
     let destination_string = destination.to_string_lossy().into_owned();
     if Path::new(&destination_string).exists() {
         return Err("a project with that name already exists there".into());

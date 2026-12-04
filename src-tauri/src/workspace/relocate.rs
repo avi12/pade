@@ -1,9 +1,10 @@
 //! Moving and renaming a workspace folder, then re-keying every path-keyed setting to the new path.
 
+use crate::util::validated::PathText;
 use crate::workspace::patient_io::leave_if_inside;
 use crate::workspace::patient_io::rename_patiently;
 use crate::workspace::refs;
-use crate::workspace::roots::validated_child_path;
+use crate::workspace::roots::FolderName;
 use crate::workspace::store::load;
 use crate::workspace::store::update_settings;
 use crate::workspace::store::Settings;
@@ -76,15 +77,16 @@ pub(super) fn moved_keys<'a>(
 #[tauri::command]
 pub(crate) async fn workspace_move(
     app: AppHandle,
-    from: String,
-    destination_directory: String,
+    from: PathText,
+    destination_directory: PathText,
 ) -> Result<String, String> {
+    let from = String::from(from);
     require_ade_owned(&load(), &from, "moved")?;
     let name = Path::new(&from)
         .file_name()
         .ok_or("bad source path")?
         .to_owned();
-    let destination = Path::new(&destination_directory).join(name);
+    let destination = Path::new(destination_directory.as_str()).join(name);
     relocate_folder(&app, &from, &destination, MovedLabel::Keep).await
 }
 
@@ -95,13 +97,14 @@ pub(crate) async fn workspace_move(
 #[tauri::command]
 pub(crate) async fn workspace_rename_folder(
     app: AppHandle,
-    from: String,
-    new_name: String,
+    from: PathText,
+    new_name: FolderName,
 ) -> Result<String, String> {
+    let from = String::from(from);
     let parent = Path::new(&from)
         .parent()
         .ok_or("a drive's root folder can't be renamed")?;
-    let destination = validated_child_path(parent, &new_name)?;
+    let destination = new_name.path_in(parent);
     relocate_folder(&app, &from, &destination, MovedLabel::Drop).await
 }
 

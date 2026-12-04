@@ -17,6 +17,7 @@
 //! or saved workspace working (`refs`, `provision`); `settings_sync` carries
 //! the settings writes other PADE processes make to this one's windows.
 
+pub(crate) mod arguments;
 pub(crate) mod delete;
 pub(crate) mod handoff_doc;
 pub(crate) mod labels;
@@ -40,7 +41,7 @@ pub(crate) use preferences::set_project_editor;
 pub(crate) use recents::mark_left;
 pub(crate) use relocate::RelocateStep;
 pub(crate) use roots::canonical_path;
-pub(crate) use roots::validated_child_path;
+pub(crate) use roots::FolderName;
 pub(crate) use store::ensure_config_directory;
 pub(crate) use store::init;
 pub(crate) use store::load;

@@ -2,7 +2,7 @@
 
 use crate::util::now_milliseconds;
 use crate::workspace::delete::delete_directory;
-use crate::workspace::recents::workspace_open;
+use crate::workspace::recents::open_project;
 use crate::workspace::recents::MILLISECONDS_PER_DAY;
 use crate::workspace::roots::canonical_path;
 use crate::workspace::store::ensure_config_directory;
@@ -176,6 +176,6 @@ pub(crate) async fn workspace_temp() -> Result<String, String> {
         Ok(())
     })?;
 
-    workspace_open(path.clone())?;
+    open_project(&path)?;
     Ok(path)
 }

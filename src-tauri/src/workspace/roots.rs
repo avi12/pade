@@ -1,6 +1,8 @@
 //! Project roots: adding and removing them, scanning for projects, path probing and creating a project.
 
-use crate::workspace::recents::workspace_open;
+use crate::util::validated::PathText;
+use crate::workspace::arguments::{check_optional_text, checked_text, OptionalText};
+use crate::workspace::recents::open_project;
 use crate::workspace::store::is_project;
 use crate::workspace::store::update_settings;
 use crate::workspace::store::ProjectEntry;
@@ -39,16 +41,30 @@ pub(crate) fn canonical_path(path: &str) -> String {
         .into_owned()
 }
 
-/// Join a user-provided folder name beneath `root` without allowing the name to
-/// become a path, drive, device, alternate data stream, or parent traversal.
-pub(crate) fn validated_child_path(root: &Path, name: &str) -> Result<PathBuf, String> {
+checked_text!(
+    /// A user-provided name for one folder: never a path, drive, device,
+    /// alternate data stream, or parent traversal.
+    #[derive(Debug)]
+    FolderName,
+    check_folder_name
+);
+
+impl FolderName {
+    /// The folder of this name beneath `root`.
+    pub(crate) fn path_in(&self, root: &Path) -> PathBuf {
+        root.join(self.0.trim())
+    }
+}
+
+fn check_folder_name(name: &str) -> Result<(), &'static str> {
+    check_optional_text(name)?;
     let name = name.trim();
     let has_separator = name.contains(['/', '\\']);
     let has_control = name.chars().any(char::is_control);
     let is_invalid_name =
         name.is_empty() || name == "." || name == ".." || has_separator || has_control;
     if is_invalid_name {
-        return Err("folder name must be one plain path segment".into());
+        return Err("folder name must be one plain path segment");
     }
 
     #[cfg(windows)]
@@ -71,11 +87,11 @@ pub(crate) fn validated_child_path(root: &Path, name: &str) -> Result<PathBuf, S
         let is_reserved = RESERVED_DEVICE_NAMES.contains(&stem.as_str()) || is_reserved_port;
         let is_forbidden_name = name.contains(':') || name.ends_with(['.', ' ']) || is_reserved;
         if is_forbidden_name {
-            return Err("folder name is reserved by Windows".into());
+            return Err("folder name is reserved by Windows");
         }
     }
 
-    Ok(root.join(name))
+    Ok(())
 }
 
 /// Canonicalize a path list and drop duplicates, keeping first-seen order - so a
@@ -107,9 +123,10 @@ pub(super) fn push_root(path: String) -> Result<Settings, String> {
 /// a path that exists but is a file reports `NotADirectory`.
 #[tauri::command]
 pub(crate) async fn workspace_add_root(
-    path: String,
+    path: PathText,
     should_create: bool,
 ) -> Result<AddRootOutcome, String> {
+    let path = String::from(path);
     let target = Path::new(&path);
     if target.is_dir() {
         return Ok(AddRootOutcome::Added {
@@ -129,7 +146,8 @@ pub(crate) async fn workspace_add_root(
 }
 
 #[tauri::command]
-pub(crate) fn workspace_remove_root(path: String) -> Result<Settings, String> {
+pub(crate) fn workspace_remove_root(path: PathText) -> Result<Settings, String> {
+    let path = String::from(path);
     update_settings(|settings| {
         settings.roots.retain(|root| root != &path);
         Ok(())
@@ -141,7 +159,7 @@ pub(super) const UNREADABLE_NAME: &str = "?";
 
 /// Immediate sub-directories of `root` that look like projects.
 #[tauri::command]
-pub(crate) async fn workspace_scan(root: String) -> Result<Vec<ProjectEntry>, String> {
+pub(crate) async fn workspace_scan(root: PathText) -> Result<Vec<ProjectEntry>, String> {
     let directory = std::fs::read_dir(&root).map_err(|error| error.to_string())?;
     let mut entries: Vec<ProjectEntry> = directory
         .filter_map(Result::ok)
@@ -289,8 +307,8 @@ pub(super) fn next_segment_completion(
 /// Ctrl+Space completion. Pure query (no persistence); a bad or unreadable path
 /// just yields no completions.
 #[tauri::command]
-pub(crate) async fn workspace_probe_path(path: String) -> PathProbe {
-    let trimmed = path.trim();
+pub(crate) async fn workspace_probe_path(path: OptionalText) -> PathProbe {
+    let trimmed = path.as_ref().trim();
     let target = Path::new(trimmed);
     let (suggestions, completion) =
         split_for_completion(trimmed).map_or_default(|(parent, prefix)| {
@@ -311,10 +329,10 @@ pub(crate) async fn workspace_probe_path(path: String) -> PathProbe {
 
 /// Create a new project directory under `root` and open it.
 #[tauri::command]
-pub(crate) async fn workspace_create(root: String, name: String) -> Result<String, String> {
-    let path = validated_child_path(Path::new(&root), &name)?;
+pub(crate) async fn workspace_create(root: PathText, name: FolderName) -> Result<String, String> {
+    let path = name.path_in(root.as_ref());
     std::fs::create_dir_all(&path).map_err(|error| error.to_string())?;
     let path_string = path.to_string_lossy().into_owned();
-    workspace_open(path_string.clone())?;
+    open_project(&path_string)?;
     Ok(path_string)
 }

@@ -7,8 +7,7 @@ use crate::workspace::patient_io::retry_through_sharing_race;
 use crate::workspace::preferences::apply_prefs_patch;
 use crate::workspace::recents::MILLISECONDS_PER_DAY;
 use crate::workspace::roots::{
-    canonical_dedup, canonical_path, next_segment_completion, shared_leaf_prefix,
-    validated_child_path,
+    canonical_dedup, canonical_path, next_segment_completion, shared_leaf_prefix, FolderName,
 };
 use crate::workspace::save::copy_tree_skipping_dependencies;
 use crate::workspace::store::{Prefs, Settings, SettingsRepository};
@@ -227,10 +226,15 @@ fn child_paths_reject_traversal_and_absolute_names() {
         ".",
         "",
     ] {
-        assert!(validated_child_path(root, name).is_err(), "accepted {name}");
+        assert!(
+            FolderName::try_from(name.to_string()).is_err(),
+            "accepted {name}"
+        );
     }
     assert_eq!(
-        validated_child_path(root, "project").expect("valid child"),
+        FolderName::try_from("project".to_string())
+            .expect("valid child")
+            .path_in(root),
         root.join("project")
     );
 }
@@ -238,7 +242,6 @@ fn child_paths_reject_traversal_and_absolute_names() {
 #[cfg(windows)]
 #[test]
 fn child_paths_reject_windows_device_names_but_not_lookalikes() {
-    let root = Path::new("root");
     for name in [
         "con",
         "Nul.txt",
@@ -247,10 +250,16 @@ fn child_paths_reject_windows_device_names_but_not_lookalikes() {
         "name:stream",
         "trailing.",
     ] {
-        assert!(validated_child_path(root, name).is_err(), "accepted {name}");
+        assert!(
+            FolderName::try_from(name.to_string()).is_err(),
+            "accepted {name}"
+        );
     }
     for name in ["COM0", "COM10", "console", "LPT", "auxiliary"] {
-        assert!(validated_child_path(root, name).is_ok(), "refused {name}");
+        assert!(
+            FolderName::try_from(name.to_string()).is_ok(),
+            "refused {name}"
+        );
     }
 }
 

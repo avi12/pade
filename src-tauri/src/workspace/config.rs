@@ -4,13 +4,14 @@
 
 use std::path::{Path, PathBuf};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::WebviewWindow;
 
 use crate::agents::{
     ID_AIDER, ID_ANTIGRAVITY, ID_CLAUDE, ID_CODEX, ID_COPILOT, ID_CURSOR, ID_MUSE, ID_OPENCODE,
     ID_QWEN,
 };
+use crate::workspace::arguments::OptionalText;
 
 /// What a surfaced config file holds, in the wire strings the frontend's
 /// `ConfigFile` schema reads.
@@ -48,6 +49,23 @@ impl ConfigDefinition {
 }
 
 /// How a specific agent config represents its MCP server-name map.
+/// One of the config files PADE shows, by its path inside a project.
+#[derive(Deserialize)]
+#[serde(try_from = "String")]
+pub(crate) struct ConfigFilePath(&'static ConfigDefinition);
+
+impl TryFrom<String> for ConfigFilePath {
+    type Error = &'static str;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        KNOWN_CONFIG_FILES
+            .iter()
+            .find(|definition| definition.relative_path == value)
+            .map(Self)
+            .ok_or("not an allowed config file")
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum McpFormat {
     JsonObject { key: &'static str },
@@ -172,12 +190,12 @@ fn project_root(
 pub(crate) async fn config_list(
     window: WebviewWindow,
     projects: tauri::State<'_, crate::platform::window::WindowProjects>,
-    agent: String,
+    agent: OptionalText,
 ) -> Result<Vec<ConfigFile>, String> {
     let root = project_root(&window, &projects)?;
     let files = KNOWN_CONFIG_FILES
         .iter()
-        .filter(|definition| definition.applies_to(&agent))
+        .filter(|definition| definition.applies_to(agent.as_ref()))
         .map(|definition| ConfigFile {
             name: definition.file_name().to_string(),
             relative_path: definition.relative_path.to_string(),
@@ -194,14 +212,8 @@ pub(crate) async fn config_list(
 pub(crate) async fn config_read(
     window: WebviewWindow,
     projects: tauri::State<'_, crate::platform::window::WindowProjects>,
-    rel: String,
+    rel: ConfigFilePath,
 ) -> Result<String, String> {
-    let is_allowed = KNOWN_CONFIG_FILES
-        .iter()
-        .any(|definition| definition.relative_path == rel);
-    if !is_allowed {
-        return Err("not an allowed config file".into());
-    }
-    let path = project_root(&window, &projects)?.join(&rel);
+    let path = project_root(&window, &projects)?.join(rel.0.relative_path);
     std::fs::read_to_string(&path).map_err(|error| error.to_string())
 }
