@@ -561,11 +561,9 @@ writes.
   opened, and not open in any window - is deleted on the next picker refresh;
   pinned temps are never deleted.
 - R1.9.3 ✅ **Auto-naming** - after first meaningful activity (≈3 distinct files
-  changed) a temp workspace gets a short, human-readable name: the installed agent
-  CLI one-shot (`claude -p …`, cross-platform) → local heuristic (package/Cargo
-  name, README heading, dominant file) as the always-on fallback. The name is
-  applied as a **display label**, never a disk rename - the live agent holds the
-  workspace as its cwd, which the OS (Windows) locks against rename. Toggle in the
+  touched) PADE asks **Microsoft Copilot, and nothing else**, for a short name:
+  no coding agent's usage is ever spent on one. With Copilot unavailable the
+  workspace keeps its temporary name. The name shows in the topbar and the
   picker; disabled via `prefs.autoNameTemp`.
 - R1.9.3a ✅ **Relabel in PADE** - the user can give a temp workspace any label
   (one line, ≤ 60 characters, any script) from the left rail (a project row's
@@ -573,12 +571,14 @@ writes.
   menu. Like auto-naming it is display-only - the folder keeps its path - and a label the
   user sets always wins: auto-naming never replaces an existing label, enforced
   in the backend as it saves.
-- R1.9.4 ✅ Copilot (Windows) as the preferred live-session name source and
+- R1.9.4 ✅ Copilot (Windows) as the only live-session name source (a session
+  pacing holds is not renamed) and
   agents-dashboard summarizer: the copilot.com chat hub with a token from
   `msalruntime.dll` for the signed-in personal Microsoft account (`copilot.rs`).
   Free allowance is 50 messages a day - an open dashboard can spend it within the
-  day, after which Copilot stands aside for an hour. On any Copilot failure both
-  fall back to a different LLM: every installed agent CLI with a headless mode,
+  day, after which Copilot stands aside for an hour. A name is never asked of
+  anything else; on a Copilot failure the dashboard's summary alone falls back
+  to a different LLM: every installed agent CLI with a headless mode,
   the session's own first, until one answers.
 - R1.9.5 ✅ **Move / rename re-points every linked reference** (`refs.rs`). Moving
   or renaming a workspace rewrites the old→new path everywhere it's remembered:

@@ -6,68 +6,46 @@
 //! dir as its cwd, which Windows locks against rename. The label surfaces in the
 //! topbar and the Recent list.
 //!
-//! Naming is layered and swappable behind the `Namer` trait. Session naming tries
-//! a Copilot chat first, then the session's own agent CLI;
-//! project naming (from a file list) uses the agent CLI then a local heuristic:
-//!   1. Copilot (`copilot.rs`) - a `copilot.com` chat as the personal Microsoft
-//!      account Windows is signed in to; session naming only, best-effort (falls
-//!      through when there is no account, offline or the day's allowance is spent);
-//!   2. the installed agent CLI, one-shot headless (`claude -p …`) - reuses the
-//!      user's subscription, no extra auth;
-//!   3. a local heuristic (package/Cargo name, README heading, dominant file) -
-//!      the always-on fallback for project naming.
+//! Copilot alone names things (`copilot.rs`): a `copilot.com` chat as the
+//! personal Microsoft account Windows is signed in to. With no account, offline
+//! or the day's allowance spent, nothing is renamed - no coding agent's usage is
+//! ever spent on a name.
 
+use crate::agents::{oneshot_invocation, program};
 use crate::util::off_worker_or_default;
-use serde::Deserialize;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::Duration;
 
-use crate::agents::boundary::AgentCommand;
-use crate::agents::{oneshot_invocation, program};
 use crate::util::is_noise_directory;
 use crate::util::validated::{Identifier, PathText};
 
-/// What a namer works from: the workspace's files (relative, `/`-joined) and an
-/// optional first task prompt.
-struct NameContext {
-    files: Vec<String>,
-    prompt: Option<String>,
-}
-
-/// One name source. Returns a *raw* candidate; the orchestrator sanitizes it.
-trait Namer {
-    fn suggest(&self, context: &NameContext) -> Option<String>;
-}
-
-/// Suggest a name for the workspace at `path`, driven by `agent` (its command).
-/// Read-only; returns `None` when nothing sensible can be derived. Runs the
-/// (possibly slow) CLI call off the UI thread.
+/// Suggest a name for the workspace at `path`. Read-only; returns `None` when
+/// nothing can be derived. Runs the (possibly slow) chat off the UI thread.
 #[tauri::command]
-pub(crate) async fn project_autoname(path: PathText, agent: AgentCommand) -> Option<String> {
-    off_worker_or_default(move || autoname(path.as_str(), agent.as_str())).await
+pub(crate) async fn project_autoname(path: PathText) -> Option<String> {
+    off_worker_or_default(move || autoname(path.as_str())).await
 }
 
 /// Suggest a short display name for a live agent *session* from its recent
-/// terminal transcript. Copilot (Windows) first when wired, else the agent CLI
-/// one-shot. Returns `None` until there is enough conversation to be meaningful.
-/// Reads the transcript from the PTY layer so the caller only passes the id.
+/// terminal transcript. Returns `None` until there is enough conversation to be
+/// meaningful. Reads the transcript from the PTY layer so the caller only passes
+/// the id.
 #[tauri::command]
 pub(crate) async fn session_generate_name(
     window: tauri::WebviewWindow,
     id: Identifier,
-    agent: AgentCommand,
     host: tauri::State<'_, crate::terminal::pty_host::client::HostClient>,
 ) -> Result<Option<String>, String> {
     let transcript =
         crate::terminal::pty::transcript_of(&host, window.label(), id.as_str()).await?;
-    Ok(off_worker_or_default(move || session_name(&transcript, agent.as_str())).await)
+    Ok(off_worker_or_default(move || session_name(&transcript)).await)
 }
 
 /// Minimum transcript length before a session name is worth generating.
 const MINIMUM_SESSION_NAME_INPUT_LENGTH: usize = 40;
 
-/// How long to let a name source run before giving up - one home for the timeout
-/// shared by the agent-CLI invocations and the Copilot chat namer.
+/// How long to let a chat or a headless agent run before giving up - one home
+/// for the timeout naming and the dashboard's summaries share.
 pub(crate) const NAME_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// How much of a session's transcript tail a naming prompt carries.
@@ -82,7 +60,7 @@ const MINIMUM_NAME_LENGTH: usize = 2;
 /// The closing instruction every naming prompt ends with.
 const REPLY_INSTRUCTION: &str = "Reply with ONLY the name - no quotes, no explanation.";
 
-fn session_name(transcript: &str, agent: &str) -> Option<String> {
+fn session_name(transcript: &str) -> Option<String> {
     // A fullscreen-TUI agent (Claude, Codex, opencode) repaints its ENTIRE
     // screen on every tick, so the raw tail is one frame - status bar, spinner,
     // key hints - stamped dozens of times, drowning the actual conversation. That
@@ -95,17 +73,7 @@ fn session_name(transcript: &str, agent: &str) -> Option<String> {
         return None;
     }
 
-    // Copilot first (the copilot.com chat, no local CLI), then the session's own
-    // agent CLI. Copilot yields `None` whenever it's unavailable - no signed-in
-    // account, offline, or the day's allowance spent - so naming quietly falls
-    // back to `claude -p` / `codex exec` and never blocks on it.
-    if let Some(name) =
-        crate::agents::copilot::suggest_session_name(&readable).and_then(|raw| sanitize(&raw))
-    {
-        return Some(name);
-    }
-
-    session_name_via_agent(agent, &readable)
+    crate::agents::copilot::suggest_session_name(&readable).and_then(|raw| sanitize(&raw))
 }
 
 /// Collapse a fullscreen-TUI transcript to its distinct content lines, in
@@ -161,16 +129,10 @@ pub(crate) fn session_naming_prompt(transcript: &str) -> String {
     prompt
 }
 
-fn session_name_via_agent(agent: &str, transcript: &str) -> Option<String> {
-    first_agent_reply(agent, &session_naming_prompt(transcript), |raw| {
-        extract_name(raw).and_then(|name| sanitize(&name))
-    })
-}
-
 /// Ask the installed agents headlessly, `preferred` first, and return the first
-/// reply `accept` keeps - the fallback after Copilot, shared by naming and the
-/// dashboard's summaries, so one agent with no headless mode, or one that
-/// fails, hands the prompt to the next installed LLM.
+/// reply `accept` keeps - the dashboard summaries' fallback after Copilot, so one
+/// agent with no headless mode, or one that fails, hands the prompt to the next
+/// installed LLM.
 pub(crate) fn first_agent_reply(
     preferred: &str,
     prompt: &str,
@@ -179,46 +141,20 @@ pub(crate) fn first_agent_reply(
     crate::agents::headless_agents(preferred).find_map(|agent| {
         let arguments = oneshot_invocation(agent)?;
         let executable = program(agent)?;
-        run_agent_reply(&executable, arguments, None, prompt.to_string())
-            .and_then(|raw| accept(&raw))
+        run_agent_reply(&executable, arguments, prompt.to_string()).and_then(|raw| accept(&raw))
     })
 }
 
-fn autoname(path: &str, agent: &str) -> Option<String> {
+fn autoname(path: &str) -> Option<String> {
     // Only ever name ADE's own workspaces - never walk a real project's tree.
     if !crate::workspace::is_owned(path) {
         return None;
     }
-    let directory = Path::new(path);
-    let files = gather_files(directory);
+    let files = gather_files(Path::new(path));
     if files.is_empty() {
         return None;
     }
-    let context = NameContext {
-        files,
-        prompt: None,
-    };
-
-    // Layered sources: agent CLI first, then the heuristic. Copilot names only
-    // live sessions (it reads a conversation, not a file list).
-    let mut namers: Vec<Box<dyn Namer>> = Vec::new();
-    if let Some((arguments, executable)) = oneshot_invocation(agent).zip(program(agent)) {
-        namers.push(Box::new(AgentCliNamer {
-            command: executable,
-            arguments,
-            cwd: directory.to_path_buf(),
-        }));
-    }
-    namers.push(Box::new(HeuristicNamer {
-        directory: directory.to_path_buf(),
-    }));
-
-    // First namer whose candidate survives sanitizing wins (lazy - later sources
-    // only run if earlier ones yield nothing usable).
-    namers
-        .iter()
-        .filter_map(|namer| namer.suggest(&context))
-        .find_map(|raw| sanitize(&raw))
+    crate::agents::copilot::run_chat(&naming_prompt(&files)).and_then(|raw| sanitize(&raw))
 }
 
 /// Collect up to a bounded set of the workspace's files as relative paths,
@@ -258,183 +194,42 @@ fn gather_files(directory: &Path) -> Vec<String> {
     files
 }
 
-// ── Agent-CLI namer ─────────────────────────────────────────────────────────
-
-/// Ask the installed agent to name the project via its one-shot headless mode.
-struct AgentCliNamer {
-    /// The resolved executable - see `agents::program`.
-    command: PathBuf,
-    arguments: &'static [&'static str],
-    cwd: PathBuf,
-}
-
-impl Namer for AgentCliNamer {
-    fn suggest(&self, context: &NameContext) -> Option<String> {
-        run_agent_prompt(
-            &self.command,
-            self.arguments,
-            Some(&self.cwd),
-            naming_prompt(context),
-        )
-    }
-}
-
-fn naming_prompt(context: &NameContext) -> String {
-    let list = context
-        .files
+fn naming_prompt(files: &[String]) -> String {
+    let list = files
         .iter()
         .take(PROMPT_FILE_COUNT)
         .map(String::as_str)
         .collect::<Vec<_>>()
-        .join("\n");
+        .join(
+            "
+",
+        );
     let mut prompt = String::from(
-        "Suggest a concise, descriptive project name in kebab-case (2-4 lowercase \
-         words joined by hyphens) for a codebase containing these files:\n",
+        "Suggest a concise, descriptive project name in kebab-case (2-4 lowercase          words joined by hyphens) for a codebase containing these files:
+",
     );
     prompt.push_str(&list);
-    if let Some(task) = &context.prompt {
-        prompt.push_str("\n\nInitial task: ");
-        prompt.push_str(task);
-    }
-    prompt.push_str("\n\n");
+    prompt.push_str(
+        "
+
+",
+    );
     prompt.push_str(REPLY_INSTRUCTION);
     prompt
 }
 
-/// Pull the name out of a CLI reply: prefer a line that is already a bare token,
-/// else the last non-empty line (models tend to conclude with the answer).
-fn extract_name(output: &str) -> Option<String> {
-    let bare = output.lines().map(str::trim).find(|line| {
-        !line.is_empty()
-            && line.len() <= MAXIMUM_NAME_LENGTH
-            && line.chars().all(|character| {
-                character.is_ascii_alphanumeric() || character == '-' || character == '_'
-            })
-    });
-    bare.map(str::to_string).or_else(|| {
-        output
-            .lines()
-            .rev()
-            .map(str::trim)
-            .find(|line| !line.is_empty())
-            .map(str::to_string)
-    })
-}
-
-/// Run an agent CLI headless: `command arguments… prompt` (optionally in `cwd`),
-/// capture its reply within [`NAME_TIMEOUT`], and pull a raw name candidate out.
-/// Resolving the executable (`agents::program`) and sanitizing the result are the
-/// caller's job - this is the shared invoke-and-extract sequence (DRY).
-fn run_agent_prompt(
-    command: &Path,
-    arguments: &[&str],
-    cwd: Option<&Path>,
-    prompt: String,
-) -> Option<String> {
-    extract_name(&run_agent_reply(command, arguments, cwd, prompt)?)
-}
-
-/// Run an agent CLI headless and return its whole reply - the invoke step every
-/// one-shot prompt shares, before each caller pulls out what it asked for.
+/// Run an agent CLI headless, `command arguments… prompt`, and return its whole
+/// reply within [`NAME_TIMEOUT`].
 pub(crate) fn run_agent_reply(
     command: &Path,
     arguments: &[&str],
-    cwd: Option<&Path>,
     prompt: String,
 ) -> Option<String> {
     let mut process = crate::util::command(command);
-    if let Some(directory) = cwd {
-        process.current_dir(directory);
-    }
     process.args(arguments).arg(prompt);
     crate::util::capture_within(process, NAME_TIMEOUT)
         .filter(|run| run.is_success)
         .map(|run| run.stdout)
-}
-
-// ── Heuristic namer ─────────────────────────────────────────────────────────
-
-/// Offline fallback: derive a name from the project's own metadata or files.
-struct HeuristicNamer {
-    directory: PathBuf,
-}
-
-impl Namer for HeuristicNamer {
-    fn suggest(&self, context: &NameContext) -> Option<String> {
-        package_name(&self.directory)
-            .or_else(|| cargo_name(&self.directory))
-            .or_else(|| readme_title(&self.directory))
-            .or_else(|| dominant_stem(&context.files))
-    }
-}
-
-fn read_file(directory: &Path, name: &str) -> Option<String> {
-    std::fs::read_to_string(directory.join(name)).ok()
-}
-
-fn package_name(directory: &Path) -> Option<String> {
-    let text = read_file(directory, "package.json")?;
-    let PackageManifest { name } = serde_json::from_str(&text).ok()?;
-    // Drop an npm scope: "@acme/widget" -> "widget".
-    Some(name.rsplit('/').next().unwrap_or(&name).to_string())
-}
-
-/// What naming reads of a `package.json`.
-#[derive(Deserialize)]
-struct PackageManifest {
-    name: String,
-}
-
-fn cargo_name(directory: &Path) -> Option<String> {
-    let text = read_file(directory, "Cargo.toml")?;
-    // Light scan - the first `name = "…"` (the [package] name) is enough here.
-    text.lines()
-        .map(str::trim)
-        .find_map(|line| {
-            let rest = line.strip_prefix("name")?.trim_start();
-            Some(rest.strip_prefix('=')?.trim().trim_matches('"').to_string())
-        })
-        .filter(|name| !name.is_empty())
-}
-
-fn readme_title(directory: &Path) -> Option<String> {
-    for candidate in ["README.md", "readme.md", "Readme.md", "README"] {
-        let Some(text) = read_file(directory, candidate) else {
-            continue;
-        };
-        let title = text
-            .lines()
-            .map(str::trim)
-            .find_map(|line| line.strip_prefix("# "));
-        if let Some(title) = title {
-            return Some(title.to_string());
-        }
-    }
-    None
-}
-
-fn dominant_stem(files: &[String]) -> Option<String> {
-    use std::collections::HashMap;
-    const NOISE: &[&str] = &[
-        "index", "main", "mod", "lib", "app", "readme", "license", "makefile",
-    ];
-    let mut counts: HashMap<String, usize> = HashMap::new();
-    for file in files {
-        let stem = Path::new(file)
-            .file_stem()
-            .and_then(|value| value.to_str())
-            .unwrap_or("")
-            .to_lowercase();
-        let is_noise = stem.is_empty() || NOISE.contains(&stem.as_str());
-        if is_noise {
-            continue;
-        }
-        *counts.entry(stem).or_insert(0) += 1;
-    }
-    counts
-        .into_iter()
-        .max_by_key(|(_, count)| *count)
-        .map(|(stem, _)| stem)
 }
 
 // ── Sanitizer (shared) ──────────────────────────────────────────────────────

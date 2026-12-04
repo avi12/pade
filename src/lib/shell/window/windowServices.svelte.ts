@@ -224,8 +224,7 @@ export function startWindowServices({
   // heuristic) for a friendly label. Fires once per workspace; label-only.
   const autoNamer = createAutoNamer({
     isOptedOut: () => settings.prefs.autoNameTemp === false,
-    labelOf: path => settings.labels[path],
-    activeAgentCommand: () => windowSessions.activeSession?.agent.command ?? ""
+    labelOf: path => settings.labels[path]
   });
   onMount(() => {
     void autoNamer.start();

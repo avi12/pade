@@ -44,7 +44,6 @@ export interface AutoNameHost {
   /** The label already assigned to a path, if any. */
   labelOf: (path: string) => string | undefined;
   /** The active session's agent command, for the agent-CLI namer. */
-  activeAgentCommand: () => string;
 }
 
 /** The auto-namer for one app shell: `start()` on mount subscribes to the
@@ -71,10 +70,7 @@ export function createAutoNamer(host: AutoNameHost) {
    *  leaves the workspace on its temporary name. */
   async function suggestName(project: string) {
     try {
-      return await sendMessage(Command.PROJECT_AUTONAME, {
-        path: project,
-        agent: host.activeAgentCommand()
-      });
+      return await sendMessage(Command.PROJECT_AUTONAME, { path: project });
     } catch {
       return null;
     }

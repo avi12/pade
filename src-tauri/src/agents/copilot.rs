@@ -182,7 +182,6 @@ fn windows_token() -> Option<String> {
     let token = run_agent_reply(
         Path::new("powershell.exe"),
         &POWERSHELL_FLAGS,
-        None,
         encode_command(&script),
     )?;
     let trimmed = token.trim();

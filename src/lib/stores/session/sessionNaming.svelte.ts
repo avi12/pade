@@ -19,6 +19,7 @@ import { Command, sendMessage } from "@/lib/ipc/messaging";
 import { registerSessionState, SessionStateKey } from "@/lib/session/lifecycle/session-scope";
 import { setSessionLabel } from "@/lib/stores/session/sessionLabels.svelte";
 import { sessionStatus } from "@/lib/stores/session/sessions.svelte";
+import { pacingPause } from "@/lib/stores/usage/pacingPause.svelte";
 import { SessionStatus } from "@/lib/types/agent";
 import { isText } from "@/lib/zod-guard";
 
@@ -63,9 +64,11 @@ function applyGeneratedName({ id, name }: { id: string; name: string | null }) {
 }
 
 async function generate(id: string) {
-  const agent = naming.get(id);
   const controller = dueController(id);
-  if (agent === undefined || controller === undefined) {
+  // A session pacing holds says nothing new, and each name costs one of the
+  // day's few Copilot chats.
+  const isSkipped = !naming.has(id) || pacingPause(id) !== null;
+  if (isSkipped || controller === undefined) {
     return;
   }
 
@@ -75,10 +78,7 @@ async function generate(id: string) {
   try {
     applyGeneratedName({
       id,
-      name: await sendMessage(Command.SESSION_GENERATE_NAME, {
-        id,
-        agent
-      })
+      name: await sendMessage(Command.SESSION_GENERATE_NAME, { id })
     });
   } catch (error) {
     console.warn("pade: could not generate a session name, keeping the current one", error);

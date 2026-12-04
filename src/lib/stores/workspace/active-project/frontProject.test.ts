@@ -56,8 +56,7 @@ describe("frontProject", () => {
     setFrontProjectSource(() => TEMP);
     const namer = createAutoNamer({
       isOptedOut: () => false,
-      labelOf: () => undefined,
-      activeAgentCommand: () => "claude"
+      labelOf: () => undefined
     });
     await namer.start();
     for (const name of ["a.ts", "b.ts", "c.ts"]) {

@@ -144,10 +144,10 @@ export interface AgentCommandProtocol {
    *  (hooks, its session log, a plugin - never its terminal). */
   [AGENT_COMMANDS.AGENT_RUNNING_MODEL]: (data: { command: string; conversationId: string }) => RunningModel | null;
   /** Suggest a name for a temp workspace via the agent CLI, else a heuristic. */
-  [AGENT_COMMANDS.PROJECT_AUTONAME]: (data: { path: string; agent: string }) => string | null;
+  [AGENT_COMMANDS.PROJECT_AUTONAME]: (data: { path: string }) => string | null;
   /** A concise session name from its transcript (null until there's enough
    *  conversation, or if nothing usable is produced). */
-  [AGENT_COMMANDS.SESSION_GENERATE_NAME]: (data: { id: string; agent: string }) => string | null;
+  [AGENT_COMMANDS.SESSION_GENERATE_NAME]: (data: { id: string }) => string | null;
   /** A sentence or two on what the session has done and is doing now, from its
    *  transcript, for the agents dashboard (null until there's enough). */
   [AGENT_COMMANDS.SESSION_SUMMARIZE]: (data: {
