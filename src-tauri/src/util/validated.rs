@@ -3,17 +3,10 @@
 //! check, so a command parameter or a parsed payload of one of these types
 //! needs no second look further in.
 
-#![expect(
-    dead_code,
-    reason = "adopted module by module; removed with the last one"
-)]
-
 use crate::util::{MAXIMUM_PATH_BYTES, MAXIMUM_SESSION_ID_BYTES};
 use std::path::{Component, Path};
 
-/// Mirrors `MAXIMUM_PROJECT_NAME_LENGTH` in `lib/validate.ts`.
-const MAXIMUM_PROJECT_NAME_CHARACTERS: usize = 100;
-/// The characters a folder name can't hold, as `ProjectName` refuses them.
+/// The characters a folder name can't hold, an identifier refuses.
 const PATH_CHARACTERS: &[char] = &['\\', '/', ':', '*', '?', '"', '<', '>', '|'];
 /// A commit named by anything from git's shortest abbreviation to a full SHA-256.
 const COMMIT_SHA_CHARACTERS: std::ops::RangeInclusive<usize> = 4..=64;
@@ -187,21 +180,6 @@ fn check_commit_sha(value: &str) -> Result<(), Refusal> {
     }
 }
 
-fn check_project_name(value: &str) -> Result<(), Refusal> {
-    check_text(value)?;
-    if value.chars().count() > MAXIMUM_PROJECT_NAME_CHARACTERS {
-        return Err(Refusal::TooLong);
-    }
-    let has_path_character = value
-        .chars()
-        .any(|character| character.is_control() || PATH_CHARACTERS.contains(&character));
-    let is_dot_folder = value == "." || value == "..";
-    if has_path_character || is_dot_folder {
-        return Err(Refusal::ForbiddenCharacter);
-    }
-    Ok(())
-}
-
 checked_text!(
     @shared
     /// A path, or a program given by path or name: not blank, bounded, no NUL.
@@ -227,12 +205,6 @@ checked_text!(
     check_commit_sha
 );
 checked_text!(
-    @shared
-    /// A new project or workspace folder's name.
-    pub(crate) ProjectName,
-    check_project_name
-);
-checked_text!(
     /// Text a field may leave empty, which means none in particular.
     #[derive(Debug, Clone)]
     OptionalText,
@@ -247,15 +219,13 @@ impl AsRef<Path> for PathText {
 
 impl AsRef<Path> for RelativePath {
     fn as_ref(&self) -> &Path {
-        Path::new(&self.0)
+        Path::new(self.as_str())
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::util::validated::{
-        CommitSha, Identifier, OptionalText, PathText, ProjectName, RelativePath,
-    };
+    use crate::util::validated::{CommitSha, Identifier, OptionalText, PathText, RelativePath};
 
     fn parsed<Value: serde::de::DeserializeOwned>(text: &str) -> Option<Value> {
         serde_json::from_value(serde_json::Value::String(text.to_string())).ok()
@@ -289,10 +259,8 @@ mod tests {
     }
 
     #[test]
-    fn commits_and_project_names_have_their_own_shapes() {
+    fn a_commit_is_named_in_hexadecimal() {
         assert!(parsed::<CommitSha>("2e4f37e1").is_some());
         assert!(parsed::<CommitSha>("HEAD").is_none());
-        assert!(parsed::<ProjectName>("brave-otter").is_some());
-        assert!(parsed::<ProjectName>("a:b").is_none());
     }
 }
