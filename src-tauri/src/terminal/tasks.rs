@@ -14,13 +14,14 @@ mod manifests;
 mod native_build;
 mod package_managers;
 
+use std::fs::{DirEntry, FileType};
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
 use self::manifests::MANIFESTS;
-use crate::util::is_noise_directory;
 use crate::util::validated::PathText;
+use crate::util::is_noise_directory;
 
 /// One runnable task: a display `name` and the shell `command` that runs it.
 #[derive(Serialize)]
@@ -144,13 +145,24 @@ fn manifest_directories(root: &Path) -> Vec<PathBuf> {
             if is_noise_directory(&name.to_string_lossy()) {
                 continue;
             }
-            let path = entry.path();
-            if path.is_dir() {
-                stack.push((path, depth + 1));
+            if is_listed_as(&entry, FileType::is_dir) {
+                stack.push((entry.path(), depth + 1));
             }
         }
     }
     directories
+}
+
+/// Whether a listed entry, or what it links to, is of this kind. The listing
+/// already says so for anything but a link, which spares a stat per entry.
+fn is_listed_as(entry: &DirEntry, is_kind: fn(&FileType) -> bool) -> bool {
+    let Ok(file_type) = entry.file_type() else {
+        return false;
+    };
+    if !file_type.is_symlink() {
+        return is_kind(&file_type);
+    }
+    std::fs::metadata(entry.path()).is_ok_and(|metadata| is_kind(&metadata.file_type()))
 }
 
 /// Extract this directory's manifests into `groups` (a monorepo directory can hold
@@ -163,7 +175,7 @@ fn collect_group(root: &Path, directory: &Path, groups: &mut Vec<TaskGroup>) {
     };
     let mut file_names: Vec<String> = entries
         .flatten()
-        .filter(|entry| entry.path().is_file())
+        .filter(|entry| is_listed_as(entry, FileType::is_file))
         .map(|entry| entry.file_name().to_string_lossy().into_owned())
         .collect();
     file_names.sort();
