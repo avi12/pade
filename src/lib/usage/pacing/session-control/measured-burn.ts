@@ -16,6 +16,7 @@ import { weightedTokens } from "@/lib/usage/pacing/engine/token-price";
 /** How far back a session's burn is measured: a few turns and the subagents
  *  they ran, yet short enough to follow a model or effort switch soon after. */
 const MEASURED_BURN_WINDOW_MINUTES = 20;
+export const MEASURED_BURN_WINDOW_MS = MEASURED_BURN_WINDOW_MINUTES * MILLISECONDS_PER_MINUTE;
 /** A subagent whose transcript was written this recently is still running -
  *  a long tool call can keep one quiet this long, no longer. */
 export const RUNNING_SUBAGENT_MS = 3 * MILLISECONDS_PER_MINUTE;
@@ -87,7 +88,7 @@ export async function measuredBurn({ session, now }: { session: AgentSession; no
     const usage = await sendMessage(Command.SESSION_TOKEN_USAGE, {
       command: session.agent.command,
       conversationId: session.conversationId,
-      since: now - MEASURED_BURN_WINDOW_MINUTES * MILLISECONDS_PER_MINUTE
+      since: now - MEASURED_BURN_WINDOW_MS
     });
     return splitBurn({
       usage,
