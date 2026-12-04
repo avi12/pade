@@ -16,6 +16,7 @@ mod registry;
 #[cfg(test)]
 mod tests;
 mod time;
+pub(crate) mod validated;
 
 pub(crate) use self::concurrent::{joined, map_concurrently};
 pub(crate) use self::digest::{instance_key, short_digest};

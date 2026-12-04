@@ -71,6 +71,13 @@ These are non-negotiable for all work in this repo.
    tooling-only commits with nothing a user would see still gets a release, its
    highlights saying so in one line.
 
+**Strong types at every Rust boundary** - the Rust side of the zod rule. A
+`#[tauri::command]` parameter, a parsed file or a vendor payload is a type that
+can only be built valid: a `util::validated` newtype (or a new one declared the
+same way, with `#[serde(try_from)]`), an enum for a closed set, a serde struct
+instead of walking a `serde_json::Value`. Never a bare `String` or number that
+is checked, or not, further in.
+
 6. **Modern & performant** - use current language features and best practices:
    - TypeScript: `strict` mode, `import type`, discriminated unions, `satisfies`,
      no `any`. Prefer immutable data and pure functions.
