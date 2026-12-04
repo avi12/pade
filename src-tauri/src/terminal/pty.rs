@@ -2,9 +2,9 @@
 //!
 //! The sessions themselves live in the PTY host process (`pty_host`), so an
 //! agent survives an app restart; this module is the app's thin face on them.
-//! It validates every request at the IPC boundary, names the calling window as
-//! the owner the host checks, and turns the host's output back into events for
-//! that window. The command names, arguments and replies are exactly what they
+//! Every request arrives as checked types (`requests`); this module names the
+//! calling window as the owner the host checks, and turns the host's output back
+//! into events for that window. The command names, arguments and replies are exactly what they
 //! were when the app owned the PTYs itself - the frontend cannot tell.
 
 use std::time::Duration;
@@ -14,18 +14,15 @@ use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 
 use crate::agents::running_model::ModelChoice;
 use crate::terminal::pty_host::client::{HostClient, HostError};
+use crate::terminal::requests::{
+    check_pty_input, CommandLine, ConversationId, PathOrBlank, PtyInput, SpawnArguments,
+    TerminalDimension,
+};
 use crate::terminal::session::launch::SessionLaunch;
 use crate::terminal::session::output::HistorySnapshot;
 use crate::terminal::session::registry::EXIT_TEARDOWN_TIMEOUT;
 use crate::terminal::theming::Scheme;
-use crate::util::{MAXIMUM_PATH_BYTES, MAXIMUM_SESSION_ID_BYTES};
-
-const MAXIMUM_PTY_DIMENSION: u16 = 1_000;
-const MAXIMUM_PTY_INPUT_BYTES: usize = 1024 * 1024;
-/// Bounds on what a spawn request may carry, so a malformed IPC call can never
-/// hand the OS an unbounded command line (the id and path bounds live in `util`).
-const MAXIMUM_SPAWN_ARGUMENTS: usize = 64;
-const MAXIMUM_CONVERSATION_ID_BYTES: usize = 256;
+use crate::util::validated::{Identifier, PathText};
 
 /// How long the app's exit waits for the host to end every session: the host's
 /// own teardown bound, plus the round trip.
@@ -85,64 +82,45 @@ fn to_message(error: HostError) -> String {
 pub(crate) async fn pty_spawn(
     window: WebviewWindow,
     host: State<'_, HostClient>,
-    id: String,
-    command: Option<String>,
-    cwd: Option<String>,
-    cols: u16,
-    rows: u16,
+    id: Identifier,
+    command: Option<PathText>,
+    cwd: Option<PathOrBlank>,
+    cols: TerminalDimension,
+    rows: TerminalDimension,
     // Extra arguments for `command` (e.g. the project path for a terminal
     // editor). Empty/absent for a plain agent or shell session.
-    args: Option<Vec<String>>,
+    args: Option<SpawnArguments>,
     // ADE's resolved appearance at spawn time, for env-themed CLIs (theming.rs).
     scheme: Option<Scheme>,
     // A stable conversation id to pin/resume this session to, for an agent whose
     // CLI supports it (`claude --session-id`). Absent for a shell/editor.
-    conversation_id: Option<String>,
+    conversation_id: Option<ConversationId>,
     // A model and effort picked from the tab for THIS launch alone (a restart
     // that applies a switch) - passed as launch flags, never saved as the
     // agent's default. See running_model.rs.
     model_choice: Option<ModelChoice>,
 ) -> Result<(), String> {
-    let exceeds_argument_limits = args.as_ref().is_some_and(|arguments| {
-        arguments.len() > MAXIMUM_SPAWN_ARGUMENTS
-            || arguments
-                .iter()
-                .any(|argument| argument.len() > MAXIMUM_PATH_BYTES)
-    });
-    let exceeds_string_limits = id.len() > MAXIMUM_SESSION_ID_BYTES
-        || id.chars().any(char::is_control)
-        || command
-            .as_ref()
-            .is_some_and(|value| value.len() > MAXIMUM_PATH_BYTES)
-        || cwd
-            .as_ref()
-            .is_some_and(|value| value.len() > MAXIMUM_PATH_BYTES)
-        || conversation_id
-            .as_ref()
-            .is_some_and(|value| value.len() > MAXIMUM_CONVERSATION_ID_BYTES)
-        || model_choice
-            .as_ref()
-            .is_some_and(|choice| !choice.is_well_formed());
-    let is_invalid_launch =
-        exceeds_argument_limits || exceeds_string_limits || !are_valid_dimensions(cols, rows);
-    if is_invalid_launch {
-        return Err("PTY request exceeds its input limits".into());
+    let is_malformed_choice = model_choice
+        .as_ref()
+        .is_some_and(|choice| !choice.is_well_formed());
+    if is_malformed_choice {
+        return Err("PTY request carries a malformed model choice".into());
     }
 
     // The host starts the process, so whatever the app would have given it - its
     // working directory as the fallback cwd, its environment - travels along.
     let launch = SessionLaunch {
-        command,
-        cwd: cwd.or_else(app_directory),
-        columns: cols,
-        rows,
-        arguments: args.unwrap_or_default(),
+        command: command.map(String::from),
+        cwd: cwd.map(String::from).or_else(app_directory),
+        columns: cols.into(),
+        rows: rows.into(),
+        arguments: args.unwrap_or_default().into(),
         scheme,
-        conversation_id,
+        conversation_id: conversation_id.map(String::from),
         model_choice,
         environment: app_environment(),
     };
-    host.spawn(&id, window.label(), launch)
+    host.spawn(id.as_str(), window.label(), launch)
         .await
         .map_err(to_message)
 }
@@ -190,9 +168,11 @@ pub(crate) async fn pty_list(
 pub(crate) async fn pty_history(
     window: WebviewWindow,
     host: State<'_, HostClient>,
-    id: String,
+    id: Identifier,
 ) -> Result<HistorySnapshot, String> {
-    host.history(window.label(), &id).await.map_err(to_message)
+    host.history(window.label(), id.as_str())
+        .await
+        .map_err(to_message)
 }
 
 /// A session's current transcript, or an empty string if it is unknown. The
@@ -209,24 +189,23 @@ pub(crate) async fn transcript_of(
 pub(crate) async fn pty_write(
     window: WebviewWindow,
     host: State<'_, HostClient>,
-    id: String,
-    data: String,
+    id: Identifier,
+    data: PtyInput,
 ) -> Result<(), String> {
-    write_input(&host, window.label(), &id, &data).await
+    host.write(window.label(), id.as_str(), &data)
+        .await
+        .map_err(to_message)
 }
 
-/// Type `data` into session `id` as if from its keyboard - the one path every
-/// PTY input takes, so the size limit and window ownership hold for all.
+/// Type `data` the backend composed into session `id` as if from its keyboard,
+/// under the same size limit and window ownership as the webview's input.
 pub(crate) async fn write_input(
     host: &HostClient,
     window_label: &str,
     id: &str,
     data: &str,
 ) -> Result<(), String> {
-    let is_too_large = data.len() > MAXIMUM_PTY_INPUT_BYTES;
-    if is_too_large {
-        return Err("PTY input exceeds its size limit".into());
-    }
+    check_pty_input(data).map_err(|refusal| format!("PTY input refused: {refusal}"))?;
     host.write(window_label, id, data).await.map_err(to_message)
 }
 
@@ -234,22 +213,13 @@ pub(crate) async fn write_input(
 pub(crate) async fn pty_resize(
     window: WebviewWindow,
     host: State<'_, HostClient>,
-    id: String,
-    cols: u16,
-    rows: u16,
+    id: Identifier,
+    cols: TerminalDimension,
+    rows: TerminalDimension,
 ) -> Result<(), String> {
-    if !are_valid_dimensions(cols, rows) {
-        return Err("PTY dimensions are outside the allowed range".into());
-    }
-    host.resize(window.label(), &id, cols, rows)
+    host.resize(window.label(), id.as_str(), cols.into(), rows.into())
         .await
         .map_err(to_message)
-}
-
-/// Whether a terminal size is one a PTY can be opened or resized to.
-fn are_valid_dimensions(columns: u16, rows: u16) -> bool {
-    let range = 1..=MAXIMUM_PTY_DIMENSION;
-    range.contains(&columns) && range.contains(&rows)
 }
 
 /// Close a session: the host kills and reaps the agent's whole process tree
@@ -259,9 +229,11 @@ fn are_valid_dimensions(columns: u16, rows: u16) -> bool {
 pub(crate) async fn pty_kill(
     window: WebviewWindow,
     host: State<'_, HostClient>,
-    id: String,
+    id: Identifier,
 ) -> Result<(), String> {
-    host.kill(window.label(), &id).await.map_err(to_message)
+    host.kill(window.label(), id.as_str())
+        .await
+        .map_err(to_message)
 }
 
 /// Stop a known task an agent started from the Tasks list. PADE never spawned the
@@ -273,11 +245,11 @@ pub(crate) async fn pty_kill(
 pub(crate) async fn session_task_stop(
     window: WebviewWindow,
     host: State<'_, HostClient>,
-    id: String,
-    command: String,
+    id: Identifier,
+    command: CommandLine,
 ) -> Result<bool, String> {
     let Some(root) = host
-        .root_process_id(window.label(), &id)
+        .root_process_id(window.label(), id.as_str())
         .await
         .map_err(to_message)?
     else {
@@ -299,11 +271,11 @@ pub(crate) async fn session_task_stop(
 pub(crate) async fn session_task_running(
     window: WebviewWindow,
     host: State<'_, HostClient>,
-    id: String,
-    command: String,
+    id: Identifier,
+    command: CommandLine,
 ) -> Result<bool, String> {
     let Some(root) = host
-        .root_process_id(window.label(), &id)
+        .root_process_id(window.label(), id.as_str())
         .await
         .map_err(to_message)?
     else {
@@ -402,14 +374,6 @@ mod tests {
             serde_json::to_value(Exit { id: "session" }).expect("serializable"),
             serde_json::json!({ "id": "session" })
         );
-    }
-
-    #[test]
-    fn dimensions_must_be_positive_and_bounded() {
-        assert!(are_valid_dimensions(80, 24));
-        assert!(are_valid_dimensions(MAXIMUM_PTY_DIMENSION, 1));
-        assert!(!are_valid_dimensions(0, 24));
-        assert!(!are_valid_dimensions(80, MAXIMUM_PTY_DIMENSION + 1));
     }
 
     #[test]

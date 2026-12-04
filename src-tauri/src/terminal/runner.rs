@@ -23,13 +23,11 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 
-use crate::util::{
-    now_milliseconds, owner_access, shell_command, OwnerAccess, MAXIMUM_PATH_BYTES,
-    MAXIMUM_SESSION_ID_BYTES,
-};
+use crate::terminal::requests::{CommandLine, PathOrBlank};
+use crate::util::validated::Identifier;
+use crate::util::{now_milliseconds, owner_access, shell_command, OwnerAccess};
 
 const MAXIMUM_RUNNERS_PER_WINDOW: usize = 32;
-const MAXIMUM_RUNNER_COMMAND_BYTES: usize = 16 * 1024;
 /// How often the exit-waiter polls its child, releasing the child lock in
 /// between so `runner_stop` can always reach it.
 const EXIT_POLL_INTERVAL: Duration = Duration::from_millis(100);
@@ -51,25 +49,6 @@ const FOREIGN_RUNNER_ERROR: &str = "runner belongs to another window";
 /// window and its id together - two windows may reuse an id.
 fn registry_key(owner: &str, id: &str) -> String {
     format!("{owner}\0{id}")
-}
-
-struct RunnerRequest<'a> {
-    id: &'a str,
-    command: &'a str,
-    cwd: Option<&'a str>,
-}
-
-fn validate_runner_request(
-    RunnerRequest { id, command, cwd }: RunnerRequest<'_>,
-) -> Result<(), String> {
-    let exceeds_limits = id.len() > MAXIMUM_SESSION_ID_BYTES
-        || id.chars().any(char::is_control)
-        || command.len() > MAXIMUM_RUNNER_COMMAND_BYTES
-        || cwd.is_some_and(|value| value.len() > MAXIMUM_PATH_BYTES);
-    if exceeds_limits {
-        return Err("runner request exceeds its input limits".into());
-    }
-    Ok(())
 }
 
 struct RunnerAccessRequest<'a> {
@@ -249,16 +228,14 @@ pub(crate) async fn runner_start(
     app: AppHandle,
     window: WebviewWindow,
     state: State<'_, RunnerState>,
-    id: String,
-    command: String,
-    cwd: Option<String>,
+    id: Identifier,
+    command: CommandLine,
+    cwd: Option<PathOrBlank>,
 ) -> Result<(), String> {
     let owner = window.label().to_string();
-    validate_runner_request(RunnerRequest {
-        id: &id,
-        command: &command,
-        cwd: cwd.as_deref(),
-    })?;
+    let id = String::from(id);
+    let command = String::from(command);
+    let cwd = cwd.map(String::from);
     let registry_id = registry_key(&owner, &id);
     match runner_start_access(RunnerAccessRequest {
         state: &state,
@@ -384,9 +361,9 @@ fn stop_process_tree(child: &mut Child) {
 pub(crate) async fn runner_stop(
     window: WebviewWindow,
     state: State<'_, RunnerState>,
-    id: String,
+    id: Identifier,
 ) -> Result<(), String> {
-    let registry_id = registry_key(window.label(), &id);
+    let registry_id = registry_key(window.label(), id.as_str());
     let removed = {
         let mut runners = state.0.lock().map_err(|error| error.to_string())?;
         let is_foreign_owner = owner_access(

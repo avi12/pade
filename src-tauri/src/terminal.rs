@@ -9,6 +9,7 @@
 pub(crate) mod process_tree;
 pub(crate) mod pty;
 pub(crate) mod pty_host;
+pub(crate) mod requests;
 pub(crate) mod runner;
 pub(crate) mod schemes;
 pub(crate) mod session;
