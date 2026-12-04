@@ -15,15 +15,21 @@
 
 import { SvelteMap } from "svelte/reactivity";
 
+import { SessionNameKind } from "@/lib/ipc/domains/agent";
 import { Command, sendMessage } from "@/lib/ipc/messaging";
 import { registerSessionState, SessionStateKey } from "@/lib/session/lifecycle/session-scope";
-import { setSessionLabel } from "@/lib/stores/session/sessionLabels.svelte";
+import { clearSessionLabel, setSessionLabel } from "@/lib/stores/session/sessionLabels.svelte";
 import { sessionStatus } from "@/lib/stores/session/sessions.svelte";
 import { pacingPause } from "@/lib/stores/usage/pacingPause.svelte";
 import { SessionStatus } from "@/lib/types/agent";
 import { isText } from "@/lib/zod-guard";
 
 const REFRESH_MS = 30_000;
+type SessionNameReply = Awaited<ReturnType<typeof requestName>>;
+
+function requestName(id: string) {
+  return sendMessage(Command.SESSION_GENERATE_NAME, { id });
+}
 /** A session's `lastGeneratedAt` before its first name, so that one always runs. */
 const NEVER_GENERATED = 0;
 
@@ -50,16 +56,26 @@ function dueController(id: string) {
 }
 
 /** Label the session with a generated name, unless naming was toggled off while
- *  the request ran. */
-function applyGeneratedName({ id, name }: { id: string; name: string | null }) {
-  const isNotAwaitingName = name === null || !naming.has(id);
+ *  the request ran. With Copilot's free chats used up, every session being named
+ *  goes back to its agent's name until they return: the backend refuses without
+ *  asking until then, so naming stays on and picks up by itself. */
+function applyGeneratedName({ id, reply }: { id: string; reply: SessionNameReply }) {
+  const isNotAwaitingName = reply === null || !naming.has(id);
   if (isNotAwaitingName) {
+    return;
+  }
+
+  if (reply.kind === SessionNameKind.enum.allowanceSpent) {
+    for (const named of naming.keys()) {
+      clearSessionLabel(named);
+    }
+
     return;
   }
 
   setSessionLabel({
     id,
-    label: name
+    label: reply.name
   });
 }
 
@@ -78,7 +94,7 @@ async function generate(id: string) {
   try {
     applyGeneratedName({
       id,
-      name: await sendMessage(Command.SESSION_GENERATE_NAME, { id })
+      reply: await requestName(id)
     });
   } catch (error) {
     console.warn("pade: could not generate a session name, keeping the current one", error);

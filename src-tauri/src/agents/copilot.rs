@@ -131,7 +131,7 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-fn is_allowance_spent() -> bool {
+pub(crate) fn is_allowance_spent() -> bool {
     lock(&SPENT_SINCE).is_some_and(|since| since.elapsed() < SPENT_ALLOWANCE_PAUSE)
 }
 

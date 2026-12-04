@@ -18,6 +18,20 @@ import { ShadowSummary } from "@/lib/usage/pacing/shadow-report/pacing-report";
 import type { PacingReport } from "@/lib/usage/pacing/shadow-report/pacing-report";
 import { z } from "@/lib/zod";
 
+export const SessionNameKind = z.enum(["named", "allowanceSpent"]);
+
+/** What asking for a session's name came to: the name, or Copilot's free chats
+ *  being used up. */
+const SessionName = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal(SessionNameKind.enum.named),
+    name: z.string()
+  }),
+  z.object({ kind: z.literal(SessionNameKind.enum.allowanceSpent) })
+]);
+
+type SessionName = z.infer<typeof SessionName>;
+
 export const AGENT_COMMANDS = {
   AGENTS_DETECT: "agents_detect",
   AGENT_THEME_PUBLISH: "agent_theme_publish",
@@ -147,7 +161,7 @@ export interface AgentCommandProtocol {
   [AGENT_COMMANDS.PROJECT_AUTONAME]: (data: { path: string }) => string | null;
   /** A concise session name from its transcript (null until there's enough
    *  conversation, or if nothing usable is produced). */
-  [AGENT_COMMANDS.SESSION_GENERATE_NAME]: (data: { id: string }) => string | null;
+  [AGENT_COMMANDS.SESSION_GENERATE_NAME]: (data: { id: string }) => SessionName | null;
   /** A sentence or two on what the session has done and is doing now, from its
    *  transcript, for the agents dashboard (null until there's enough). */
   [AGENT_COMMANDS.SESSION_SUMMARIZE]: (data: {
@@ -179,7 +193,7 @@ export const AGENT_RESPONSE_SCHEMAS = {
   [AGENT_COMMANDS.SESSION_TOKEN_USAGE]: SessionTokenUsage,
   [AGENT_COMMANDS.AGENT_RUNNING_MODEL]: RunningModel.nullable(),
   [AGENT_COMMANDS.PROJECT_AUTONAME]: z.string().nullable(),
-  [AGENT_COMMANDS.SESSION_GENERATE_NAME]: z.string().nullable(),
+  [AGENT_COMMANDS.SESSION_GENERATE_NAME]: SessionName.nullable(),
   [AGENT_COMMANDS.SESSION_SUMMARIZE]: z.string().nullable()
 } satisfies { [Key in keyof AgentCommandProtocol]: z.ZodType<ReturnType<AgentCommandProtocol[Key]>> };
 

@@ -35,10 +35,19 @@ pub(crate) async fn session_generate_name(
     window: tauri::WebviewWindow,
     id: Identifier,
     host: tauri::State<'_, crate::terminal::pty_host::client::HostClient>,
-) -> Result<Option<String>, String> {
+) -> Result<Option<SessionName>, String> {
     let transcript =
         crate::terminal::pty::transcript_of(&host, window.label(), id.as_str()).await?;
     Ok(off_worker_or_default(move || session_name(&transcript)).await)
+}
+
+/// What asking for a session's name came to, when it came to anything.
+#[derive(Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(tag = "kind", content = "name", rename_all = "camelCase")]
+pub(crate) enum SessionName {
+    Named(String),
+    /// Copilot's free chats are used up: nothing is named until they come back.
+    AllowanceSpent,
 }
 
 /// Minimum transcript length before a session name is worth generating.
@@ -60,7 +69,7 @@ const MINIMUM_NAME_LENGTH: usize = 2;
 /// The closing instruction every naming prompt ends with.
 const REPLY_INSTRUCTION: &str = "Reply with ONLY the name - no quotes, no explanation.";
 
-fn session_name(transcript: &str) -> Option<String> {
+fn session_name(transcript: &str) -> Option<SessionName> {
     // A fullscreen-TUI agent (Claude, Codex, opencode) repaints its ENTIRE
     // screen on every tick, so the raw tail is one frame - status bar, spinner,
     // key hints - stamped dozens of times, drowning the actual conversation. That
@@ -73,7 +82,13 @@ fn session_name(transcript: &str) -> Option<String> {
         return None;
     }
 
-    crate::agents::copilot::suggest_session_name(&readable).and_then(|raw| sanitize(&raw))
+    let name =
+        crate::agents::copilot::suggest_session_name(&readable).and_then(|raw| sanitize(&raw));
+    // A spent allowance is learnt from the very chat that is refused.
+    if crate::agents::copilot::is_allowance_spent() {
+        return Some(SessionName::AllowanceSpent);
+    }
+    name.map(SessionName::Named)
 }
 
 /// Collapse a fullscreen-TUI transcript to its distinct content lines, in

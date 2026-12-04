@@ -1,12 +1,22 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type * as messagingModule from "@/lib/ipc/messaging";
 import {
   forgetSession,
   rekeySession,
   restoreSessionState,
   savedSessionState
 } from "@/lib/session/lifecycle/session-scope";
+import { sessionLabel, setSessionLabel } from "@/lib/stores/session/sessionLabels.svelte";
 import { isNaming, setNaming } from "@/lib/stores/session/sessionNaming.svelte";
+import { setSessionStatus } from "@/lib/stores/session/sessions.svelte";
+import { SessionStatus } from "@/lib/types/agent";
+
+vi.mock("@/lib/ipc/messaging", async importOriginal => ({
+  ...(await importOriginal<typeof messagingModule>()),
+  sendMessage: vi.fn(async () => ({ kind: "allowanceSpent" }))
+}));
+vi.mock("@/lib/stores/usage/pacingPause.svelte", () => ({ pacingPause: () => null }));
 
 afterEach(() => {
   forgetSession("a");
@@ -52,5 +62,27 @@ describe("session naming", () => {
     expect(isNaming("a")).toBe(false);
     expect(isNaming("b")).toBe(true);
     expect(savedSessionState("b").naming).toBe("claude");
+  });
+});
+
+describe("Copilot's free chats used up", () => {
+  it("puts a named session back to its agent's name, with naming still on", async () => {
+    setSessionLabel({
+      id: "a",
+      label: "fix-the-build"
+    });
+    setSessionStatus({
+      id: "a",
+      status: SessionStatus.enum.working
+    });
+
+    setNaming({
+      id: "a",
+      agent: "claude",
+      isOn: true
+    });
+
+    await vi.waitFor(() => expect(sessionLabel("a")).toBeUndefined());
+    expect(isNaming("a")).toBe(true);
   });
 });

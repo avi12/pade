@@ -16,6 +16,11 @@ export function setSessionLabel({ id, label }: { id: string; label: string }) {
   labels.set(id, label);
 }
 
+/** Drop a session's custom label, so it shows its agent's name again. */
+export function clearSessionLabel(id: string) {
+  labels.delete(id);
+}
+
 /** Read a session's custom label, or undefined if none is set (reactive). */
 export function sessionLabel(id: string) {
   return labels.get(id);
