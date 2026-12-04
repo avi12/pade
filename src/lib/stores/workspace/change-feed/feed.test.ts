@@ -13,7 +13,12 @@ const BEHIND = "C:/repositories/avi/youtube-time-manager";
 const handlers = vi.hoisted(() => new Map<string, (message: { data: unknown }) => unknown>());
 const ignoredPaths = vi.hoisted(() => {
   const value: string[] = [];
-  return { value };
+  /** Runs while the backend is still answering. */
+  const whileAsked: (() => void)[] = [];
+  return {
+    value,
+    whileAsked
+  };
 });
 const gitignore = vi.hoisted(() => ({ isPresent: false }));
 
@@ -26,6 +31,10 @@ vi.mock("@/lib/ipc/messaging", async importOriginal => {
     ...messaging,
     sendMessage: vi.fn(async (command: string) => {
       if (command === messaging.Command.FEED_IGNORED) {
+        for (const happen of ignoredPaths.whileAsked.splice(0)) {
+          happen();
+        }
+
         return ignoredPaths.value;
       }
 
@@ -167,6 +176,33 @@ describe("feed per project", () => {
     });
     expect(shownIds()).toEqual([behindChange.id]);
     expect(feedStore.events.map(event => event.isIgnored)).toEqual([false]);
+  });
+
+  it("keeps the mark of a change that lands while the rules are re-asked", async () => {
+    keepFeedsOf([FRONT]);
+    await land(
+      change({
+        root: FRONT,
+        name: "earlier.ts"
+      })
+    );
+    const late = {
+      ...change({
+        root: FRONT,
+        name: "late.log"
+      }),
+      isIgnored: true
+    };
+    ignoredPaths.value = [];
+    ignoredPaths.whileAsked.push(() => handlers.get(EventType.FEED_CHANGE)?.({ data: late }));
+
+    await handlers.get(EventType.FEED_IGNORE_CHANGED)?.({
+      data: {
+        root: FRONT
+      }
+    });
+
+    expect(feedStore.events.find(event => event.id === late.id)?.isIgnored).toBe(true);
   });
 
   it("offers the ignored switch only while the project has a .gitignore", async () => {

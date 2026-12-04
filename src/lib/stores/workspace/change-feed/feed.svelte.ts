@@ -172,6 +172,7 @@ async function remarkIgnored(root: string) {
     return;
   }
 
+  const asked = new Set(paths);
   const nowIgnored = new Set(await sendMessage(Command.FEED_IGNORED, { paths }));
   const current = feedsByProject.get(root);
   if (current === undefined) {
@@ -181,8 +182,11 @@ async function remarkIgnored(root: string) {
   feedsByProject.set(
     root,
     current.map(event => {
+      // A change that landed while the backend was answering was never asked
+      // about: it keeps the mark it arrived with.
       const isIgnored = nowIgnored.has(event.path);
-      return event.isIgnored === isIgnored
+      const isMarkKept = !asked.has(event.path) || event.isIgnored === isIgnored;
+      return isMarkKept
         ? event
         : {
             ...event,
