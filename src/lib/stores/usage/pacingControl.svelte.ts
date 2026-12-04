@@ -83,7 +83,9 @@ export async function setRestPart({ target, restUntil }: { target: ControlTarget
     target,
     part: {
       part: PacingControlPartKind.enum.rest,
-      value: restUntil
+      // The backend takes whole milliseconds and refuses the part otherwise,
+      // which would leave the session running; a rest's end is often fractional.
+      value: restUntil === null ? null : Math.ceil(restUntil)
     }
   });
 }
