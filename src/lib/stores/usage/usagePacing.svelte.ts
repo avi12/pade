@@ -72,7 +72,6 @@ import type { ControlTarget } from "@/lib/stores/usage/pacingControl.svelte";
 import {
   forgetTerminalStop,
   hasRunningSubagents,
-  isRestIgnoredByHook,
   stopThroughTerminal,
   takeStoppedSubagents
 } from "@/lib/stores/usage/pacingInterrupt.svelte";
@@ -977,10 +976,7 @@ export function createUsagePacing(host: PacingHost) {
     // Already idle - its turn ended since it was judged - so it is simply held:
     // nothing to stop, and no request typed in, which would only spend a turn.
     const isIdle = !(await isRunningWork(session));
-    const isHeld = canHoldRest({
-      keys: await interruptKeys(session.agent.command),
-      restMs: restUntil === null ? null : restUntil - now
-    });
+    const isHeld = canHoldRest(await interruptKeys(session.agent.command));
     setPace({
       id: session.id,
       state: {
@@ -1014,43 +1010,15 @@ export function createUsagePacing(host: PacingHost) {
       kind: restUntil === null ? ObservedKind.enum.stop : ObservedKind.enum.rest
     });
     await syncStops();
-    enforcePause({
-      session,
-      pausedAt: now,
-      isHeld,
-      isIdle
-    });
-  }
-
-  // What follows a pause once its control is written: a held rest is watched
-  // for a hook that ignores it, running work is stopped, an idle agent is left.
-  function enforcePause({
-    session,
-    pausedAt,
-    isHeld,
-    isIdle
-  }: {
-    session: AgentSession;
-    pausedAt: number;
-    isHeld: boolean;
-    isIdle: boolean;
-  }) {
-    if (isHeld) {
-      void stopIfRestIgnored({
+    // A held or idle session needs nothing more; running work with no hook to
+    // hold it is stopped.
+    const isStopNeeded = !isHeld && !isIdle;
+    if (isStopNeeded) {
+      void stopRunningSession({
         session,
-        pausedAt
+        stopWrittenAt: now
       });
-      return;
     }
-
-    if (isIdle) {
-      return;
-    }
-
-    void stopRunningSession({
-      session,
-      stopWrittenAt: pausedAt
-    });
   }
 
   // No request typed in - it would spend a turn: the hook refuses the next
@@ -1063,44 +1031,6 @@ export function createUsagePacing(host: PacingHost) {
       isStillStopping: () => isStoppingMidTurn(paced.get(session.id)),
       isWorking: () => isWorking(session.id),
       hasBackgroundAgents: () => backgroundAgentCount(session.id) > 0
-    });
-  }
-
-  // A hook that predates the hold ignores the rest and the session keeps
-  // working while pacing thinks it rests: that rest becomes a stop after all.
-  async function stopIfRestIgnored({ session, pausedAt }: { session: AgentSession; pausedAt: number }) {
-    const isIgnored = await isRestIgnoredByHook({
-      conversationId: session.conversationId,
-      restWrittenAt: pausedAt,
-      isWorking: () => isWorking(session.id)
-    });
-    const state = paced.get(session.id);
-    const isSameRestStillHeld = state?.isHeld === true && state.pausedAt === pausedAt;
-    if (!isIgnored || state === undefined || !isSameRestStillHeld) {
-      return;
-    }
-
-    setPace({
-      id: session.id,
-      state: {
-        ...state,
-        phase: PacePhase.enum.pausing,
-        hasStoppedWork: true,
-        isHeld: false
-      }
-    });
-    record({
-      id: session.id,
-      text: "its hook can't hold a rest - stopped instead"
-    });
-    recordObserved({
-      sessionId: session.id,
-      kind: ObservedKind.enum.stop
-    });
-    await syncStops();
-    await stopRunningSession({
-      session,
-      stopWrittenAt: Date.now()
     });
   }
 

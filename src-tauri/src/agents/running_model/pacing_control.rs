@@ -77,8 +77,7 @@ const _: () = assert!(
 /// The longest a subagent is held before one tool call, whatever the file says.
 const MAXIMUM_HOLD_SECONDS: u64 = 60;
 /// The longest one tool call is held through a rest, whatever the file says.
-/// Mirrored by `MAXIMUM_REST_HOLD_MS` in `usagePacing.svelte.ts`, which writes
-/// no longer rest.
+/// A longer rest lets that one call through and holds the next.
 const MAXIMUM_REST_HOLD_SECONDS: u64 = 55 * 60;
 /// How often a held call re-reads the control, so a lifted rest or a stop wakes
 /// it within this long.
@@ -113,23 +112,15 @@ const MODEL_FIELD: &str = "model";
 const CLAUDE_MODEL_FAMILIES: [&str; 4] = ["opus", "sonnet", "haiku", "fable"];
 
 /// What the agent reads when a refused call comes back, written for the model.
-const STOP_REASON: &str = "PADE usage pacing: the usage limit is close, so this session is \
-    stopping now. Do not start new work: stop any background tasks, then end your turn with a \
-    short note of where you left off.";
-const WRAP_UP_REASON: &str = "PADE usage pacing: this account is spending faster than its usage \
-    budget allows, so subagents are winding down. Finish now with what you have: make no more \
-    tool calls and report back what you found and what is left, so the main agent can carry on.";
-const SPAWN_REASON: &str = "PADE usage pacing: this account is spending faster than its usage \
-    budget allows, so no new subagents can start. The usage limit is not close and nothing is \
-    waiting on it: keep going with this work yourself, in this session, without subagents. Do \
-    not stop to wait for usage to free up.";
+const STOP_REASON: &str = "PADE pacing: limit is close. Stop background tasks, then end your \n    turn noting where you left off.";
+const WRAP_UP_REASON: &str =
+    "PADE pacing: wrap up. No more tool calls; report what you found \n    and what is left.";
+const SPAWN_REASON: &str =
+    "PADE pacing: no new subagents for now. Do the work yourself; \n    don't wait.";
 /// A running subagent can't change model, so one on a dearer model than its
 /// session was stepped down to hands its work back, to go on in a new subagent
 /// that starts on the cheaper one (the cap).
-const HANDOVER_REASON: &str = "PADE usage pacing moved this session to a cheaper model, and \
-    this subagent still runs a dearer one. Stop now: make no more tool calls, and report back \
-    what you found and exactly what is left, so the main agent can continue the rest in a new \
-    subagent.";
+const HANDOVER_REASON: &str = "PADE pacing: this session moved to a cheaper model. No more \n    tool calls; report what is left for the main agent.";
 
 /// One read-modify-write of a control file at a time - every window writes
 /// through this one backend, each its own part.

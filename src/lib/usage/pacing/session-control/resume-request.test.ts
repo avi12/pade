@@ -8,7 +8,7 @@ describe("resumeRequest", () => {
       subagents: [],
       hasStoppedSubagents: false
     });
-    expect(request).toContain("not from the user");
+    expect(request).toContain("the user didn't interrupt");
     expect(request).not.toContain("subagent");
   });
 
@@ -27,8 +27,8 @@ describe("resumeRequest", () => {
       hasStoppedSubagents: true
     });
     expect(request).toContain('"Migrate youtube downloader", "Fix server reload"');
-    expect(request).toContain("start a new subagent for each");
-    expect(request).toContain("without asking for confirmation");
+    expect(request).toContain("Start new ones");
+    expect(request).toContain("without asking");
   });
 
   it("still asks for a restart when no transcript named the subagents", () => {
@@ -41,8 +41,8 @@ describe("resumeRequest", () => {
       ],
       hasStoppedSubagents: true
     });
-    expect(request).toContain("stopped your background subagents");
-    expect(request).toContain("start a new subagent for each");
+    expect(request).toContain("stopped your subagents");
+    expect(request).toContain("Start new ones");
   });
 
   it("is one line, so pasting it submits it once", () => {

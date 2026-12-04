@@ -11,8 +11,7 @@ import { registerSessionState, SessionStateKey } from "@/lib/session/lifecycle/s
 import type { AgentSession } from "@/lib/types/agent";
 import { afterDelay } from "@/lib/util/async/delay";
 
-const CARRY_ON_REQUEST =
-  "PADE usage pacing only kept new subagents from starting - the usage limit is not close. Carry on with the work yourself, in this session, without subagents";
+const CARRY_ON_REQUEST = "PADE only blocked new subagents. Carry on yourself";
 
 /** When each session's current or last turn began. */
 const turnStartedAt = new SvelteMap<string, number>();

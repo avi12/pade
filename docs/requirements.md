@@ -381,14 +381,16 @@ writes.
   (`lib/usage/pacing/engine/subagent-steps.ts`, `account-round.ts`). A session pacing
   is **stopping** (stop or rest, until it has stopped) has every tool call -
   its own and every subagent's - refused except the ones that stop work, so the
-  stop lands mid-turn. A **rest** instead pauses, never kills: for an agent
-  whose hook can hold (Claude) and a rest no longer than 55 minutes, the hook
-  **holds** every tool call - the session's and each subagent's - until the rest
-  ends or is lifted, then lets it run as asked. No key is pressed, no subagent
-  is killed, and no "continue" is typed afterwards
-  (`lib/usage/pacing/session-control/rest-hold.ts`). A session whose hook predates the hold
-  (it noted no held call 10 seconds after the rest began, and the session still
-  works) falls back to the stop below. All of it reaches the agent through one pacing control
+  stop lands mid-turn. A **rest or stop** pauses, never kills, for an agent
+  whose hook can hold (Claude), however long it lasts: the hook **holds** every
+  tool call - the session's and each subagent's - until the pause ends or is
+  lifted, then lets it run as asked. One call is held at most 55 minutes; a
+  longer pause lets that call through and holds the next. No key is pressed, no
+  subagent is killed, no "continue" is typed afterwards, and a session that is
+  quiet for minutes in a long command is left alone
+  (`lib/usage/pacing/session-control/rest-hold.ts`). Only an agent with no such
+  hook is stopped as below. What pacing tells an agent is kept to a sentence or
+  two. All of it reaches the agent through one pacing control
   file per session, read by the agent's `PreToolUse` hook on every tool call
   (`agents/running_model/pacing_control.rs`; with no file the hook exits at
   once, about 17 ms). Claude gets all of it (hook input names the subagent in

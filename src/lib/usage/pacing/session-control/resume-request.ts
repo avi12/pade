@@ -11,12 +11,9 @@ export interface StoppedSubagent {
   description: string | null;
 }
 
-const PAUSE_LIFTED =
-  "PADE's usage pacing paused this session to keep it within the usage limits, and the pause is now over. " +
-  "The interruption came from PADE, not from the user.";
-const CARRY_ON = "Carry on from where you stopped, without asking for confirmation.";
-const SUBAGENTS_RESTART =
-  "They can't be resumed: check what each one left behind, then start a new subagent for each to finish its task from the current state.";
+const PAUSE_LIFTED = "PADE's pacing pause is over; the user didn't interrupt you.";
+const CARRY_ON = "Carry on without asking.";
+const SUBAGENTS_RESTART = "Start new ones to finish their tasks.";
 
 function quoted(description: string) {
   return `"${description}"`;
@@ -28,10 +25,10 @@ function stoppedSubagentsSentence(subagents: readonly StoppedSubagent[]) {
   const descriptions = subagents.flatMap(subagent => (subagent.description === null ? [] : [subagent.description]));
   const isEveryOneNamed = descriptions.length === subagents.length && descriptions.length > 0;
   if (isEveryOneNamed) {
-    return `It also stopped these background subagents mid-task: ${descriptions.map(quoted).join(", ")}.`;
+    return `It stopped these subagents: ${descriptions.map(quoted).join(", ")}.`;
   }
 
-  return "It also stopped your background subagents mid-task.";
+  return "It stopped your subagents.";
 }
 
 /** The request that picks a paused session back up. `hasStoppedSubagents`
