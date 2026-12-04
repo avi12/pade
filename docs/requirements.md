@@ -339,34 +339,44 @@ writes.
   switching to, a dear model such as Fable counts the moment it does, not ten
   minutes of readings later. Under a keep share of 0.95 the window is over pace.
   Usage credits don't turn pacing off - going over costs real money.
-  An account's burn is shared by every session on it and their subagents, so
-  the slowdown goes to the sessions spending the most of it, and a session
-  fanning work out to subagents goes first: every step ranks by the share of
-  the account it saves times its session's fan-out (1 + the subagents it runs),
-  so a lone session is slowed only when the fanned-out ones can't cover the
-  shed. A stepped-down session's new subagents spawn on its paced model (the
-  spawn cap below). A Claude session's
-  share is **measured** from its own transcripts (the tokens it and its
+  An account's burn is shared by every session on it and their subagents, and
+  the slowdown is spread as an **equal share each**
+  (`lib/usage/pacing/engine/water-level.ts`). A session's load is its own plus
+  all its subagents'. The account may spend keep share × the sum of the loads,
+  and every session may spend up to the same level: the one at which the loads,
+  each capped at it, add up to that (loads 60, 30 and 10 with 60 to spend give a
+  level of 25: 25, 25 and 10). A session at or under the level is left alone -
+  no step, rest, subagent hold or spawn block. One above it is slowed by its own
+  keep share, level / load: which effort or model step covers it, its rest
+  rhythm, its subagents' holds and whether it may spawn. A session with many
+  subagents splits its one share among itself and them, and everyone keeps
+  working: no session rests in another's place. Load means **demand**, what a
+  session spends while unthrottled (`session-control/demand.ts`): a measured
+  burn is scaled up to the time the session was not resting, a held subagent's
+  by what its hold saves, and a resting session counts with the demand it had.
+  With the shed unknown only the largest load is nudged. A stepped-down
+  session's new subagents spawn on its paced model (the spawn cap below). A
+  Claude session's share is **measured** from its own transcripts (the tokens it and its
   subagents spent in the last 20 minutes, priced by list-price ratio,
   `lib/usage/pacing/engine/token-price.ts`), any other agent's is estimated from its
   model, effort, time spent working and subagents.
   **One decision per account, across every window**: every live session in
   every PADE window counts, the background ones and other projects' alike.
-  Each window reports its working sessions each scan; one window (the first
-  label among those reporting) plans the account's round over all of them and
-  every window takes the steps that fall to its own sessions
+  Each window reports its working and resting sessions each scan; one window
+  (the first label among those reporting) plans the account's round over all of
+  them and every window takes the steps that fall to its own sessions
   (`lib/stores/usage/usageAccountRound.svelte.ts`).
-  **Each running subagent is paced on its own**: its spend is measured from its
-  own transcript (written in the last 3 minutes = running) and taken out of its
-  session's share, and it is a candidate of its own, ranked with the sessions'
-  steps by the share of the account it saves. Its steps, cheapest first: **held
-  N seconds before each of its tool calls** (N sized to the account's shed,
-  doubling each further step up to 45 s), then **wrap up** - its next tool call
-  is refused with "finish now with what you have and report back". While the
-  account must shed 30% or more, **no new subagents** start on it (the spawn is
-  refused with a reason the parent can act on: the account is spending faster
-  than its budget, the limit is not close, so it carries on itself without
-  subagents rather than stop and wait). As room comes back on every
+  **Running subagents are reached inside the turn**: each one's spend is measured
+  from its own transcript (written in the last 3 minutes = running). While its
+  session is slowed by an effort or model step, each is **held N seconds before
+  each of its tool calls** (N sized to the session's shed and following it, up
+  to 45 s), then, still over at the longest hold, told to **wrap up** - its next
+  tool call is refused with "finish now with what you have and report back". A
+  session slowed by rests holds no subagent besides: the rest holds them all. A
+  session shedding 30% or more starts **no new subagents** (the spawn is refused
+  with a reason the parent can act on: the account is spending faster than its
+  budget, the limit is not close, so it carries on itself without subagents
+  rather than stop and wait). As room comes back on every
   session of the account, each hold halves until it lifts
   (`lib/usage/pacing/engine/subagent-steps.ts`, `account-round.ts`). A session pacing
   is **stopping** (stop or rest, until it has stopped) has every tool call -
@@ -410,8 +420,8 @@ writes.
   card of the top-bar usage panel (`lib/usage/pacing/settings/`, shown even
   with no agent running). It is account-wide: no presets, no per-step
   choices, no per-project overrides. While a window keeps less than its
-  spend, PADE climbs the same steps one at a time, mildest first, and the
-  account sheds 1 − keep share of its spend: **lower effort** (a level at a
+  spend, PADE climbs the same steps one at a time, mildest first, each session
+  over the level by its own shed (1 − its keep share): **lower effort** (a level at a
   time, to the bottom of its ladder), **cheaper model**
   (`lib/model/model-cost.ts`, via the same switch a tab's model pick uses),
   **rests between work** (sized so work and rest average out to the keep
@@ -422,14 +432,15 @@ writes.
   hours, so a slow keep share still works a stretch that measures the pace
   again; after a rest it works a full stretch before the next, so a "continue"
   is never cut off at once - the stretch counts from when the rest ended, idle
-  time included, and a session that never rested may rest at once; while one
-  is between rests the round rests another instead), and, only with next to nothing left in the window
-  (2% or less) - never for a pace however far over - **stop until there's
-  room**, after which the agent continues on its own. A stop taken while the
-  window still has room goes back to work at the next scan.
+  time included, and a session that never rested may rest at once; the stretch
+  is skipped when what is left can't hold one), and, only when not even the
+  slowest rhythm fits - nothing is left, or not one 5-minute stretch of work and
+  the reset is more than the longest rest away - never for a pace however far
+  over - **stop until there's room**, after which the agent continues on its
+  own. A stop taken while the window still has room goes back to work at the
+  next scan.
   After a step the account's pace is measured again (10 minutes of work) before
-  the next one. Only as many sessions step as the account needs, biggest
-  saving (weighted by fan-out) first. A pause types nothing: running work is
+  the next one. A pause types nothing: running work is
   interrupted (Esc, and stop-all while subagents run) and the PreToolUse hook
   refuses every further tool call, and "continue" is typed only into work
   pacing stopped. A rest instead holds the tool calls until it ends, so nothing
@@ -448,7 +459,21 @@ writes.
   model steps back up once every paced window keeps 1.3 times the account's
   spend, clear of what one step saves so it doesn't see-saw; a paused session
   goes on once its keep share is back to 1), and everything reverts as the window
-  is about to reset; a choice the user makes in between is theirs to keep.
+  resets; a choice the user makes in between is theirs to keep.
+  **Around a reset the pace decides, never a fixed number of minutes**
+  (`lib/usage/pacing/engine/week-reset.ts`). What is left of a window is read
+  allowing half a percent, since readings are whole percents. When the measured
+  pace, held to the reset, fits in it, that window paces no one: nothing is
+  stopped, rested, stepped, held or kept from spawning, and a session it paused
+  goes on at once - whatever the weekly target says. Once the reset is nearer
+  than the pace would take to spend the target's headroom, the headroom is
+  released and the window is paced to land on its limit at the reset, with no
+  burst allowance. The 5-hour window has no headroom, so only the fit applies;
+  in the last quarter of an hour it, too, never allows more than lands on the
+  limit. While the pace is unmeasured a window paces no one. A rest near a reset
+  ends in time to work what is left. After the weekly reset nothing measured in
+  the old week counts (its readings, its burn per unit of load, the pace a
+  pause was held at, its target decision), and subagent holds are lifted.
   While pacing holds an agent its tab shows **SLOWED** (**PAUSED** while it is
   stopped) - and only while the session still runs what pacing set: once the
   user switches model or effort, pacing's record and its subagent cap are
