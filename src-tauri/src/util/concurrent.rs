@@ -1,20 +1,31 @@
 //! Bounded, order-preserving fan-out for independent blocking work (process
 //! spawns, filesystem probes). Scoped threads, so the work may borrow.
 
+use std::cell::Cell;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-/// The most threads one fan-out runs. The work waits on processes and the disk,
-/// so this bounds what is asked of them at once rather than matching cores.
+/// The most threads one fan-out runs, its nested ones included. The work waits
+/// on processes and the disk, so this bounds what is asked of them at once
+/// rather than matching cores.
 const MAXIMUM_WORKERS: usize = 8;
+
+thread_local! {
+    /// The most workers a fan-out started on this thread may run. A worker gets
+    /// its share of its parent's, so nested fan-outs never multiply.
+    static WORKER_BUDGET: Cell<usize> = const { Cell::new(MAXIMUM_WORKERS) };
+}
 
 /// `items.iter().map(map)`, run on up to [`MAXIMUM_WORKERS`] threads. Results
 /// come back in the order of `items`, and a panic in `map` reaches the caller.
-/// Blocks, so it belongs off the UI thread and off the async workers.
+/// Inside another fan-out's `map` it runs on that worker's share of the bound,
+/// in place when the share is one. Blocks, so it belongs off the UI thread and
+/// off the async workers.
 pub(crate) fn map_concurrently<Item: Sync, Output: Send>(
     items: &[Item],
     map: impl Fn(&Item) -> Output + Sync,
 ) -> Vec<Output> {
-    let workers = items.len().min(MAXIMUM_WORKERS);
+    let budget = WORKER_BUDGET.get();
+    let workers = items.len().min(budget);
     let is_too_few_to_share = workers <= 1;
     if is_too_few_to_share {
         return items.iter().map(map).collect();
@@ -22,7 +33,9 @@ pub(crate) fn map_concurrently<Item: Sync, Output: Send>(
     // Each worker takes the next unclaimed item, so one slow item never holds
     // up a share of the others.
     let next_index = AtomicUsize::new(0);
+    let share = budget / workers;
     let work = || {
+        WORKER_BUDGET.set(share);
         let mut done = Vec::new();
         loop {
             let index = next_index.fetch_add(1, Ordering::Relaxed);
@@ -50,6 +63,7 @@ pub(crate) fn joined<Output>(handle: std::thread::ScopedJoinHandle<'_, Output>) 
 #[cfg(test)]
 mod tests {
     use crate::util::concurrent::{map_concurrently, MAXIMUM_WORKERS};
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Barrier;
 
     /// Far more items than workers, so every worker takes several turns.
@@ -74,6 +88,22 @@ mod tests {
             map_concurrently(&items, |()| barrier.wait()).len(),
             MAXIMUM_WORKERS
         );
+    }
+
+    #[test]
+    fn nested_fan_outs_share_one_bound() {
+        let running = AtomicUsize::new(0);
+        let most_at_once = AtomicUsize::new(0);
+        let items = [(); MANY_ITEMS / MAXIMUM_WORKERS];
+        map_concurrently(&items, |()| {
+            map_concurrently(&items, |()| {
+                let now = running.fetch_add(1, Ordering::SeqCst) + 1;
+                most_at_once.fetch_max(now, Ordering::SeqCst);
+                std::thread::yield_now();
+                running.fetch_sub(1, Ordering::SeqCst);
+            })
+        });
+        assert!(most_at_once.load(Ordering::SeqCst) <= MAXIMUM_WORKERS);
     }
 
     #[test]
