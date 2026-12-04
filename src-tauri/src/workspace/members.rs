@@ -24,6 +24,7 @@ mod patterns;
 mod tests;
 mod toml_text;
 
+use crate::workspace::lenient::Lenient;
 use patterns::{collect_patterns, glob_match, MemberPatterns};
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -223,6 +224,12 @@ fn relative_display(root: &Path, directory: &Path) -> String {
         .replace('\\', "/")
 }
 
+/// What a member's name is read from in a `package.json`.
+#[derive(serde::Deserialize)]
+struct PackageManifest {
+    name: Option<Lenient<String>>,
+}
+
 /// The declared package name inside one manifest file.
 fn package_name(manifest: &Path, ecosystem: Ecosystem) -> Option<String> {
     let text = fs::read_to_string(manifest).ok()?;
@@ -233,8 +240,8 @@ fn package_name(manifest: &Path, ecosystem: Ecosystem) -> Option<String> {
 fn package_name_from_text(text: &str, ecosystem: Ecosystem) -> Option<String> {
     match ecosystem {
         Ecosystem::JavaScript => {
-            let json: serde_json::Value = serde_json::from_str(text).ok()?;
-            json.get("name")?.as_str().map(str::to_string)
+            let manifest: PackageManifest = serde_json::from_str(text).ok()?;
+            manifest.name?.known()
         }
         Ecosystem::Rust => toml_string_value(text, "package", "name"),
         Ecosystem::Golang => go_module_name(text),

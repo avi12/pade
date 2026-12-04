@@ -52,6 +52,7 @@ pub(crate) mod config;
 pub(crate) mod gitignore;
 pub(crate) mod glob;
 pub(crate) mod ide;
+mod lenient;
 pub(crate) mod mcp;
 pub(crate) mod members;
 pub(crate) mod provision;

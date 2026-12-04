@@ -1,8 +1,10 @@
 //! The member include/exclude patterns a root declares in its workspace-defining files (pnpm, npm, Cargo, uv, Go).
 
 use crate::workspace::glob::segments_match;
+use crate::workspace::lenient::Lenient;
 use crate::workspace::members::toml_text::strip_quotes;
 use crate::workspace::members::toml_text::toml_string_array;
+use serde::Deserialize;
 use std::fs;
 use std::path::Path;
 
@@ -101,25 +103,32 @@ pub(super) fn pnpm_workspace_patterns(text: &str, patterns: &mut MemberPatterns)
     }
 }
 
+/// What membership reads from a `package.json`.
+#[derive(Deserialize)]
+struct PackageJson {
+    workspaces: Option<Lenient<Workspaces>>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Workspaces {
+    List(Vec<Lenient<String>>),
+    Grouped { packages: Vec<Lenient<String>> },
+}
+
 /// `package.json` `"workspaces"` - a glob array, or Yarn-classic's
 /// `{ "packages": [...] }` object form. `!` entries subtract (Bun/Yarn).
 pub(super) fn package_json_patterns(text: &str, patterns: &mut MemberPatterns) {
-    let Ok(json) = serde_json::from_str::<serde_json::Value>(text) else {
+    let Ok(manifest) = serde_json::from_str::<PackageJson>(text) else {
         return;
     };
-    let Some(workspaces) = json.get("workspaces") else {
-        return;
+    let list = match manifest.workspaces.and_then(Lenient::known) {
+        Some(Workspaces::List(list)) => list,
+        Some(Workspaces::Grouped { packages }) => packages,
+        None => return,
     };
-    let list = workspaces.as_array().or_else(|| {
-        workspaces
-            .get("packages")
-            .and_then(serde_json::Value::as_array)
-    });
-    let Some(list) = list else {
-        return;
-    };
-    for entry in list.iter().filter_map(serde_json::Value::as_str) {
-        patterns.add(entry);
+    for entry in list.into_iter().filter_map(Lenient::known) {
+        patterns.add(&entry);
     }
 }
 

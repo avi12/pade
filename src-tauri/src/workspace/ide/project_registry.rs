@@ -2,6 +2,8 @@
 
 use crate::workspace::ide::declarations::has_extension;
 use crate::workspace::ide::editor_registry::ProjectKind;
+use crate::workspace::lenient::{Lenient, LenientMap};
+use serde::de::IgnoredAny;
 
 /// A project-kind marker - something in the project root that signals the kind,
 /// and how it is probed on disk.
@@ -22,8 +24,9 @@ impl Marker {
             Self::Named(name) => cwd.join(name).exists(),
             Self::JsonKey(name, key) => std::fs::read_to_string(cwd.join(name))
                 .ok()
-                .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
-                .is_some_and(|json| json.get(key).is_some()),
+                .and_then(|text| serde_json::from_str::<LenientMap<IgnoredAny>>(&text).ok())
+                .and_then(Lenient::known)
+                .is_some_and(|entries| entries.contains_key(*key)),
             Self::Extension(extension) => has_extension(cwd, extension),
         }
     }

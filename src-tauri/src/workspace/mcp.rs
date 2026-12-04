@@ -8,6 +8,8 @@
 //! keeps the per-file baseline and diffs it. The config-file paths themselves
 //! live in `config.rs` (the one registry of known agent files).
 
+use crate::workspace::lenient::LenientMap;
+use serde::de::IgnoredAny;
 use std::collections::BTreeSet;
 use std::path::Path;
 
@@ -35,11 +37,11 @@ pub(crate) fn snapshot(path: &Path, format: McpFormat) -> Option<McpSnapshot> {
     };
     let names = match format {
         McpFormat::JsonObject { key } => {
-            let document: serde_json::Value = serde_json::from_str(&text).ok()?;
+            let document: LenientMap<LenientMap<IgnoredAny>> = serde_json::from_str(&text).ok()?;
             document
-                .get(key)
-                .and_then(serde_json::Value::as_object)
-                .map_or_default(|servers| servers.keys().cloned().collect())
+                .known()
+                .and_then(|mut entries| entries.remove(key)?.known())
+                .map_or_default(|servers| servers.into_keys().collect())
         }
         McpFormat::TomlTables { key } => {
             let document: toml::Value = toml::from_str(&text).ok()?;
