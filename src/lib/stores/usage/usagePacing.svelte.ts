@@ -54,7 +54,7 @@ import { submitPastedPrompt } from "@/lib/agent/submit-prompt";
 import { windowLabel } from "@/lib/ipc/platform";
 import { cheaperModelChoice, lowerEffortChoice } from "@/lib/model/model-cost";
 import { registerSessionState, SessionStateKey } from "@/lib/session/lifecycle/session-scope";
-import { agentReportsBusy, backgroundAgentCount, isTurnRunningOnScreen } from "@/lib/stores/agent/agentActivity.svelte";
+import { agentReportsBusy, backgroundAgentCount } from "@/lib/stores/agent/agentActivity.svelte";
 import { sessionModel } from "@/lib/stores/agent/context.svelte";
 import { modelOptions } from "@/lib/stores/model/modelOptions.svelte";
 import { isModelSwitchApplying } from "@/lib/stores/model/modelSwitch.svelte";
@@ -1155,7 +1155,10 @@ export function createUsagePacing(host: PacingHost) {
   // them, where the hold only makes them wait.
   async function interruptHeld(session: AgentSession) {
     const id = session.id;
-    if (!isTurnRunningOnScreen(id)) {
+    // Once per pause: the session's status is the one sign of a running turn
+    // every agent version gives, and a held one may keep reading as working.
+    const isDue = sessionStatus(id) === SessionStatus.enum.working && paced.get(id)?.isInterrupted === false;
+    if (!isDue) {
       return;
     }
 
@@ -1224,9 +1227,9 @@ export function createUsagePacing(host: PacingHost) {
     await liftPause(id);
 
     const isNothingToContinue = isOnlyAfterStoppedWork && !state.hasStoppedWork;
-    // An interrupted session may still report its held subagents as work, so
-    // only a running turn says a carry-on would be a stray.
-    const isBusy = state.isInterrupted ? isTurnRunningOnScreen(id) : isWorking(id);
+    // An interrupted session may still report its held subagents as work, and
+    // is owed its carry-on all the same.
+    const isBusy = !state.isInterrupted && isWorking(id);
     const isContinueUnneeded = isBusy || isNothingToContinue;
     if (isContinueUnneeded) {
       return;
@@ -1920,8 +1923,7 @@ export function createUsagePacing(host: PacingHost) {
       ...binding
     });
 
-    // A turn that started again during the pause (a background task reporting
-    // back) is ended like the first.
+    // A pause whose turn was not yet showing when it began is ended now.
     if (state.isHeld) {
       await interruptHeld(session);
     }
