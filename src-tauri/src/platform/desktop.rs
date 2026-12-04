@@ -2,6 +2,7 @@
 //! open a URL in the default browser, or restart PADE.
 
 use crate::util;
+use crate::util::off_worker;
 use crate::util::validated::{checked_text, PathText, Refusal};
 use std::path::Path;
 use std::process::Command;
@@ -24,9 +25,12 @@ pub(crate) fn restart(app: AppHandle) {
 /// only ever received the URL up to the first `&`.
 #[tauri::command]
 pub(crate) async fn open_url(app: AppHandle, url: WebUrl) -> Result<(), String> {
-    app.opener()
-        .open_url(String::from(url), None::<&str>)
-        .map_err(|error| error.to_string())
+    off_worker(move || {
+        app.opener()
+            .open_url(String::from(url), None::<&str>)
+            .map_err(|error| error.to_string())
+    })
+    .await
 }
 
 /// The only URL prefixes [`open_url`] hands to the OS.
@@ -62,25 +66,31 @@ const FILE_MANAGER: &str = if cfg!(windows) {
 /// Open `path` in the platform file manager.
 #[tauri::command]
 pub(crate) async fn open_in_explorer(path: PathText) -> Result<(), String> {
-    Command::new(FILE_MANAGER)
-        .arg(path.as_str())
-        .spawn()
-        .map(|_| ())
-        .map_err(|error| error.to_string())
+    off_worker(move || {
+        Command::new(FILE_MANAGER)
+            .arg(path.as_str())
+            .spawn()
+            .map(|_| ())
+            .map_err(|error| error.to_string())
+    })
+    .await
 }
 
 /// Show `path` selected in the platform file manager without opening it - the
 /// safe way to surface a binary, since an `.exe` handed to Explorer would run.
 #[tauri::command]
 pub(crate) async fn reveal_in_explorer(path: PathText) -> Result<(), String> {
-    let target = Path::new(path.as_str());
-    if !target.exists() {
-        return Err(format!("{path} no longer exists"));
-    }
-    reveal_command(target)
-        .spawn()
-        .map(|_| ())
-        .map_err(|error| error.to_string())
+    off_worker(move || {
+        let target = Path::new(path.as_str());
+        if !target.exists() {
+            return Err(format!("{path} no longer exists"));
+        }
+        reveal_command(target)
+            .spawn()
+            .map(|_| ())
+            .map_err(|error| error.to_string())
+    })
+    .await
 }
 
 #[cfg(windows)]
@@ -114,30 +124,33 @@ fn reveal_command(target: &Path) -> Command {
 /// the classic console; Terminal.app on macOS; `x-terminal-emulator` on Linux.
 #[tauri::command]
 pub(crate) async fn open_in_terminal(path: PathText) -> Result<(), String> {
-    let directory = std::fs::canonicalize(path.as_str()).map_err(|error| error.to_string())?;
-    if !directory.is_dir() {
-        return Err("terminal path must be an existing directory".into());
-    }
-    let spawn = if cfg!(windows) {
-        Command::new("wt")
-            .arg("-d")
-            .arg(&directory)
-            .spawn()
-            .or_else(|_| {
-                Command::new("cmd")
-                    .arg("/K")
-                    .current_dir(&directory)
-                    .spawn()
-            })
-    } else if cfg!(target_os = "macos") {
-        Command::new("open")
-            .args(["-a", "Terminal"])
-            .arg(&directory)
-            .spawn()
-    } else {
-        Command::new("x-terminal-emulator")
-            .current_dir(&directory)
-            .spawn()
-    };
-    spawn.map(|_| ()).map_err(|error| error.to_string())
+    off_worker(move || {
+        let directory = std::fs::canonicalize(path.as_str()).map_err(|error| error.to_string())?;
+        if !directory.is_dir() {
+            return Err("terminal path must be an existing directory".into());
+        }
+        let spawn = if cfg!(windows) {
+            Command::new("wt")
+                .arg("-d")
+                .arg(&directory)
+                .spawn()
+                .or_else(|_| {
+                    Command::new("cmd")
+                        .arg("/K")
+                        .current_dir(&directory)
+                        .spawn()
+                })
+        } else if cfg!(target_os = "macos") {
+            Command::new("open")
+                .args(["-a", "Terminal"])
+                .arg(&directory)
+                .spawn()
+        } else {
+            Command::new("x-terminal-emulator")
+                .current_dir(&directory)
+                .spawn()
+        };
+        spawn.map(|_| ()).map_err(|error| error.to_string())
+    })
+    .await
 }

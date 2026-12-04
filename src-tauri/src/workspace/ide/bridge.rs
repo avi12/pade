@@ -18,6 +18,7 @@ mod discovery;
 mod protocol;
 mod server;
 
+use crate::util::off_worker;
 use crate::util::validated::{Identifier, PathText};
 use crate::workspace::arguments::AgentId;
 use std::collections::HashMap;
@@ -297,37 +298,40 @@ pub(crate) async fn ide_bridge_publish(
     let session_id = String::from(session.id);
     let agent = String::from(session.agent);
     let conversation_id = session.conversation_id.map(String::from);
-    let bridge = app.state::<IdeBridge>();
-    let endpoint = bridge.endpoint(&app).await?;
-    let directory = discovery::bridge_directory().ok_or("no PADE data folder")?;
-    let file = discovery::file_for(&directory, &project);
-    let resumable = conversation_id.as_deref().and_then(|conversation_id| {
-        crate::agents::running_model::resumable_conversation_id(&agent, conversation_id)
-    });
-    let contents = BridgeFile {
-        protocol_version: protocol::PROTOCOL_VERSION,
-        project_root: project.clone(),
-        endpoint,
-        token: bridge.token.clone(),
-        process_id: std::process::id(),
-        session: PublishedSession {
-            id: session_id.clone(),
-            agent,
-            conversation_id: resumable,
-        },
-        updated_at: crate::util::now_milliseconds(),
-    };
-    discovery::write(&file, &contents).map_err(|error| error.to_string())?;
-    bridge.record(
-        &project,
-        file,
-        Target {
-            session_id,
-            conversation_id,
-            window: window.label().to_string(),
-        },
-    );
-    Ok(())
+    let endpoint = app.state::<IdeBridge>().endpoint(&app).await?;
+    off_worker(move || {
+        let bridge = app.state::<IdeBridge>();
+        let directory = discovery::bridge_directory().ok_or("no PADE data folder")?;
+        let file = discovery::file_for(&directory, &project);
+        let resumable = conversation_id.as_deref().and_then(|conversation_id| {
+            crate::agents::running_model::resumable_conversation_id(&agent, conversation_id)
+        });
+        let contents = BridgeFile {
+            protocol_version: protocol::PROTOCOL_VERSION,
+            project_root: project.clone(),
+            endpoint,
+            token: bridge.token.clone(),
+            process_id: std::process::id(),
+            session: PublishedSession {
+                id: session_id.clone(),
+                agent,
+                conversation_id: resumable,
+            },
+            updated_at: crate::util::now_milliseconds(),
+        };
+        discovery::write(&file, &contents).map_err(|error| error.to_string())?;
+        bridge.record(
+            &project,
+            file,
+            Target {
+                session_id,
+                conversation_id,
+                window: window.label().to_string(),
+            },
+        );
+        Ok(())
+    })
+    .await
 }
 
 /// Withdraw `project`'s publication while `session_id` is still its session,
@@ -339,10 +343,13 @@ pub(crate) async fn ide_bridge_withdraw(
     session_id: Identifier,
 ) -> Result<(), String> {
     let project_key = crate::util::comparable_path(project.as_str());
-    app.state::<IdeBridge>().withdraw_where(|key, publication| {
-        key == project_key && publication.current.session_id == session_id.as_str()
-    });
-    Ok(())
+    off_worker(move || {
+        app.state::<IdeBridge>().withdraw_where(|key, publication| {
+            key == project_key && publication.current.session_id == session_id.as_str()
+        });
+        Ok(())
+    })
+    .await
 }
 
 /// A window's answer to the submit it received as `request_id`.

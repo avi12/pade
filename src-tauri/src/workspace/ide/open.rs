@@ -1,5 +1,6 @@
 //! Opening a project or a file in an editor: the launcher arguments and the detached spawn.
 
+use crate::util::off_worker;
 use crate::util::validated::OptionalText;
 use crate::util::validated::PathText;
 use crate::workspace::ide::editor_registry::OpenStyle;
@@ -131,23 +132,26 @@ pub(crate) async fn ide_open(
     path: Option<PathText>,
     line: Option<LineNumber>,
 ) -> Result<(), String> {
-    let command = String::from(command);
-    let has_path = path.is_some();
-    let target = match path {
-        Some(path) => path.into(),
-        None => std::env::current_dir()
-            .map_err(|error| error.to_string())?
-            .to_string_lossy()
-            .into_owned(),
-    };
-    // A line only applies when we were handed a file to jump into.
-    let arguments = open_arguments(
-        &command,
-        target,
-        line.filter(|_| has_path).map(|line| line.0),
-        None,
-    );
-    spawn_launcher(&command, &arguments)
+    off_worker(move || {
+        let command = String::from(command);
+        let has_path = path.is_some();
+        let target = match path {
+            Some(path) => path.into(),
+            None => std::env::current_dir()
+                .map_err(|error| error.to_string())?
+                .to_string_lossy()
+                .into_owned(),
+        };
+        // A line only applies when we were handed a file to jump into.
+        let arguments = open_arguments(
+            &command,
+            target,
+            line.filter(|_| has_path).map(|line| line.0),
+            None,
+        );
+        spawn_launcher(&command, &arguments)
+    })
+    .await
 }
 
 /// Reveal a file in the given editor, jumping to `line` when given, **inside
@@ -165,9 +169,12 @@ pub(crate) async fn ide_open_file(
     file: PathText,
     line: Option<LineNumber>,
 ) -> Result<(), String> {
-    let command = String::from(command);
-    let project = String::from(project);
-    let workspace = (!project.trim().is_empty()).then_some(project.as_str());
-    let arguments = open_arguments(&command, file.into(), line.map(|line| line.0), workspace);
-    spawn_launcher(&command, &arguments)
+    off_worker(move || {
+        let command = String::from(command);
+        let project = String::from(project);
+        let workspace = (!project.trim().is_empty()).then_some(project.as_str());
+        let arguments = open_arguments(&command, file.into(), line.map(|line| line.0), workspace);
+        spawn_launcher(&command, &arguments)
+    })
+    .await
 }

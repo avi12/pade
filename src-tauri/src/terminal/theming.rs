@@ -46,8 +46,10 @@
 //! each resuming its own conversation) while ADE re-themes xterm's palette in
 //! place.
 
+use crate::util::{off_worker, LatestSlot};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+use std::sync::{LazyLock, PoisonError};
 
 use crate::util::write_if_stale;
 
@@ -196,14 +198,27 @@ pub(crate) fn publish_live_themes(scheme: Scheme) -> std::io::Result<()> {
     Ok(())
 }
 
+/// One publication writes the theme files at a time, and only the newest asked
+/// for.
+static THEME_PUBLICATIONS: LazyLock<LatestSlot<()>> = LazyLock::new(LatestSlot::default);
+
 /// Re-theme every running live-themed session to `scheme`. The frontend calls
 /// this the moment ADE's appearance flips; the agent's own file watcher does the
 /// rest, so a conversation in flight is never restarted to follow the theme.
-// `async` so Tauri runs it off the main thread: it writes to disk, and a
-// synchronous command would do that on the Win32 message pump.
 #[tauri::command]
 pub(crate) async fn agent_theme_publish(scheme: Scheme) -> Result<(), String> {
-    publish_live_themes(scheme).map_err(|error| error.to_string())
+    let ticket = THEME_PUBLICATIONS.requests.begin();
+    off_worker(move || {
+        let _writing = THEME_PUBLICATIONS
+            .held
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if !THEME_PUBLICATIONS.requests.is_latest(ticket) {
+            return Ok(());
+        }
+        publish_live_themes(scheme).map_err(|error| error.to_string())
+    })
+    .await
 }
 
 /// The custom opencode themes a `SpawnTuiConfig` selects - one per scheme. Every

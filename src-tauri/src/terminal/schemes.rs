@@ -16,6 +16,7 @@
 //! `--terminal-*` design tokens. The named fields stay in the deserializer,
 //! where the files that use that vocabulary are read.
 
+use crate::util::off_worker_or_default;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -203,7 +204,7 @@ fn catalogue(settings_paths: &[PathBuf]) -> Vec<TerminalScheme> {
 // synchronous command would do that on the Win32 message pump.
 #[tauri::command]
 pub(crate) async fn terminal_schemes() -> Vec<TerminalScheme> {
-    catalogue(&user_settings_paths())
+    off_worker_or_default(move || catalogue(&user_settings_paths())).await
 }
 
 #[cfg(test)]

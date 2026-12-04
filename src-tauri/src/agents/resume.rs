@@ -8,6 +8,7 @@
 //! an arg-themed CLI - the newest interactive rollout for the same working
 //! directory is the conversation to reopen with `codex resume <uuid>`.
 
+use crate::util::off_worker_or_default;
 use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
@@ -232,23 +233,29 @@ pub(crate) async fn agent_resume_args(
     cwd: PathText,
     conversation_id: Option<Identifier>,
 ) -> Vec<String> {
-    let reported = conversation_id.as_ref().and_then(|conversation_id| {
-        crate::agents::running_model::resume_arguments(command.as_str(), conversation_id.as_str())
-    });
-    if let Some(arguments) = reported {
-        return arguments;
-    }
+    off_worker_or_default(move || {
+        let reported = conversation_id.as_ref().and_then(|conversation_id| {
+            crate::agents::running_model::resume_arguments(
+                command.as_str(),
+                conversation_id.as_str(),
+            )
+        });
+        if let Some(arguments) = reported {
+            return arguments;
+        }
 
-    let newest_in_cwd = match command.as_str() {
-        ID_OPENCODE => opencode_session_for_cwd(cwd.as_str()),
-        ID_CODEX => codex_session_for_cwd(cwd.as_str()),
-        _ => None,
-    };
-    newest_in_cwd
-        .and_then(|session_id| {
-            crate::agents::running_model::session_resume_arguments(command.as_str(), session_id)
-        })
-        .unwrap_or_default()
+        let newest_in_cwd = match command.as_str() {
+            ID_OPENCODE => opencode_session_for_cwd(cwd.as_str()),
+            ID_CODEX => codex_session_for_cwd(cwd.as_str()),
+            _ => None,
+        };
+        newest_in_cwd
+            .and_then(|session_id| {
+                crate::agents::running_model::session_resume_arguments(command.as_str(), session_id)
+            })
+            .unwrap_or_default()
+    })
+    .await
 }
 
 #[cfg(test)]

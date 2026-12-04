@@ -13,6 +13,7 @@
 //! once (a dev server plus a test watcher, say). Events carry the id so the right
 //! dock row receives them.
 
+use crate::util::off_worker;
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader};
 use std::process::{Child, Stdio};
@@ -227,7 +228,6 @@ fn pump_stream<R: BufRead + Send + 'static>(
 pub(crate) async fn runner_start(
     app: AppHandle,
     window: WebviewWindow,
-    state: State<'_, RunnerState>,
     id: Identifier,
     command: CommandLine,
     cwd: Option<OptionalText>,
@@ -237,80 +237,84 @@ pub(crate) async fn runner_start(
     let command = String::from(command);
     let cwd = cwd.map(String::from);
     let registry_id = registry_key(&owner, &id);
-    match runner_start_access(RunnerAccessRequest {
-        state: &state,
-        owner: &owner,
-        registry_id: &registry_id,
-    })? {
-        OwnerAccess::Owned => return Ok(()),
-        OwnerAccess::Foreign => return Err(FOREIGN_RUNNER_ERROR.into()),
-        OwnerAccess::Vacant => {}
-    }
+    off_worker(move || {
+        let state = app.state::<RunnerState>();
+        match runner_start_access(RunnerAccessRequest {
+            state: &state,
+            owner: &owner,
+            registry_id: &registry_id,
+        })? {
+            OwnerAccess::Owned => return Ok(()),
+            OwnerAccess::Foreign => return Err(FOREIGN_RUNNER_ERROR.into()),
+            OwnerAccess::Vacant => {}
+        }
 
-    let mut process = shell_command(&command);
-    process.stdout(Stdio::piped()).stderr(Stdio::piped());
-    let directory = cwd
-        .clone()
-        .map(std::path::PathBuf::from)
-        .or_else(|| std::env::current_dir().ok());
-    if let Some(directory) = directory {
-        process.current_dir(directory);
-    }
+        let mut process = shell_command(&command);
+        process.stdout(Stdio::piped()).stderr(Stdio::piped());
+        let directory = cwd
+            .clone()
+            .map(std::path::PathBuf::from)
+            .or_else(|| std::env::current_dir().ok());
+        if let Some(directory) = directory {
+            process.current_dir(directory);
+        }
 
-    let mut child = process.spawn().map_err(|error| error.to_string())?;
-    let stdout = child.stdout.take().ok_or("failed to capture stdout")?;
-    let stderr = child.stderr.take().ok_or("failed to capture stderr")?;
+        let mut child = process.spawn().map_err(|error| error.to_string())?;
+        let stdout = child.stdout.take().ok_or("failed to capture stdout")?;
+        let stderr = child.stderr.take().ok_or("failed to capture stderr")?;
 
-    let stdout_pump = PumpRequest {
-        app: app.clone(),
-        owner: owner.clone(),
-        id: id.clone(),
-        stream: RunnerStream::Stdout,
-        reader: BufReader::new(stdout),
-    };
-    std::thread::spawn(move || pump_stream(stdout_pump));
+        let stdout_pump = PumpRequest {
+            app: app.clone(),
+            owner: owner.clone(),
+            id: id.clone(),
+            stream: RunnerStream::Stdout,
+            reader: BufReader::new(stdout),
+        };
+        std::thread::spawn(move || pump_stream(stdout_pump));
 
-    let stderr_pump = PumpRequest {
-        app: app.clone(),
-        owner: owner.clone(),
-        id: id.clone(),
-        stream: RunnerStream::Stderr,
-        reader: BufReader::new(stderr),
-    };
-    std::thread::spawn(move || pump_stream(stderr_pump));
+        let stderr_pump = PumpRequest {
+            app: app.clone(),
+            owner: owner.clone(),
+            id: id.clone(),
+            stream: RunnerStream::Stderr,
+            reader: BufReader::new(stderr),
+        };
+        std::thread::spawn(move || pump_stream(stderr_pump));
 
-    let child = Arc::new(Mutex::new(child));
-    spawn_exit_waiter(app, owner.clone(), id.clone(), Arc::clone(&child));
+        let child = Arc::new(Mutex::new(child));
+        spawn_exit_waiter(app.clone(), owner.clone(), id.clone(), Arc::clone(&child));
 
-    let info = RunnerInfo {
-        id,
-        command,
-        cwd,
-        started_at: now_milliseconds(),
-    };
-    let mut runners = state.0.lock().map_err(|error| error.to_string())?;
-    let access = owner_access(
-        runners
-            .get(&registry_id)
-            .map(|runner| runner.owner.as_str()),
-        &owner,
-    );
-    let is_vacant = access == OwnerAccess::Vacant;
-    if is_vacant {
-        runners.insert(registry_id, Runner { owner, child, info });
-        return Ok(());
-    }
+        let info = RunnerInfo {
+            id,
+            command,
+            cwd,
+            started_at: now_milliseconds(),
+        };
+        let mut runners = state.0.lock().map_err(|error| error.to_string())?;
+        let access = owner_access(
+            runners
+                .get(&registry_id)
+                .map(|runner| runner.owner.as_str()),
+            &owner,
+        );
+        let is_vacant = access == OwnerAccess::Vacant;
+        if is_vacant {
+            runners.insert(registry_id, Runner { owner, child, info });
+            return Ok(());
+        }
 
-    // A concurrent start won the race: stop this duplicate outside the lock.
-    drop(runners);
-    if let Ok(mut duplicate) = child.lock() {
-        stop_process_tree(&mut duplicate);
-    }
-    let is_foreign = access == OwnerAccess::Foreign;
-    if is_foreign {
-        return Err(FOREIGN_RUNNER_ERROR.into());
-    }
-    Ok(())
+        // A concurrent start won the race: stop this duplicate outside the lock.
+        drop(runners);
+        if let Ok(mut duplicate) = child.lock() {
+            stop_process_tree(&mut duplicate);
+        }
+        let is_foreign = access == OwnerAccess::Foreign;
+        if is_foreign {
+            return Err(FOREIGN_RUNNER_ERROR.into());
+        }
+        Ok(())
+    })
+    .await
 }
 
 /// Wait for a runner's process to exit and emit its code. Polling, rather than
@@ -380,10 +384,13 @@ pub(crate) async fn runner_stop(
     let Some(runner) = removed else {
         return Ok(());
     };
-    if let Ok(mut child) = runner.child.lock() {
-        stop_process_tree(&mut child);
-    }
-    Ok(())
+    off_worker(move || {
+        if let Ok(mut child) = runner.child.lock() {
+            stop_process_tree(&mut child);
+        }
+        Ok(())
+    })
+    .await
 }
 
 /// List every live runner's metadata (id, command, cwd, start time) for the dock.
