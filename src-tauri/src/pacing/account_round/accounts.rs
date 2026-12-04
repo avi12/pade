@@ -1,56 +1,74 @@
 //! The per-account half of a round: what each account does this round - ease the
 //! holds and let the lightest stepped-down session climb back while every session
-//! has room, or shed load by stepping the sessions and subagents over pace.
+//! has room, or give every session the same level to spend up to and slow the
+//! ones above it, each by its own share.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
-use crate::pacing::account_round::{subagent_key, SessionReport, SubagentKeyParts, SubagentSteps};
+use crate::pacing::account_round::{
+    subagent_key, Climb, SessionReport, SubagentKeyParts, SubagentReport, SubagentSteps,
+};
 use crate::pacing::facts::SessionId;
 use crate::pacing::load_shedding::{
-    lightest_to_restore, plan_shedding, Load, PlanSheddingParams, RestoreCandidate, ShedCandidate,
+    has_covering_step, is_between_rests, lightest_to_restore, shed_fraction, BetweenRestsParams,
+    CoveringStepParams, Load, RestoreCandidate,
 };
 use crate::pacing::subagent_steps::{
-    eased_subagent_step, is_blocking_spawns, next_subagent_step, NextStepParams, SubagentStep,
+    eased_subagent_step, is_blocking_spawns, is_harder_step, subagent_step_for, StepForParams,
+    SubagentStep,
 };
 use crate::pacing::units::{EpochMilliseconds, Fraction};
+use crate::pacing::water_level::keep_shares;
 
-/// Whose step a shed candidate is.
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum ShedTarget {
-    /// A session, by its id.
-    Session(SessionId),
-    /// A subagent, by its round key.
-    Subagent(String),
+/// What the round decided for one account.
+#[derive(Default)]
+pub(super) struct AccountPlan {
+    pub(super) climb: Vec<Climb>,
+    pub(super) restore: Vec<SessionId>,
+    pub(super) steps: SubagentSteps,
+    /// The sessions that may start no subagent.
+    pub(super) blocked: HashSet<SessionId>,
+    pub(super) has_stepped: bool,
 }
 
-/// How many ways a session fans its work out: itself and each subagent it runs.
-fn fan_out_of(session: &SessionReport) -> u32 {
-    u32::try_from(session.subagents.len())
-        .unwrap_or(u32::MAX)
-        .saturating_add(1)
+#[derive(Clone, Copy)]
+pub(super) struct AccountInputs<'a> {
+    pub(super) sessions: &'a [&'a SessionReport],
+    pub(super) steps: &'a SubagentSteps,
+    /// When a round last stepped each session.
+    pub(super) stepped_at: &'a HashMap<SessionId, EpochMilliseconds>,
+    pub(super) now: EpochMilliseconds,
 }
 
-/// A running subagent under its round key, with its session's fan-out.
-struct RunningSubagent {
-    key: String,
-    load: Load,
-    fan_out: u32,
+/// A session's running subagents, each under its round key.
+fn subagents_of(session: &SessionReport) -> impl Iterator<Item = (String, &SubagentReport)> {
+    session.subagents.iter().map(|subagent| {
+        let key = subagent_key(SubagentKeyParts {
+            session_id: session.id.as_str(),
+            subagent_id: subagent.id.as_str(),
+        });
+        (key, subagent)
+    })
 }
 
-/// Every running subagent of an account's sessions.
-fn subagents_of(sessions: &[&SessionReport]) -> Vec<RunningSubagent> {
-    sessions
-        .iter()
-        .flat_map(|session| {
-            session.subagents.iter().map(|subagent| RunningSubagent {
-                key: subagent_key(SubagentKeyParts {
-                    session_id: session.id.as_str(),
-                    subagent_id: subagent.id.as_str(),
-                }),
-                load: subagent.load,
-                fan_out: fan_out_of(session),
-            })
-        })
+/// A session's load: its own demand and its subagents'.
+fn total_load(session: &SessionReport) -> Load {
+    session.load
+        + session
+            .subagents
+            .iter()
+            .map(|subagent| subagent.load)
+            .sum::<Load>()
+}
+
+/// The steps `step_of` leaves each of a session's running subagents.
+fn steps_of(
+    session: &SessionReport,
+    steps: &SubagentSteps,
+    step_of: impl Fn(Option<SubagentStep>) -> Option<SubagentStep>,
+) -> SubagentSteps {
+    subagents_of(session)
+        .filter_map(|(key, _)| step_of(steps.get(&key).copied()).map(|step| (key, step)))
         .collect()
 }
 
@@ -69,161 +87,212 @@ fn account_shed(sessions: &[&SessionReport]) -> Option<Fraction> {
     shed
 }
 
-/// What the round decided for one account.
-pub(super) struct AccountPlan {
-    pub(super) climb: Vec<SessionId>,
-    pub(super) restore: Vec<SessionId>,
-    pub(super) steps: SubagentSteps,
-    pub(super) is_blocking_spawns: bool,
-    pub(super) has_stepped: bool,
-}
-
-#[derive(Clone, Copy)]
-pub(super) struct AccountInputs<'a> {
-    pub(super) sessions: &'a [&'a SessionReport],
-    pub(super) steps: &'a SubagentSteps,
-    /// When a round last stepped each session.
-    pub(super) stepped_at: &'a HashMap<SessionId, EpochMilliseconds>,
-}
-
-/// An account on pace: once every session on it has room, each hold eases and the
-/// lightest stepped-down session climbs back.
+/// An account on pace: once every session working on it has room, each hold eases
+/// and the lightest stepped-down session climbs back.
 fn ease_account(inputs: AccountInputs<'_>) -> AccountPlan {
     let AccountInputs {
         sessions, steps, ..
     } = inputs;
-    let has_room = sessions.iter().all(|session| session.has_room);
-    let mut next_steps = SubagentSteps::new();
-    for RunningSubagent { key, .. } in subagents_of(sessions) {
-        let held = steps.get(&key).copied();
-        let kept = match held {
-            Some(current) if has_room => eased_subagent_step(current),
-            Some(_) | None => held,
-        };
-        if let Some(step) = kept {
-            next_steps.insert(key, step);
-        }
-    }
-
+    let has_room = sessions
+        .iter()
+        .all(|session| session.has_room || session.is_resting);
+    let next_steps = sessions
+        .iter()
+        .filter(|session| !session.is_unpaced)
+        .flat_map(|session| {
+            steps_of(session, steps, |held| match held {
+                Some(current) if has_room => eased_subagent_step(current),
+                Some(_) | None => held,
+            })
+        })
+        .collect();
     let restorable: Vec<RestoreCandidate<SessionId>> = sessions
         .iter()
         .filter(|session| session.can_step_up)
         .map(|session| RestoreCandidate {
             id: session.id.clone(),
-            load: session.load,
+            load: total_load(session),
         })
         .collect();
     let restoring = lightest_to_restore(&restorable);
     AccountPlan {
-        climb: Vec::new(),
         has_stepped: restoring.is_some(),
         restore: restoring.into_iter().collect(),
         steps: next_steps,
-        is_blocking_spawns: false,
+        ..AccountPlan::default()
     }
 }
 
-/// Every step the account could take this round: each over-pace session not
-/// stepped since its report, and each subagent with a step left.
-fn shed_candidates(
+/// Whether the session was stepped after its window measured it.
+fn is_stale_after_step(session: &SessionReport, inputs: AccountInputs<'_>) -> bool {
+    inputs
+        .stepped_at
+        .get(&session.id)
+        .is_some_and(|stepped| *stepped > session.reported_at)
+}
+
+/// One session's part of an over-pace round.
+struct PacedSession {
+    is_climbing: bool,
+    steps: SubagentSteps,
+    is_blocking_spawns: bool,
+}
+
+/// By the share it keeps: whether a session climbs, the steps its subagents run
+/// under, and whether it may spawn.
+fn pace_session(
+    session: &SessionReport,
+    keep: Fraction,
     inputs: AccountInputs<'_>,
-    shed: Option<Fraction>,
-) -> (
-    Vec<ShedCandidate<ShedTarget>>,
-    HashMap<String, SubagentStep>,
-) {
-    let AccountInputs {
-        sessions,
-        steps,
-        stepped_at,
-    } = inputs;
-    let mut candidates = Vec::new();
-    for session in sessions {
-        let stepped_time = stepped_at
-            .get(&session.id)
-            .copied()
-            .unwrap_or(EpochMilliseconds::new(0.0));
-        let is_stale_after_step = stepped_time > session.reported_at;
-        let Some(over_pace) = session.over_pace else {
-            continue;
-        };
-
-        if !is_stale_after_step {
-            candidates.push(ShedCandidate {
-                id: ShedTarget::Session(session.id.clone()),
-                load: session.load,
-                saving: over_pace.saving,
-                fan_out: fan_out_of(session),
-            });
-        }
+) -> PacedSession {
+    let shed = shed_fraction(keep);
+    // Its own step when one covers the shed, else it rests. A session its window
+    // didn't judge over pace takes neither, and is reached through its subagents.
+    let resting_over_pace = session.over_pace.filter(|over_pace| {
+        !has_covering_step(CoveringStepParams {
+            effort_saving: over_pace.effort_saving,
+            model_saving: over_pace.model_saving,
+            shed: Some(shed.unwrap_or(Fraction::NONE)),
+        })
+    });
+    let is_waiting_to_rest = resting_over_pace.is_some_and(|over_pace| {
+        !over_pace.is_short_of_stretch
+            && is_between_rests(BetweenRestsParams {
+                rest_ended_at: over_pace.rest_ended_at,
+                keep,
+                now: inputs.now,
+            })
+    });
+    // A rest holds the subagents itself: holding them besides would slow them
+    // twice over.
+    let held_shed = if resting_over_pace.is_some() {
+        Fraction::NONE
+    } else {
+        shed.unwrap_or(Fraction::NONE)
+    };
+    PacedSession {
+        is_climbing: shed.is_some()
+            && session.over_pace.is_some()
+            && !is_stale_after_step(session, inputs)
+            && !is_waiting_to_rest,
+        steps: steps_of(session, inputs.steps, |current| {
+            subagent_step_for(StepForParams {
+                current,
+                shed: Some(held_shed),
+            })
+        }),
+        is_blocking_spawns: is_blocking_spawns(shed),
     }
-
-    let mut moves = HashMap::new();
-    for subagent in subagents_of(sessions) {
-        let next = next_subagent_step(NextStepParams {
-            current: steps.get(&subagent.key).copied(),
-            shed,
-        });
-        if let Some(next) = next {
-            moves.insert(subagent.key.clone(), next.step);
-            candidates.push(ShedCandidate {
-                id: ShedTarget::Subagent(subagent.key),
-                load: subagent.load,
-                saving: next.saving,
-                fan_out: subagent.fan_out,
-            });
-        }
-    }
-
-    (candidates, moves)
 }
 
-/// An account over pace: the steps that save the most of it go first, until they
-/// cover its shed.
-fn shed_account(inputs: AccountInputs<'_>) -> AccountPlan {
-    let AccountInputs {
-        sessions, steps, ..
-    } = inputs;
-    let shed = account_shed(sessions);
-    let subagents = subagents_of(sessions);
-    let total_load: Load = sessions
+/// An account over pace: every session may spend up to the same level, and each
+/// one above it is slowed by its own share.
+fn level_account(inputs: AccountInputs<'_>, shed: Fraction) -> AccountPlan {
+    let loads: Vec<Load> = inputs
+        .sessions
         .iter()
-        .map(|session| session.load)
-        .chain(subagents.iter().map(|subagent| subagent.load))
-        .sum();
-    let (candidates, moves) = shed_candidates(inputs, shed);
-    let chosen = plan_shedding(PlanSheddingParams {
-        candidates: &candidates,
-        total_load,
-        fraction: shed,
-    });
-    let mut next_steps = SubagentSteps::new();
-    for RunningSubagent { key, .. } in &subagents {
-        let is_chosen = chosen.contains(&ShedTarget::Subagent(key.clone()));
-        let kept = if is_chosen {
-            moves.get(key).copied()
-        } else {
-            steps.get(key).copied()
-        };
-        if let Some(step) = kept {
-            next_steps.insert(key.clone(), step);
+        .map(|session| total_load(session))
+        .collect();
+    let keeps = keep_shares(&loads, Fraction::new(1.0 - shed.get()));
+    let mut plan = AccountPlan::default();
+    for (session, keep) in inputs.sessions.iter().zip(keeps) {
+        if session.is_resting {
+            continue;
+        }
+
+        let paced = pace_session(session, keep, inputs);
+        plan.steps.extend(paced.steps);
+        if paced.is_climbing {
+            plan.climb.push(Climb {
+                session_id: session.id.clone(),
+                keep: Some(keep),
+            });
+        }
+
+        if paced.is_blocking_spawns {
+            plan.blocked.insert(session.id.clone());
         }
     }
 
-    let climb = chosen
+    let has_harder_hold = plan
+        .steps
         .iter()
-        .filter_map(|target| match target {
-            ShedTarget::Session(id) => Some(id.clone()),
-            ShedTarget::Subagent(_) => None,
-        })
-        .collect();
-    AccountPlan {
-        climb,
-        restore: Vec::new(),
-        steps: next_steps,
-        is_blocking_spawns: is_blocking_spawns(shed),
-        has_stepped: !chosen.is_empty(),
+        .any(|(key, next)| is_harder_step(inputs.steps.get(key).copied(), Some(*next)));
+    plan.has_stepped = !plan.climb.is_empty() || has_harder_hold;
+    plan
+}
+
+/// The session with the largest load a round can still step.
+fn largest_steppable(inputs: AccountInputs<'_>) -> Option<&SessionReport> {
+    let mut largest: Option<&SessionReport> = None;
+    for session in inputs.sessions {
+        let is_steppable = session.over_pace.is_some() && !is_stale_after_step(session, inputs);
+        let is_larger = largest.is_none_or(|held| total_load(session) > total_load(held));
+        let is_new_largest = is_steppable && is_larger;
+        if is_new_largest {
+            largest = Some(session);
+        }
     }
+
+    largest
+}
+
+/// The largest subagent of a session that holds no step yet.
+fn largest_unheld(session: &SessionReport, steps: &SubagentSteps) -> Option<String> {
+    let mut largest: Option<(String, Load)> = None;
+    for (key, subagent) in subagents_of(session) {
+        let is_larger = largest
+            .as_ref()
+            .is_none_or(|(_, load)| subagent.load > *load);
+        let is_new_largest = !steps.contains_key(&key) && is_larger;
+        if is_new_largest {
+            largest = Some((key, subagent.load));
+        }
+    }
+
+    largest.map(|(key, _)| key)
+}
+
+/// The shed is unknown: the gentlest move that still acts, on the largest load
+/// only - its own step if it has one, else the shortest hold on its largest
+/// unheld subagent, else its next step.
+fn nudge_largest(inputs: AccountInputs<'_>) -> AccountPlan {
+    let mut plan = AccountPlan {
+        steps: inputs
+            .sessions
+            .iter()
+            .flat_map(|session| steps_of(session, inputs.steps, |current| current))
+            .collect(),
+        ..AccountPlan::default()
+    };
+    let Some(largest) = largest_steppable(inputs) else {
+        return plan;
+    };
+    let Some(over_pace) = largest.over_pace else {
+        return plan;
+    };
+
+    plan.has_stepped = true;
+    let has_own_step = has_covering_step(CoveringStepParams {
+        effort_saving: over_pace.effort_saving,
+        model_saving: over_pace.model_saving,
+        shed: None,
+    });
+    let unheld = largest_unheld(largest, inputs.steps).filter(|_| !has_own_step);
+    let hold = subagent_step_for(StepForParams {
+        current: None,
+        shed: None,
+    });
+    if let Some((key, hold)) = unheld.zip(hold) {
+        plan.steps.insert(key, hold);
+        return plan;
+    }
+
+    plan.climb.push(Climb {
+        session_id: largest.id.clone(),
+        keep: None,
+    });
+    plan
 }
 
 /// One account's sessions and the round's say over them.
@@ -232,9 +301,12 @@ pub(super) fn plan_account(inputs: AccountInputs<'_>) -> AccountPlan {
         .sessions
         .iter()
         .any(|session| session.over_pace.is_some());
-    if is_over_pace {
-        shed_account(inputs)
-    } else {
-        ease_account(inputs)
+    if !is_over_pace {
+        return ease_account(inputs);
+    }
+
+    match account_shed(inputs.sessions) {
+        Some(shed) => level_account(inputs, shed),
+        None => nudge_largest(inputs),
     }
 }

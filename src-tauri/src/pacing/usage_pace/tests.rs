@@ -32,14 +32,15 @@ const SHORT_REST_MINUTES: f64 = 2.0;
 const TINY_DUTY: f64 = 0.02;
 const LONGEST_REST_MINUTES: f64 = 120.0;
 const NEGATIVE_DUTY_SIZE: f64 = 0.2;
+const PERCENT_A_MINUTE_PER_HOUR: f64 = 60.0;
 
 const MINUTE: SpanMilliseconds = SpanMilliseconds::from_minutes(1.0);
 const HOUR: SpanMilliseconds = SpanMilliseconds::from_hours(1.0);
 const DAY: SpanMilliseconds = SpanMilliseconds::from_days(1.0);
 /// How long the allowance of a 5 h session window is paid out over, in hours.
 const SESSION_PAYOUT_HOURS: f64 = 8.0 / (7.0 * 24.0) * 5.0;
-/// An hour into a 5 h session window, the hours left until it runs free.
-const HOURS_UNTIL_FREE: f64 = 230.0 / 60.0;
+/// An hour into a 5 h session window, the hours left until it resets.
+const HOURS_UNTIL_FREE: f64 = 4.0;
 
 /// A burn rate in the formula's units, from percent per hour.
 fn per_hour(percentage: f64) -> BurnRate {
@@ -228,8 +229,17 @@ fn has_room(windows: Vec<UsageWindow>, rate: Option<BurnRate>) -> bool {
 
 /// What a window lets its account spend now, in percent per hour.
 fn may_spend_per_hour(window: &UsageWindow) -> f64 {
+    may_spend_at(window, per_hour(FAST_HOURLY_PERCENT * FULL_PERCENT), NOW).get() * HOUR.get()
+}
+
+/// What a window lets its account spend at `moment`, at a pace of `rate`.
+fn may_spend_at(window: &UsageWindow, rate: BurnRate, moment: EpochMilliseconds) -> BurnRate {
     let paced = paced_window(window, NOW).expect("a paced window");
-    paced.may_spend_at(window.utilization, NOW).get() * HOUR.get()
+    paced.may_spend_at(SpendAt {
+        used: window.utilization,
+        rate,
+        moment,
+    })
 }
 
 #[test]
@@ -291,7 +301,7 @@ fn reports_the_keep_share_its_pace_leaves() {
         pace.keep.get(),
         may_spend_per_hour(&window) / HOURLY_PERCENT,
     );
-    assert_eq!(pace.continue_at, NOW + HOUR * 4.0 - RESET_GRACE_MS);
+    assert_eq!(pace.continue_at, NOW + HOUR * 4.0);
 }
 
 #[test]
@@ -312,8 +322,7 @@ fn a_paused_session_is_ready_once_the_window_lets_it_spend_at_its_pace() {
     let rate = per_hour(HOURLY_PERCENT);
     let pace = assess(vec![window.clone()], Some(rate), true).expect("held");
     assert!(pace.ready_at > NOW && pace.ready_at <= pace.continue_at);
-    let paced = paced_window(&window, NOW).expect("a paced window");
-    let at_ready = paced.may_spend_at(window.utilization, pace.ready_at);
+    let at_ready = may_spend_at(&window, rate, pace.ready_at);
     assert!((at_ready / rate - 1.0).abs() < 1e-6);
 }
 
@@ -337,13 +346,13 @@ fn never_paces_before_a_pace_is_measured() {
 }
 
 #[test]
-fn leaves_a_window_alone_this_close_to_its_reset() {
+fn leaves_a_window_alone_whose_pace_lasts_to_its_reset() {
     let window = session_window(NEARLY_FULL_PERCENT, MINUTE * CLOSING_MINUTES);
     assert_eq!(
-        assess(vec![window.clone()], Some(per_hour(90.0)), false),
+        assess(vec![window.clone()], Some(per_hour(2.0)), false),
         None
     );
-    assert!(has_room(vec![window], None));
+    assert!(assess(vec![window], Some(per_hour(90.0)), false).is_some());
 }
 
 #[test]
@@ -554,12 +563,21 @@ fn rests_the_minimum_on_pace_and_at_most_two_hours_with_nothing_to_keep() {
 }
 
 #[test]
-fn stops_only_with_next_to_nothing_left_in_the_window() {
-    let window_at =
-        |utilization: f64| weekly_window(utilization, SpanMilliseconds::from_days(THREE_UNITS));
-    assert!(!is_nearly_spent(&window_at(66.0)));
-    assert!(!is_nearly_spent(&window_at(97.0)));
-    assert!(is_nearly_spent(&window_at(98.0)));
+fn stops_only_when_not_even_the_slowest_rhythm_fits_what_is_left() {
+    // At a percent a minute a shortest stretch of work spends 5%.
+    let is_stopped = |utilization: f64, resets_in: SpanMilliseconds| {
+        is_out_of_room(
+            &weekly_window(utilization, resets_in),
+            per_hour(PERCENT_A_MINUTE_PER_HOUR),
+            NOW,
+        )
+    };
+    let far = SpanMilliseconds::from_days(THREE_UNITS);
+    assert!(!is_stopped(94.0, far));
+    assert!(is_stopped(96.0, far));
+    // With the reset near, a rest can still land on the limit.
+    assert!(!is_stopped(NEARLY_FULL_PERCENT, HOUR));
+    assert!(is_stopped(FULL_PERCENT, HOUR));
 }
 
 fn rest_until(keep: f64, ready_at: EpochMilliseconds) -> EpochMilliseconds {

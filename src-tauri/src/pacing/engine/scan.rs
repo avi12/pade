@@ -3,14 +3,38 @@
 
 use crate::pacing::engine::{
     account_of, is_left_alone, is_owned_elsewhere, is_stepped_down, total_load, Assessment, Pass,
+    Resting,
 };
 use crate::pacing::facts::{Decision, PaceFacts, PacePhase, SessionFacts};
 use crate::pacing::load_shedding::RestoreCandidate;
 use crate::pacing::registry::LiveSession;
+use crate::pacing::units::EpochMilliseconds;
 use crate::pacing::usage_pace::{
-    assess_pace, has_room_to_spare, is_nearly_spent, AssessPaceParams, HasRoomParams,
+    assess_pace, has_room_to_spare, is_out_of_room, AssessPaceParams, HasRoomParams,
+    PacedWindowKind, RateOf,
 };
-use crate::usage::UsageWindow;
+use crate::pacing::week_reset::{fits_to_reset, is_since_week_started, FitParams};
+use crate::usage::{AccountUsage, UsageWindow};
+
+/// Whether what is left of one of an account's windows of a kind lasts to its
+/// reset at its pace.
+fn is_any_fitting(
+    usage: Option<&AccountUsage>,
+    kind: PacedWindowKind,
+    now: EpochMilliseconds,
+    rate_of: RateOf<'_>,
+) -> bool {
+    usage.is_some_and(|usage| {
+        usage.windows.iter().any(|window| {
+            PacedWindowKind::from_window_kind(window.kind) == Some(kind)
+                && fits_to_reset(FitParams {
+                    window,
+                    rate: rate_of(window),
+                    now,
+                })
+        })
+    })
+}
 
 impl<'a> Pass<'a> {
     pub(super) fn look_at(&mut self, live: &'a LiveSession) {
@@ -108,10 +132,12 @@ impl<'a> Pass<'a> {
             return;
         };
 
+        // The pace it was held at, unless that was in a week since reset.
         let rate_of = |window: &UsageWindow| {
             pace.rates
                 .get(&window.key)
                 .copied()
+                .filter(|_| is_since_week_started(pace.paused_at, window))
                 .or_else(|| self.inputs.samples.rate_of(&account.key, window))
         };
         let binding = assess_pace(AssessPaceParams {
@@ -120,13 +146,30 @@ impl<'a> Pass<'a> {
             is_paused: true,
             rate_of: &rate_of,
         });
-        // A stop is only for a window with next to nothing left; one with room
-        // goes back to work and is judged afresh.
+        // The window that held it now lasts to its reset: it goes on at once,
+        // not one at a time.
+        let is_window_free =
+            binding.is_none() && is_any_fitting(Some(usage), pace.window_kind, now, &rate_of);
+        if is_window_free {
+            self.continue_at_reset(session, pace);
+            return;
+        }
+
+        // A stop is only for a window not even the slowest rhythm fits; one with
+        // room goes back to work and is judged afresh.
         let is_stop = pace.rest_until.is_none();
-        let is_still_over_pace =
-            binding.is_some_and(|binding| !is_stop || is_nearly_spent(&binding.window));
+        let is_still_over_pace = binding
+            .is_some_and(|binding| !is_stop || is_out_of_room(&binding.window, binding.rate, now));
         let is_still_held = is_still_over_pace || is_still_stopping;
         if is_still_held {
+            let is_resting = !is_stop && pace.phase != PacePhase::Overridden;
+            if is_resting {
+                self.resting.push(Resting {
+                    live,
+                    account_key: account.key,
+                });
+            }
+
             return;
         }
 
@@ -147,8 +190,8 @@ impl<'a> Pass<'a> {
             });
     }
 
-    /// As its window is about to reset a paused session continues on its own -
-    /// unless the user took it over, which ends the pause.
+    /// As its window resets a paused session continues on its own - unless the
+    /// user took it over, which ends the pause.
     pub(super) fn continue_at_reset(&mut self, session: &SessionFacts, pace: &PaceFacts) {
         let is_overridden = pace.phase == PacePhase::Overridden;
         let decision = if is_overridden {
@@ -181,6 +224,9 @@ impl<'a> Pass<'a> {
                 now,
                 rate_of: &rate_of,
             });
+        let is_unpaced = binding.is_none()
+            && (self.rolled_over.contains(&account.key)
+                || is_any_fitting(account.usage, PacedWindowKind::Weekly, now, &rate_of));
         let can_step_up =
             has_room && is_stepped_down(session) && !self.restored.contains(&session.id);
         self.assessments.push(Assessment {
@@ -189,6 +235,7 @@ impl<'a> Pass<'a> {
             binding,
             has_room,
             can_step_up,
+            is_unpaced,
         });
     }
 }

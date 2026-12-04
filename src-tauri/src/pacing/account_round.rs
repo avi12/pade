@@ -5,21 +5,21 @@
 //!
 //! An account's burn is one number for all of it, so its slowdown is one
 //! decision. Each window owns its own sessions - only it can switch a session's
-//! model or stop it - so each window reports what its working sessions spend and
-//! what their next step would save, and ONE window, the leader (the open window
-//! whose label sorts first among those reporting), plans the round for all of
-//! them:
+//! model or stop it - so each window reports what its sessions demand and what
+//! their steps would save, and ONE window, the leader (the open window whose
+//! label sorts first among those reporting), plans the round for all of them:
 //!
-//! * over pace, every candidate - each session by its own share (its running
-//!   subagents excluded), each running subagent by its own - offers its next step
-//!   and what it saves, and the steps go to the biggest share of the account
-//!   saved, weighted by the session's fan-out (1 + its subagents, so a session
-//!   fanning work out is slowed before a lone one), first until they cover what
-//!   the account must shed (`plan_shedding`);
-//! * while the account sheds past `NO_SPAWN_SHED`, no session on it may start a
-//!   subagent;
+//! * over pace, every session may spend up to the same level (`water_level`), its
+//!   load being its own demand plus its subagents'. A session at or under the
+//!   level is left alone; one above it sheds its own share: an effort or model
+//!   step that covers it, else rests;
+//! * the subagents of a session stepping its choice are held to the same share; a
+//!   resting session's are not held besides, the rest holds them;
+//! * a session shedding `NO_SPAWN_SHED` or more may not start a subagent;
+//! * a resting session counts toward the level, and nothing more is asked of it;
 //! * with room again on every session of the account, the lightest stepped-down
-//!   session climbs back and each subagent's hold eases.
+//!   session climbs back and each subagent's hold eases;
+//! * a session nothing paces has its subagents' steps lifted at once.
 //!
 //! A session stepped by a round is skipped until its window reports again, so a
 //! report older than the step never steps it twice.
@@ -50,18 +50,32 @@ pub struct SubagentReport {
     /// The agent's own subagent id, as its hooks report its tool calls.
     pub id: SubagentId,
     pub description: Option<String>,
-    /// Its measured share of the account, on the sessions' scale.
+    /// What it spends while unthrottled, on the sessions' scale.
     pub load: Load,
 }
 
-/// Over pace by its own project's settings.
+/// What a window found of a session over pace.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OverPace {
     /// What the account must shed - `None` while unmeasured.
     pub shed: Option<Fraction>,
-    /// What its next step saves of its own load.
-    pub saving: Fraction,
+    /// What an effort step would save of its own load, 0 when it has none.
+    pub effort_saving: Fraction,
+    /// What a model step would save of its own load, 0 when it has none.
+    pub model_saving: Fraction,
+    pub rest_ended_at: Option<EpochMilliseconds>,
+    /// What is left of the window can't hold one stretch of work.
+    pub is_short_of_stretch: bool,
+}
+
+/// A session the round slows, and the share of its spend it keeps (`None` while
+/// unknown).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Climb {
+    pub session_id: SessionId,
+    pub keep: Option<Fraction>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -75,8 +89,12 @@ pub struct SessionReport {
     pub conversation_id: Option<ConversationId>,
     /// When its window measured it.
     pub reported_at: EpochMilliseconds,
-    /// Its own share of the account, its running subagents excluded.
+    /// What it spends while unthrottled, its running subagents excluded.
     pub load: Load,
+    /// Resting now: it counts toward the level, and nothing more is asked.
+    pub is_resting: bool,
+    /// Nothing paces it: its week is about to reset or has just done so.
+    pub is_unpaced: bool,
     pub over_pace: Option<OverPace>,
     /// Stepped down, with room to step back up.
     pub can_step_up: bool,
@@ -127,7 +145,7 @@ pub struct RoundPlan {
     #[serde(rename = "at")]
     pub time: EpochMilliseconds,
     /// Sessions to take their next step, each in its own window.
-    pub climb: Vec<SessionId>,
+    pub climb: Vec<Climb>,
     /// Stepped-down sessions to step back up.
     pub restore: Vec<SessionId>,
     /// Accounts a step went to: every window starts their burn rate over.
@@ -268,7 +286,7 @@ fn throttle_of(parameters: ThrottleParams<'_>) -> Option<ThrottledSession> {
         session_id: session.id.clone(),
         window_label: window_label_of(reports, &session.id)?,
         name: session.name.clone(),
-        is_blocking_spawns: account.is_blocking_spawns,
+        is_blocking_spawns: account.blocked.contains(&session.id),
         subagents: session
             .subagents
             .iter()
@@ -312,6 +330,7 @@ pub fn plan_round(parameters: PlanRoundParams<'_>) -> RoundOutcome {
             sessions: &sessions,
             steps,
             stepped_at,
+            now,
         });
         plan.climb.extend(account.climb.iter().cloned());
         plan.restore.extend(account.restore.iter().cloned());

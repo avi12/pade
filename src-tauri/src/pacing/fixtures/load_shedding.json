@@ -155,299 +155,160 @@
     { "keep": 1, "expected": null },
     { "keep": 1.7, "expected": null }
   ],
-  "planShedding": [
+  "keepShares": [
     {
-      "candidates": [
-        { "id": "candidate-0", "load": 24.5, "saving": 0.4, "fanOut": 1 },
-        { "id": "candidate-1", "load": 25, "saving": 0.4, "fanOut": 4 },
-        { "id": "candidate-2", "load": 15.5, "saving": 0.5, "fanOut": 1 },
-        { "id": "candidate-3", "load": 44, "saving": 0.2, "fanOut": 1 }
-      ],
-      "totalLoad": 132,
-      "fraction": null,
-      "expected": ["candidate-1"]
+      "loads": [23.5, 26.5, 2, 24.5],
+      "keep": 0.6,
+      "expected": [0.6226950354609929, 0.5522012578616352, 1, 0.5972789115646259]
     },
     {
-      "candidates": [{ "id": "candidate-0", "load": 23, "saving": 1, "fanOut": 1 }],
-      "totalLoad": 23,
-      "fraction": 0.95,
-      "expected": ["candidate-0"]
+      "loads": [14.5, 41.5, 17, 44],
+      "keep": 0.05,
+      "expected": [0.10086206896551725, 0.03524096385542169, 0.0860294117647059, 0.033238636363636366]
+    },
+    { "loads": [46, 4.5], "keep": -0.5, "expected": [0, 0] },
+    { "loads": [51.5, 18], "keep": -0.5, "expected": [0, 0] },
+    {
+      "loads": [29, 13.5, 34, 9, 24],
+      "keep": 0.3,
+      "expected": [0.22655172413793104, 0.4866666666666667, 0.19323529411764706, 0.73, 0.27375]
+    },
+    { "loads": [], "keep": 0.3, "expected": [] },
+    { "loads": [26.5, 58], "keep": 0.95, "expected": [1, 0.927155172413793] },
+    {
+      "loads": [29.5, 53.5, 24, 6.5],
+      "keep": 0.05,
+      "expected": [0.048093220338983056, 0.02651869158878505, 0.05911458333333334, 0.2182692307692308]
+    },
+    { "loads": [44, 39, 4, 44], "keep": -0.5, "expected": [0, 0, 0, 0] },
+    {
+      "loads": [31.5, 28, 48],
+      "keep": 0.3,
+      "expected": [0.3412698412698413, 0.38392857142857145, 0.22395833333333334]
+    },
+    { "loads": [], "keep": 0.95, "expected": [] },
+    { "loads": [], "keep": -0.5, "expected": [] },
+    { "loads": [7, 48.5, 19], "keep": 1, "expected": [1, 1, 1] },
+    { "loads": [], "keep": 0.6, "expected": [] },
+    { "loads": [], "keep": 0, "expected": [] },
+    { "loads": [], "keep": 0.95, "expected": [] },
+    { "loads": [53, 56.5], "keep": 0.95, "expected": [0.9813679245283018, 0.920575221238938] },
+    {
+      "loads": [6, 54, 55.5, 27],
+      "keep": 0.6,
+      "expected": [1, 0.49074074074074076, 0.4774774774774775, 0.9814814814814815]
+    },
+    { "loads": [], "keep": 0.95, "expected": [] },
+    { "loads": [7.5, 45.5, 2.5, 29.5], "keep": 0.3, "expected": [1, 0.17032967032967034, 1, 0.2627118644067797] },
+    { "loads": [21.5, 39.5, 10, 6.5, 32], "keep": 0, "expected": [0, 0, 0, 0, 0] },
+    { "loads": [3, 17, 56, 5.5], "keep": 0.3, "expected": [1, 0.46911764705882353, 0.14241071428571428, 1] },
+    { "loads": [56, 22.5, 27.5], "keep": 0, "expected": [0, 0, 0] },
+    {
+      "loads": [37, 22, 25],
+      "keep": 0.05,
+      "expected": [0.03783783783783784, 0.06363636363636364, 0.05600000000000001]
     },
     {
-      "candidates": [
-        { "id": "candidate-0", "load": 14.5, "saving": 0.4, "fanOut": 1 },
-        { "id": "candidate-1", "load": 25, "saving": 0.4, "fanOut": 1 },
-        { "id": "candidate-2", "load": 27, "saving": 0.4, "fanOut": 1 }
-      ],
-      "totalLoad": 95.5,
-      "fraction": 0.6,
-      "expected": ["candidate-2", "candidate-1", "candidate-0"]
+      "loads": [52, 11.5, 25.5],
+      "keep": 0.05,
+      "expected": [0.02852564102564103, 0.1289855072463768, 0.05816993464052288]
     },
-    {
-      "candidates": [
-        { "id": "candidate-0", "load": 30, "saving": 1, "fanOut": 1 },
-        { "id": "candidate-1", "load": 7.5, "saving": 0.2, "fanOut": 4 },
-        { "id": "candidate-2", "load": 44, "saving": 0.5, "fanOut": 1 },
-        { "id": "candidate-3", "load": 44, "saving": 0, "fanOut": 2 }
-      ],
-      "totalLoad": 141.5,
-      "fraction": 0.35,
-      "expected": ["candidate-0", "candidate-2"]
-    },
-    {
-      "candidates": [
-        { "id": "candidate-0", "load": 29.5, "saving": 0, "fanOut": 2 },
-        { "id": "candidate-1", "load": 3.5, "saving": 0, "fanOut": 2 },
-        { "id": "candidate-2", "load": 8, "saving": 1, "fanOut": 1 },
-        { "id": "candidate-3", "load": 45.5, "saving": 0, "fanOut": 2 }
-      ],
-      "totalLoad": 90.5,
-      "fraction": 0.1,
-      "expected": ["candidate-2"]
-    },
-    {
-      "candidates": [{ "id": "candidate-0", "load": 44.5, "saving": 0.4, "fanOut": 4 }],
-      "totalLoad": 72.5,
-      "fraction": 0.6,
-      "expected": ["candidate-0"]
-    },
-    {
-      "candidates": [
-        { "id": "candidate-0", "load": 7, "saving": 1, "fanOut": 4 },
-        { "id": "candidate-1", "load": 27.5, "saving": 0.4, "fanOut": 1 },
-        { "id": "candidate-2", "load": 40, "saving": 0.5, "fanOut": 1 },
-        { "id": "candidate-3", "load": 45.5, "saving": 0, "fanOut": 1 }
-      ],
-      "totalLoad": 132,
-      "fraction": 0.95,
-      "expected": ["candidate-0", "candidate-2", "candidate-1"]
-    },
-    {
-      "candidates": [
-        { "id": "candidate-0", "load": 39.5, "saving": 0, "fanOut": 1 },
-        { "id": "candidate-1", "load": 32.5, "saving": 0.2, "fanOut": 2 }
-      ],
-      "totalLoad": 73,
-      "fraction": 0.1,
-      "expected": ["candidate-1"]
-    },
-    {
-      "candidates": [
-        { "id": "candidate-0", "load": 6.5, "saving": 0.4, "fanOut": 2 },
-        { "id": "candidate-1", "load": 56.5, "saving": 0.2, "fanOut": 1 },
-        { "id": "candidate-2", "load": 13.5, "saving": 0.4, "fanOut": 2 },
-        { "id": "candidate-3", "load": 23, "saving": 0.4, "fanOut": 1 },
-        { "id": "candidate-4", "load": 36.5, "saving": 1, "fanOut": 1 }
-      ],
-      "totalLoad": 149,
-      "fraction": 0.1,
-      "expected": ["candidate-4"]
-    },
-    {
-      "candidates": [
-        { "id": "candidate-0", "load": 31, "saving": 0, "fanOut": 1 },
-        { "id": "candidate-1", "load": 31, "saving": 0.2, "fanOut": 2 },
-        { "id": "candidate-2", "load": 42.5, "saving": 0.2, "fanOut": 2 },
-        { "id": "candidate-3", "load": 34.5, "saving": 0.5, "fanOut": 4 }
-      ],
-      "totalLoad": 155,
-      "fraction": 0.35,
-      "expected": ["candidate-3", "candidate-2", "candidate-1"]
-    },
-    {
-      "candidates": [
-        { "id": "candidate-0", "load": 11, "saving": 0, "fanOut": 4 },
-        { "id": "candidate-1", "load": 32.5, "saving": 0.4, "fanOut": 1 },
-        { "id": "candidate-2", "load": 3.5, "saving": 0, "fanOut": 4 },
-        { "id": "candidate-3", "load": 25.5, "saving": 1, "fanOut": 4 }
-      ],
-      "totalLoad": 84.5,
-      "fraction": 0.1,
-      "expected": ["candidate-3"]
-    },
-    {
-      "candidates": [
-        { "id": "candidate-0", "load": 22.5, "saving": 0.4, "fanOut": 1 },
-        { "id": "candidate-1", "load": 22, "saving": 0.4, "fanOut": 1 }
-      ],
-      "totalLoad": 58.5,
-      "fraction": 0.6,
-      "expected": ["candidate-0", "candidate-1"]
-    },
-    {
-      "candidates": [
-        { "id": "candidate-0", "load": 38.5, "saving": 0.4, "fanOut": 4 },
-        { "id": "candidate-1", "load": 42.5, "saving": 0.4, "fanOut": 4 },
-        { "id": "candidate-2", "load": 50.5, "saving": 0, "fanOut": 1 },
-        { "id": "candidate-3", "load": 58.5, "saving": 0.5, "fanOut": 1 },
-        { "id": "candidate-4", "load": 17, "saving": 0.4, "fanOut": 4 }
-      ],
-      "totalLoad": 224,
-      "fraction": 0.95,
-      "expected": ["candidate-1", "candidate-0", "candidate-3", "candidate-4"]
-    },
-    {
-      "candidates": [{ "id": "candidate-0", "load": 52.5, "saving": 0.4, "fanOut": 1 }],
-      "totalLoad": 71.5,
-      "fraction": 0.6,
-      "expected": ["candidate-0"]
-    },
-    {
-      "candidates": [
-        { "id": "candidate-0", "load": 45, "saving": 0.2, "fanOut": 1 },
-        { "id": "candidate-1", "load": 57, "saving": 0.5, "fanOut": 2 }
-      ],
-      "totalLoad": 126,
-      "fraction": null,
-      "expected": ["candidate-1"]
-    },
-    {
-      "candidates": [
-        { "id": "candidate-0", "load": 47, "saving": 0.4, "fanOut": 1 },
-        { "id": "candidate-1", "load": 43.5, "saving": 1, "fanOut": 1 },
-        { "id": "candidate-2", "load": 19, "saving": 0.2, "fanOut": 4 }
-      ],
-      "totalLoad": 117.5,
-      "fraction": 0.6,
-      "expected": ["candidate-1", "candidate-0", "candidate-2"]
-    },
-    {
-      "candidates": [
-        { "id": "candidate-0", "load": 17.5, "saving": 0.5, "fanOut": 1 },
-        { "id": "candidate-1", "load": 11.5, "saving": 0.5, "fanOut": 2 },
-        { "id": "candidate-2", "load": 5.5, "saving": 0.4, "fanOut": 1 },
-        { "id": "candidate-3", "load": 12.5, "saving": 1, "fanOut": 1 }
-      ],
-      "totalLoad": 69,
-      "fraction": 0.6,
-      "expected": ["candidate-3", "candidate-1", "candidate-0", "candidate-2"]
-    },
-    {
-      "candidates": [
-        { "id": "candidate-0", "load": 33.5, "saving": 0, "fanOut": 1 },
-        { "id": "candidate-1", "load": 17.5, "saving": 0.2, "fanOut": 4 },
-        { "id": "candidate-2", "load": 22, "saving": 0.2, "fanOut": 2 },
-        { "id": "candidate-3", "load": 53, "saving": 0, "fanOut": 4 }
-      ],
-      "totalLoad": 147,
-      "fraction": 0.6,
-      "expected": ["candidate-1", "candidate-2"]
-    },
-    {
-      "candidates": [
-        { "id": "candidate-0", "load": 4, "saving": 0.5, "fanOut": 1 },
-        { "id": "candidate-1", "load": 48.5, "saving": 0.5, "fanOut": 4 },
-        { "id": "candidate-2", "load": 24, "saving": 0.4, "fanOut": 1 }
-      ],
-      "totalLoad": 88.5,
-      "fraction": 0.1,
-      "expected": ["candidate-1"]
-    },
-    {
-      "candidates": [
-        { "id": "candidate-0", "load": 56.5, "saving": 0.5, "fanOut": 2 },
-        { "id": "candidate-1", "load": 40, "saving": 0.2, "fanOut": 2 }
-      ],
-      "totalLoad": 101.5,
-      "fraction": null,
-      "expected": ["candidate-0"]
-    },
-    {
-      "candidates": [
-        { "id": "candidate-0", "load": 23, "saving": 1, "fanOut": 1 },
-        { "id": "candidate-1", "load": 29, "saving": 0.2, "fanOut": 1 },
-        { "id": "candidate-2", "load": 9.5, "saving": 0.2, "fanOut": 1 },
-        { "id": "candidate-3", "load": 18, "saving": 1, "fanOut": 1 },
-        { "id": "candidate-4", "load": 58, "saving": 0, "fanOut": 4 }
-      ],
-      "totalLoad": 160.5,
-      "fraction": 0.1,
-      "expected": ["candidate-0"]
-    },
-    {
-      "candidates": [{ "id": "candidate-0", "load": 6, "saving": 0.5, "fanOut": 1 }],
-      "totalLoad": 31,
-      "fraction": 0.1,
-      "expected": ["candidate-0"]
-    },
-    {
-      "candidates": [
-        { "id": "candidate-0", "load": 26.5, "saving": 0.4, "fanOut": 1 },
-        { "id": "candidate-1", "load": 8, "saving": 0.4, "fanOut": 2 },
-        { "id": "candidate-2", "load": 45, "saving": 0, "fanOut": 1 }
-      ],
-      "totalLoad": 108.5,
-      "fraction": 0.6,
-      "expected": ["candidate-0", "candidate-1"]
-    },
-    {
-      "candidates": [
-        { "id": "candidate-0", "load": 14, "saving": 1, "fanOut": 4 },
-        { "id": "candidate-1", "load": 58, "saving": 1, "fanOut": 1 },
-        { "id": "candidate-2", "load": 46.5, "saving": 0, "fanOut": 1 }
-      ],
-      "totalLoad": 145.5,
-      "fraction": null,
-      "expected": ["candidate-1"]
-    },
-    {
-      "candidates": [
-        { "id": "candidate-0", "load": 38, "saving": 0, "fanOut": 1 },
-        { "id": "candidate-1", "load": 29.5, "saving": 0.5, "fanOut": 4 }
-      ],
-      "totalLoad": 87.5,
-      "fraction": null,
-      "expected": ["candidate-1"]
-    },
-    {
-      "candidates": [
-        { "id": "candidate-0", "load": 26.5, "saving": 1, "fanOut": 2 },
-        { "id": "candidate-1", "load": 30.5, "saving": 0.4, "fanOut": 4 },
-        { "id": "candidate-2", "load": 2, "saving": 0, "fanOut": 2 },
-        { "id": "candidate-3", "load": 21, "saving": 0, "fanOut": 1 },
-        { "id": "candidate-4", "load": 33.5, "saving": 0.5, "fanOut": 1 }
-      ],
-      "totalLoad": 140.5,
-      "fraction": 0.1,
-      "expected": ["candidate-0"]
-    },
-    {
-      "candidates": [
-        { "id": "candidate-0", "load": 33, "saving": 0, "fanOut": 1 },
-        { "id": "candidate-1", "load": 52, "saving": 0.5, "fanOut": 1 },
-        { "id": "candidate-2", "load": 17.5, "saving": 1, "fanOut": 1 }
-      ],
-      "totalLoad": 128.5,
-      "fraction": 0.1,
-      "expected": ["candidate-1"]
-    },
-    {
-      "candidates": [{ "id": "candidate-0", "load": 48.5, "saving": 0, "fanOut": 1 }],
-      "totalLoad": 60.5,
-      "fraction": 0.95,
-      "expected": []
-    },
-    {
-      "candidates": [
-        { "id": "candidate-0", "load": 57, "saving": 0.2, "fanOut": 1 },
-        { "id": "candidate-1", "load": 58.5, "saving": 0.4, "fanOut": 1 },
-        { "id": "candidate-2", "load": 52, "saving": 1, "fanOut": 2 },
-        { "id": "candidate-3", "load": 25.5, "saving": 0.2, "fanOut": 1 },
-        { "id": "candidate-4", "load": 25.5, "saving": 0.5, "fanOut": 4 }
-      ],
-      "totalLoad": 235.5,
-      "fraction": 0.6,
-      "expected": ["candidate-2", "candidate-4", "candidate-1", "candidate-0", "candidate-3"]
-    },
-    {
-      "candidates": [
-        { "id": "candidate-0", "load": 35.5, "saving": 0, "fanOut": 1 },
-        { "id": "candidate-1", "load": 49.5, "saving": 0, "fanOut": 4 },
-        { "id": "candidate-2", "load": 46, "saving": 1, "fanOut": 4 }
-      ],
-      "totalLoad": 136,
-      "fraction": null,
-      "expected": ["candidate-2"]
-    }
+    { "loads": [30.5, 10, 5], "keep": 0.6, "expected": [0.4032786885245902, 1, 1] },
+    { "loads": [33.5], "keep": 0.95, "expected": [0.95] },
+    { "loads": [32], "keep": 0.6, "expected": [0.6] },
+    { "loads": [53, 32.5, 25.5], "keep": 0.95, "expected": [0.8952830188679243, 1, 1] },
+    { "loads": [3], "keep": 1.7, "expected": [1] }
+  ],
+  "hasCoveringStep": [
+    { "effortSaving": 0, "modelSaving": 0, "shed": null, "expected": false },
+    { "effortSaving": 0, "modelSaving": 0, "shed": 0.1, "expected": false },
+    { "effortSaving": 0, "modelSaving": 0, "shed": 0.5, "expected": false },
+    { "effortSaving": 0, "modelSaving": 0, "shed": 0.9, "expected": false },
+    { "effortSaving": 0, "modelSaving": 0.2, "shed": null, "expected": true },
+    { "effortSaving": 0, "modelSaving": 0.2, "shed": 0.1, "expected": true },
+    { "effortSaving": 0, "modelSaving": 0.2, "shed": 0.5, "expected": false },
+    { "effortSaving": 0, "modelSaving": 0.2, "shed": 0.9, "expected": false },
+    { "effortSaving": 0, "modelSaving": 0.5, "shed": null, "expected": true },
+    { "effortSaving": 0, "modelSaving": 0.5, "shed": 0.1, "expected": true },
+    { "effortSaving": 0, "modelSaving": 0.5, "shed": 0.5, "expected": true },
+    { "effortSaving": 0, "modelSaving": 0.5, "shed": 0.9, "expected": false },
+    { "effortSaving": 0, "modelSaving": 1, "shed": null, "expected": true },
+    { "effortSaving": 0, "modelSaving": 1, "shed": 0.1, "expected": true },
+    { "effortSaving": 0, "modelSaving": 1, "shed": 0.5, "expected": true },
+    { "effortSaving": 0, "modelSaving": 1, "shed": 0.9, "expected": true },
+    { "effortSaving": 0.2, "modelSaving": 0, "shed": null, "expected": true },
+    { "effortSaving": 0.2, "modelSaving": 0, "shed": 0.1, "expected": true },
+    { "effortSaving": 0.2, "modelSaving": 0, "shed": 0.5, "expected": false },
+    { "effortSaving": 0.2, "modelSaving": 0, "shed": 0.9, "expected": false },
+    { "effortSaving": 0.2, "modelSaving": 0.2, "shed": null, "expected": true },
+    { "effortSaving": 0.2, "modelSaving": 0.2, "shed": 0.1, "expected": true },
+    { "effortSaving": 0.2, "modelSaving": 0.2, "shed": 0.5, "expected": false },
+    { "effortSaving": 0.2, "modelSaving": 0.2, "shed": 0.9, "expected": false },
+    { "effortSaving": 0.2, "modelSaving": 0.5, "shed": null, "expected": true },
+    { "effortSaving": 0.2, "modelSaving": 0.5, "shed": 0.1, "expected": true },
+    { "effortSaving": 0.2, "modelSaving": 0.5, "shed": 0.5, "expected": true },
+    { "effortSaving": 0.2, "modelSaving": 0.5, "shed": 0.9, "expected": false },
+    { "effortSaving": 0.2, "modelSaving": 1, "shed": null, "expected": true },
+    { "effortSaving": 0.2, "modelSaving": 1, "shed": 0.1, "expected": true },
+    { "effortSaving": 0.2, "modelSaving": 1, "shed": 0.5, "expected": true },
+    { "effortSaving": 0.2, "modelSaving": 1, "shed": 0.9, "expected": true },
+    { "effortSaving": 0.5, "modelSaving": 0, "shed": null, "expected": true },
+    { "effortSaving": 0.5, "modelSaving": 0, "shed": 0.1, "expected": true },
+    { "effortSaving": 0.5, "modelSaving": 0, "shed": 0.5, "expected": true },
+    { "effortSaving": 0.5, "modelSaving": 0, "shed": 0.9, "expected": false },
+    { "effortSaving": 0.5, "modelSaving": 0.2, "shed": null, "expected": true },
+    { "effortSaving": 0.5, "modelSaving": 0.2, "shed": 0.1, "expected": true },
+    { "effortSaving": 0.5, "modelSaving": 0.2, "shed": 0.5, "expected": true },
+    { "effortSaving": 0.5, "modelSaving": 0.2, "shed": 0.9, "expected": false },
+    { "effortSaving": 0.5, "modelSaving": 0.5, "shed": null, "expected": true },
+    { "effortSaving": 0.5, "modelSaving": 0.5, "shed": 0.1, "expected": true },
+    { "effortSaving": 0.5, "modelSaving": 0.5, "shed": 0.5, "expected": true },
+    { "effortSaving": 0.5, "modelSaving": 0.5, "shed": 0.9, "expected": false },
+    { "effortSaving": 0.5, "modelSaving": 1, "shed": null, "expected": true },
+    { "effortSaving": 0.5, "modelSaving": 1, "shed": 0.1, "expected": true },
+    { "effortSaving": 0.5, "modelSaving": 1, "shed": 0.5, "expected": true },
+    { "effortSaving": 0.5, "modelSaving": 1, "shed": 0.9, "expected": true },
+    { "effortSaving": 1, "modelSaving": 0, "shed": null, "expected": true },
+    { "effortSaving": 1, "modelSaving": 0, "shed": 0.1, "expected": true },
+    { "effortSaving": 1, "modelSaving": 0, "shed": 0.5, "expected": true },
+    { "effortSaving": 1, "modelSaving": 0, "shed": 0.9, "expected": true },
+    { "effortSaving": 1, "modelSaving": 0.2, "shed": null, "expected": true },
+    { "effortSaving": 1, "modelSaving": 0.2, "shed": 0.1, "expected": true },
+    { "effortSaving": 1, "modelSaving": 0.2, "shed": 0.5, "expected": true },
+    { "effortSaving": 1, "modelSaving": 0.2, "shed": 0.9, "expected": true },
+    { "effortSaving": 1, "modelSaving": 0.5, "shed": null, "expected": true },
+    { "effortSaving": 1, "modelSaving": 0.5, "shed": 0.1, "expected": true },
+    { "effortSaving": 1, "modelSaving": 0.5, "shed": 0.5, "expected": true },
+    { "effortSaving": 1, "modelSaving": 0.5, "shed": 0.9, "expected": true },
+    { "effortSaving": 1, "modelSaving": 1, "shed": null, "expected": true },
+    { "effortSaving": 1, "modelSaving": 1, "shed": 0.1, "expected": true },
+    { "effortSaving": 1, "modelSaving": 1, "shed": 0.5, "expected": true },
+    { "effortSaving": 1, "modelSaving": 1, "shed": 0.9, "expected": true }
+  ],
+  "isBetweenRests": [
+    { "restEndedAt": null, "keep": 0.05, "now": 1792065600000, "expected": false },
+    { "restEndedAt": null, "keep": 0.5, "now": 1792065600000, "expected": false },
+    { "restEndedAt": null, "keep": 0.95, "now": 1792065600000, "expected": false },
+    { "restEndedAt": 1792065600000, "keep": 0.05, "now": 1792065600000, "expected": true },
+    { "restEndedAt": 1792065600000, "keep": 0.5, "now": 1792065600000, "expected": true },
+    { "restEndedAt": 1792065600000, "keep": 0.95, "now": 1792065600000, "expected": true },
+    { "restEndedAt": 1792065540000, "keep": 0.05, "now": 1792065600000, "expected": true },
+    { "restEndedAt": 1792065540000, "keep": 0.5, "now": 1792065600000, "expected": true },
+    { "restEndedAt": 1792065540000, "keep": 0.95, "now": 1792065600000, "expected": true },
+    { "restEndedAt": 1792065360000, "keep": 0.05, "now": 1792065600000, "expected": true },
+    { "restEndedAt": 1792065360000, "keep": 0.5, "now": 1792065600000, "expected": true },
+    { "restEndedAt": 1792065360000, "keep": 0.95, "now": 1792065600000, "expected": true },
+    { "restEndedAt": 1792065300000, "keep": 0.05, "now": 1792065600000, "expected": false },
+    { "restEndedAt": 1792065300000, "keep": 0.5, "now": 1792065600000, "expected": false },
+    { "restEndedAt": 1792065300000, "keep": 0.95, "now": 1792065600000, "expected": true },
+    { "restEndedAt": 1792065240000, "keep": 0.05, "now": 1792065600000, "expected": false },
+    { "restEndedAt": 1792065240000, "keep": 0.5, "now": 1792065600000, "expected": false },
+    { "restEndedAt": 1792065240000, "keep": 0.95, "now": 1792065600000, "expected": true },
+    { "restEndedAt": 1792063800000, "keep": 0.05, "now": 1792065600000, "expected": false },
+    { "restEndedAt": 1792063800000, "keep": 0.5, "now": 1792065600000, "expected": false },
+    { "restEndedAt": 1792063800000, "keep": 0.95, "now": 1792065600000, "expected": true },
+    { "restEndedAt": 1792053600000, "keep": 0.05, "now": 1792065600000, "expected": false },
+    { "restEndedAt": 1792053600000, "keep": 0.5, "now": 1792065600000, "expected": false },
+    { "restEndedAt": 1792053600000, "keep": 0.95, "now": 1792065600000, "expected": false }
   ]
 }

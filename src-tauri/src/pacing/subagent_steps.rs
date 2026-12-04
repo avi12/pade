@@ -5,16 +5,16 @@
 //!
 //! * gate - held a few seconds before each of its tool calls. A subagent spends
 //!   in short cycles of one model reply and one tool call, so a hold of h
-//!   seconds on a cycle of c cuts its rate by h / (c + h). The first hold is
-//!   sized to the share the account must shed, and every further step doubles
-//!   it, up to a bound well inside the hook's own timeout.
-//! * wrap up - at the longest hold, its next tool call is refused with "finish
-//!   now with what you have and report back", so it returns.
+//!   seconds on a cycle of c cuts its rate by h / (c + h). The hold is sized to
+//!   the share its session must shed, and follows that share up and down, up to
+//!   a bound well inside the hook's own timeout.
+//! * wrap up - still over at the longest hold, its next tool call is refused with
+//!   "finish now with what you have and report back", so it returns.
 //!
-//! While the account must shed more than `NO_SPAWN_SHED`, no session on it may
-//! start a subagent at all. As room comes back each hold halves, and goes once it
-//! is shorter than the shortest; a subagent told to wrap up is finishing and is
-//! let be.
+//! A session shedding `NO_SPAWN_SHED` or more may not start a subagent at all. A
+//! session at or under its account's level is not held. As room comes back each
+//! hold halves, and goes once it is shorter than the shortest; a subagent told to
+//! wrap up is finishing and is let be.
 
 use std::num::NonZeroU32;
 
@@ -24,9 +24,9 @@ use crate::pacing::units::Fraction;
 
 /// A subagent's typical cycle of one reply and one tool call, in seconds.
 const TOOL_CYCLE_SECONDS: f64 = 20.0;
-/// Each further gate step multiplies the hold by this; easing divides by it.
-const HOLD_GROWTH: u32 = 2;
-/// Above this share of its spend to shed, an account starts no new subagents.
+/// Easing divides a hold by this.
+const HOLD_EASING: u32 = 2;
+/// From this share of its spend to shed, a session starts no new subagents.
 pub const NO_SPAWN_SHED: Fraction = Fraction::new(0.3);
 
 /// How long a gate holds a subagent before each tool call, in whole seconds -
@@ -76,13 +76,6 @@ pub enum SubagentStep {
     WrapUp,
 }
 
-/// A subagent's next step and what it saves.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
-pub struct NextSubagentStep {
-    pub step: SubagentStep,
-    pub saving: Fraction,
-}
-
 /// The share of a subagent's unheld rate a hold saves.
 #[must_use]
 pub fn hold_saving(hold: HoldSeconds) -> Fraction {
@@ -109,7 +102,7 @@ pub fn hold_for_saving(fraction: Fraction) -> HoldSeconds {
         .unwrap_or(MINIMUM_HOLD_SECONDS)
 }
 
-/// Whether an account sheds so much it starts no new subagents - not while its
+/// Whether a session sheds so much it starts no new subagents - not while its
 /// shed is unknown.
 #[must_use]
 pub fn is_blocking_spawns(shed: Option<Fraction>) -> bool {
@@ -117,47 +110,58 @@ pub fn is_blocking_spawns(shed: Option<Fraction>) -> bool {
 }
 
 #[derive(Debug, Clone, Copy)]
-pub struct NextStepParams {
+pub struct StepForParams {
     pub current: Option<SubagentStep>,
-    /// What the account must shed; unknown, the first hold is the shortest.
+    /// What the session must shed: none for one at or under the level, `None`
+    /// while unknown.
     pub shed: Option<Fraction>,
 }
 
-/// A subagent's next step and what it saves of the load it spends now (already
-/// held by its current step) - `None` once it is wrapping up.
+/// The step a subagent runs under while its session sheds `shed` of its spend,
+/// given the one it runs under now. A wrap-up stands. With the shed unknown, a
+/// subagent not yet held gets the shortest hold.
 #[must_use]
-pub fn next_subagent_step(parameters: NextStepParams) -> Option<NextSubagentStep> {
-    let NextStepParams { current, shed } = parameters;
-    let Some(current) = current else {
-        let hold = hold_for_saving(shed.unwrap_or(Fraction::NONE));
-        return Some(NextSubagentStep {
-            step: SubagentStep::Gate { hold_seconds: hold },
-            saving: hold_saving(hold),
-        });
-    };
-
-    let SubagentStep::Gate { hold_seconds: held } = current else {
-        return None;
-    };
-
-    let is_held_long_enough = held >= MAXIMUM_HOLD_SECONDS;
-    if is_held_long_enough {
-        return Some(NextSubagentStep {
-            step: SubagentStep::WrapUp,
-            saving: Fraction::WHOLE,
-        });
+pub fn subagent_step_for(parameters: StepForParams) -> Option<SubagentStep> {
+    let StepForParams { current, shed } = parameters;
+    let is_wrapping_up = current == Some(SubagentStep::WrapUp);
+    if is_wrapping_up {
+        return current;
     }
 
-    let longer =
-        HoldSeconds::new(held.get().saturating_mul(HOLD_GROWTH))?.min(MAXIMUM_HOLD_SECONDS);
-    Some(NextSubagentStep {
-        step: SubagentStep::Gate {
-            hold_seconds: longer,
-        },
-        saving: Fraction::new(
-            1.0 - (TOOL_CYCLE_SECONDS + held.seconds()) / (TOOL_CYCLE_SECONDS + longer.seconds()),
-        ),
+    let Some(shed) = shed else {
+        return current.or(Some(SubagentStep::Gate {
+            hold_seconds: MINIMUM_HOLD_SECONDS,
+        }));
+    };
+
+    let is_at_or_under_level = shed <= Fraction::NONE;
+    if is_at_or_under_level {
+        return None;
+    }
+
+    let is_at_longest = matches!(
+        current,
+        Some(SubagentStep::Gate { hold_seconds }) if hold_seconds >= MAXIMUM_HOLD_SECONDS
+    );
+    let is_beyond_longest_hold = is_at_longest && shed > hold_saving(MAXIMUM_HOLD_SECONDS);
+    if is_beyond_longest_hold {
+        return Some(SubagentStep::WrapUp);
+    }
+
+    Some(SubagentStep::Gate {
+        hold_seconds: hold_for_saving(shed),
     })
+}
+
+/// Whether `next` slows a subagent more than `current` does.
+#[must_use]
+pub fn is_harder_step(current: Option<SubagentStep>, next: Option<SubagentStep>) -> bool {
+    let hold_of = |step| match step {
+        None => 0.0,
+        Some(SubagentStep::Gate { hold_seconds }) => hold_seconds.seconds(),
+        Some(SubagentStep::WrapUp) => f64::INFINITY,
+    };
+    hold_of(next) > hold_of(current)
 }
 
 /// A subagent's step once its account has room again: a hold halves, and goes
@@ -169,7 +173,7 @@ pub fn eased_subagent_step(current: SubagentStep) -> Option<SubagentStep> {
         return Some(current);
     };
 
-    let halved = hold_seconds.get() / HOLD_GROWTH;
+    let halved = hold_seconds.get() / HOLD_EASING;
     let is_below_minimum_hold = halved < MINIMUM_HOLD_SECONDS.get();
     if is_below_minimum_hold {
         return None;
@@ -182,10 +186,7 @@ pub fn eased_subagent_step(current: SubagentStep) -> Option<SubagentStep> {
 mod tests {
     use crate::pacing::subagent_steps::*;
 
-    const HALF_SHED: f64 = 0.5;
     const SHORT_HOLD_SECONDS: u32 = 10;
-    const PARTIAL_SHED: f64 = 0.4;
-    const LONG_HOLD_SECONDS: u32 = 40;
 
     fn gate(seconds: u32) -> SubagentStep {
         SubagentStep::Gate {
@@ -195,6 +196,19 @@ mod tests {
 
     fn close(actual: Fraction, expected: f64, tolerance: f64) -> bool {
         (actual.get() - expected).abs() < tolerance
+    }
+
+    fn step_for(current: Option<SubagentStep>, shed: Option<f64>) -> Option<SubagentStep> {
+        subagent_step_for(StepForParams {
+            current,
+            shed: shed.map(Fraction::new),
+        })
+    }
+
+    fn sized(shed: f64) -> SubagentStep {
+        SubagentStep::Gate {
+            hold_seconds: hold_for_saving(Fraction::new(shed)),
+        }
     }
 
     #[test]
@@ -220,23 +234,10 @@ mod tests {
     }
 
     #[test]
-    fn gates_first_sized_to_the_shed_and_the_shortest_hold_while_the_shed_is_unknown() {
-        let sized = next_subagent_step(NextStepParams {
-            current: None,
-            shed: Some(Fraction::new(HALF_SHED)),
-        });
+    fn gates_sized_to_the_shed_and_the_shortest_hold_while_the_shed_is_unknown() {
+        assert_eq!(step_for(None, Some(0.5)), Some(sized(0.5)));
         assert_eq!(
-            sized.map(|next| next.step),
-            Some(SubagentStep::Gate {
-                hold_seconds: hold_for_saving(Fraction::new(0.5))
-            })
-        );
-        let unknown = next_subagent_step(NextStepParams {
-            current: None,
-            shed: None,
-        });
-        assert_eq!(
-            unknown.map(|next| next.step),
+            step_for(None, None),
             Some(SubagentStep::Gate {
                 hold_seconds: MINIMUM_HOLD_SECONDS
             })
@@ -244,55 +245,23 @@ mod tests {
     }
 
     #[test]
-    fn doubles_the_hold_up_to_the_longest_saving_what_the_longer_hold_adds() {
-        let next = next_subagent_step(NextStepParams {
-            current: Some(gate(SHORT_HOLD_SECONDS)),
-            shed: Some(Fraction::new(PARTIAL_SHED)),
-        })
-        .expect("a next step");
-        assert_eq!(next.step, gate(20));
-        assert!(close(
-            next.saving,
-            1.0 - (20.0 + 10.0) / (20.0 + 20.0),
-            1e-9
-        ));
-        let capped = next_subagent_step(NextStepParams {
-            current: Some(gate(LONG_HOLD_SECONDS)),
-            shed: Some(Fraction::new(PARTIAL_SHED)),
-        });
-        assert_eq!(
-            capped.map(|next| next.step),
-            Some(SubagentStep::Gate {
-                hold_seconds: MAXIMUM_HOLD_SECONDS
-            })
-        );
+    fn follows_the_share_up_and_down_and_lifts_the_hold_at_or_under_the_level() {
+        let held = Some(gate(SHORT_HOLD_SECONDS));
+        assert_eq!(step_for(held, Some(0.2)), Some(sized(0.2)));
+        assert_eq!(step_for(held, Some(0.6)), Some(sized(0.6)));
+        assert_eq!(step_for(held, Some(0.0)), None);
     }
 
     #[test]
-    fn wraps_up_at_the_longest_hold_saving_all_it_spends() {
-        let next = next_subagent_step(NextStepParams {
-            current: Some(SubagentStep::Gate {
-                hold_seconds: MAXIMUM_HOLD_SECONDS,
-            }),
-            shed: Some(Fraction::new(PARTIAL_SHED)),
+    fn wraps_up_only_when_the_longest_hold_still_isnt_enough() {
+        let longest = Some(SubagentStep::Gate {
+            hold_seconds: MAXIMUM_HOLD_SECONDS,
         });
+        assert_eq!(step_for(longest, Some(0.9)), Some(SubagentStep::WrapUp));
+        assert_eq!(step_for(longest, Some(0.6)), Some(sized(0.6)));
         assert_eq!(
-            next,
-            Some(NextSubagentStep {
-                step: SubagentStep::WrapUp,
-                saving: Fraction::WHOLE
-            })
-        );
-    }
-
-    #[test]
-    fn has_nothing_further_once_it_is_wrapping_up() {
-        assert_eq!(
-            next_subagent_step(NextStepParams {
-                current: Some(SubagentStep::WrapUp),
-                shed: Some(Fraction::new(0.9)),
-            }),
-            None
+            step_for(Some(SubagentStep::WrapUp), Some(0.0)),
+            Some(SubagentStep::WrapUp)
         );
     }
 

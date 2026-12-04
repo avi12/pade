@@ -23,8 +23,9 @@
 //!
 //! Below `SLOW_DOWN_KEEP` a window is over pace; a paused session is ready once
 //! its keep share reaches 1; a stepped-down one can afford its dearer choice
-//! again once the keep share is well above it (`STEP_UP_KEEP`). Near a reset a
-//! window paces no one - it is about to come back anyway.
+//! again once the keep share is well above it (`STEP_UP_KEEP`). Around a reset
+//! the pace decides (`week_reset`): a window it lasts out paces no one, and one
+//! it doesn't is paced to land on its limit.
 
 mod forecast;
 mod rhythm;
@@ -32,21 +33,21 @@ mod rhythm;
 pub use forecast::{
     is_forecast_over_pace, pace_forecasts, PaceForecast, PaceForecasts, PaceForecastsParams,
 };
-pub use rhythm::{slow_rest_until, work_rhythm, SlowRestParams, WorkRhythm};
+pub use rhythm::{
+    is_out_of_room, is_short_of_stretch, slow_rest_until, work_rhythm, SlowRestParams, WorkRhythm,
+};
 
 use serde::{Deserialize, Serialize};
 
 use crate::pacing::load_shedding::Load;
 use crate::pacing::reset_time::usage_reset_time;
 use crate::pacing::units::{BurnRate, EpochMilliseconds, Fraction, Percentage, SpanMilliseconds};
+use crate::pacing::week_reset::{fits_to_reset, FitParams};
+use crate::pacing::week_reset::{
+    is_headroom_released, is_same_reset, left_to_spend, HeadroomParams, UTILIZATION_STEP,
+};
 use crate::usage::{AccountUsage, UsageWindow, UsageWindowKind};
 
-/// This close to its reset a window paces no one, and a session it paused
-/// continues on its own.
-pub const RESET_GRACE_MS: SpanMilliseconds = SpanMilliseconds::from_minutes(10.0);
-/// A vendor re-stamps a window's reset a little differently on each read
-/// (sub-second jitter in the same window); a new window moves it by hours.
-pub const RESET_JITTER_MS: SpanMilliseconds = SpanMilliseconds::from_minutes(1.0);
 /// Two readings further apart than this span idle time, not burn - skipped.
 const MAXIMUM_SAMPLE_GAP_MS: SpanMilliseconds = SpanMilliseconds::from_minutes(5.0);
 /// A burn rate needs at least this much working time behind it...
@@ -54,9 +55,6 @@ pub const MINIMUM_RATE_SPAN_MS: SpanMilliseconds = SpanMilliseconds::from_minute
 /// ...and only this much recent working time counts toward it - long enough to
 /// hold two of a window's whole-percent ticks at a slow, paced burn.
 pub const RATE_HISTORY_MS: SpanMilliseconds = SpanMilliseconds::from_hours(3.0);
-/// A window's usage is read in whole percents: the burn shows only when it
-/// crosses one.
-const UTILIZATION_STEP: Percentage = Percentage::new(1.0);
 /// This much working time without a single tick says the burn is slower than
 /// the readings can show; less says nothing yet - a whole percent can take
 /// over an hour to cross at a paced burn.
@@ -81,17 +79,6 @@ pub const SLOW_DOWN_KEEP: Fraction = Fraction::new(0.95);
 /// much more than it spends - clear of what one step saves, so it doesn't
 /// see-saw.
 const STEP_UP_KEEP: Fraction = Fraction::new(1.3);
-/// With this little of a window left there is next to nothing to spend, so a
-/// session stops until there is room instead of resting. A pace far over -
-/// however far - only ever rests.
-const STOP_REMAINING: Percentage = Percentage::new(2.0);
-
-/// Whether a window has next to nothing left - the one case a session stops
-/// until there is room rather than resting.
-#[must_use]
-pub fn is_nearly_spent(window: &UsageWindow) -> bool {
-    Percentage::FULL - window.utilization <= STOP_REMAINING
-}
 /// Halvings that find when a paused session is back on pace - a week down to
 /// well under a second.
 const READY_SEARCH_STEPS: u32 = 40;
@@ -182,23 +169,6 @@ pub struct UsageSample {
     pub resets_at: Option<String>,
 }
 
-/// Whether two readings are of the same window - by its reset, within the
-/// jitter, never by the strings, which differ read to read. Readings whose
-/// resets can't be read are the same window only when their strings agree.
-///
-/// The TypeScript tells an absent reset (`undefined`) from a null one; here
-/// both are `None`, so a pair of those counts as the same window.
-fn is_same_reset(previous: &UsageSample, current: &UsageSample) -> bool {
-    let current_reset = usage_reset_time(current.resets_at.as_deref());
-    let previous_reset = usage_reset_time(previous.resets_at.as_deref());
-    match (current_reset, previous_reset) {
-        (Some(current_reset), Some(previous_reset)) => {
-            (current_reset - previous_reset).abs() < RESET_JITTER_MS
-        }
-        _ => current.resets_at == previous.resets_at,
-    }
-}
-
 /// How fast a window is being spent while its agents work, from consecutive
 /// readings of the same window over the working time between them. The
 /// readings move in whole percents, so a short span mostly reads a flat line
@@ -223,8 +193,9 @@ pub fn burn_rate(samples: &[UsageSample]) -> Option<BurnRate> {
         let is_working_stretch = gap > SpanMilliseconds::ZERO && gap <= MAXIMUM_SAMPLE_GAP_MS;
         let rise = current.utilization - previous.utilization;
         let is_falling = rise < Percentage::ZERO;
-        let is_not_comparable =
-            !is_same_reset(previous, current) || !is_working_stretch || is_falling;
+        let is_same_window =
+            is_same_reset(previous.resets_at.as_deref(), current.resets_at.as_deref());
+        let is_not_comparable = !is_same_window || !is_working_stretch || is_falling;
         if is_not_comparable {
             continue;
         }
@@ -318,31 +289,56 @@ pub fn projected_rate(parameters: ProjectedRateParams) -> Option<BurnRate> {
 }
 
 /// A paced window while it still paces: its kind, its reset and when it runs
-/// free (`RESET_GRACE_MS` before it).
 #[derive(Debug, Clone, Copy)]
 struct PacedWindow {
     kind: PacedWindowKind,
     reset_at: EpochMilliseconds,
-    free_at: EpochMilliseconds,
 }
 
-/// The paced window, or `None` for an unpaced kind or an unknown or near reset.
+/// The paced window, or `None` for an unpaced kind or a reset unknown or past.
 fn paced_window(window: &UsageWindow, now: EpochMilliseconds) -> Option<PacedWindow> {
     let kind = PacedWindowKind::from_window_kind(window.kind)?;
     let reset_at = reset_time_of(window)?;
-    let free_at = reset_at - RESET_GRACE_MS;
-    (free_at > now).then_some(PacedWindow {
-        kind,
-        reset_at,
-        free_at,
-    })
+    (reset_at > now).then_some(PacedWindow { kind, reset_at })
+}
+
+#[derive(Debug, Clone, Copy)]
+struct SpendAt {
+    used: Percentage,
+    /// The pace the account is measured at.
+    rate: BurnRate,
+    moment: EpochMilliseconds,
 }
 
 impl PacedWindow {
-    /// What the window lets its account spend at `moment`, with `used` spent by then
-    /// (see the top of this file).
-    fn may_spend_at(self, used: Percentage, moment: EpochMilliseconds) -> BurnRate {
+    fn is_released(self, rate: BurnRate, moment: EpochMilliseconds) -> bool {
+        is_headroom_released(HeadroomParams {
+            budget: self.kind.budget(),
+            rate,
+            left: self.reset_at - moment,
+        })
+    }
+
+    fn payout_span(self) -> SpanMilliseconds {
+        self.kind.window_length() * PAYOUT_SHARE
+    }
+
+    /// Whether the window is in its last run: its headroom released, or its
+    /// reset too near for a burst allowance to be paid back.
+    fn is_final_stretch(self, rate: BurnRate, now: EpochMilliseconds) -> bool {
+        self.reset_at - now <= self.payout_span() || self.is_released(rate, now)
+    }
+
+    /// What the window lets its account spend (see the top of this file).
+    fn may_spend_at(self, spend: SpendAt) -> BurnRate {
+        let SpendAt { used, rate, moment } = spend;
         let length = self.kind.window_length();
+        let left_time = self.reset_at - moment;
+        let landing = left_to_spend(used) / left_time;
+        if self.is_released(rate, moment) {
+            return landing;
+        }
+
         let elapsed = (moment - (self.reset_at - length))
             .longer(SpanMilliseconds::ZERO)
             .shorter(length);
@@ -352,9 +348,17 @@ impl PacedWindow {
             .get()
             .min((ALLOWANCE_PERCENTAGE - (used - even)).get().max(0.0));
         let left = Percentage::new((budget - used).get().max(0.0));
-        let affordable = left / (self.free_at - moment);
-        let payout = Percentage::new(allowance) / (length * PAYOUT_SHARE);
-        BurnRate::new((affordable.get() + payout.get()).max(0.0))
+        let affordable = left / left_time;
+        let payout = Percentage::new(allowance) / self.payout_span();
+        let may_spend = (affordable.get() + payout.get()).max(0.0);
+        // With no time left to pay the allowance back, never past what lands on
+        // the limit at the reset.
+        let is_payable = left_time > self.payout_span();
+        if is_payable {
+            BurnRate::new(may_spend)
+        } else {
+            BurnRate::new(may_spend.min(landing.get()))
+        }
     }
 }
 
@@ -376,22 +380,49 @@ impl PaceCheck<'_> {
             return Fraction::new(f64::INFINITY);
         }
 
-        let may_spend = self.paced.may_spend_at(self.window.utilization, self.now);
+        let may_spend = self.paced.may_spend_at(self.spend_at(self.now));
         Fraction::new(may_spend / self.rate)
+    }
+
+    fn spend_at(self, moment: EpochMilliseconds) -> SpendAt {
+        SpendAt {
+            used: self.window.utilization,
+            rate: self.rate,
+            moment,
+        }
+    }
+
+    /// The keep share a person reads: never under 1 for a window whose pace
+    /// lasts to its reset, which paces no one.
+    fn forecast_keep(self) -> Fraction {
+        let keep = self.keep();
+        let is_raised = self.fits() && keep < Fraction::WHOLE;
+        if is_raised {
+            Fraction::WHOLE
+        } else {
+            keep
+        }
+    }
+
+    fn fits(self) -> bool {
+        fits_to_reset(FitParams {
+            window: self.window,
+            rate: Some(self.rate),
+            now: self.now,
+        })
     }
 
     /// When the window would let its account spend at its pace again if its
     /// agents stopped now - its even spend climbing back toward what is used.
-    /// Its free time when that never comes first.
+    /// Its reset when that never comes first.
     fn ready_time(self) -> EpochMilliseconds {
-        let used = self.window.utilization;
-        let is_ready_at = |moment| self.paced.may_spend_at(used, moment) >= self.rate;
+        let is_ready_at = |moment| self.paced.may_spend_at(self.spend_at(moment)) >= self.rate;
         if is_ready_at(self.now) {
             return self.now;
         }
 
         let mut early = self.now;
-        let mut late = self.paced.free_at;
+        let mut late = self.paced.reset_at;
         for _ in 0..READY_SEARCH_STEPS {
             let middle = EpochMilliseconds::new(early.get().midpoint(late.get()));
             if is_ready_at(middle) {
@@ -444,11 +475,6 @@ pub fn assess_pace(parameters: AssessPaceParams<'_>) -> Option<BindingWindow> {
         is_paused,
         rate_of,
     } = parameters;
-    let threshold = if is_paused {
-        Fraction::WHOLE
-    } else {
-        SLOW_DOWN_KEEP
-    };
     let mut binding: Option<BindingWindow> = None;
     for window in &account?.windows {
         let (Some(paced), Some(rate)) = (paced_window(window, now), rate_of(window)) else {
@@ -461,7 +487,17 @@ pub fn assess_pace(parameters: AssessPaceParams<'_>) -> Option<BindingWindow> {
             rate,
             now,
         };
+        if check.fits() {
+            continue;
+        }
+
         let keep = check.keep();
+        let is_held_to_whole = is_paused || paced.is_final_stretch(rate, now);
+        let threshold = if is_held_to_whole {
+            Fraction::WHOLE
+        } else {
+            SLOW_DOWN_KEEP
+        };
         let keeps_least = binding.as_ref().is_none_or(|holding| keep < holding.keep);
         let is_better_candidate = keep < threshold && keeps_least;
         if is_better_candidate {
@@ -471,7 +507,7 @@ pub fn assess_pace(parameters: AssessPaceParams<'_>) -> Option<BindingWindow> {
                 rate,
                 keep,
                 ready_at: check.ready_time(),
-                continue_at: paced.free_at,
+                continue_at: paced.reset_at,
             });
         }
     }

@@ -8,7 +8,7 @@ use crate::pacing::engine::*;
 use crate::pacing::facts::{CanStepDown, ModelChoiceFacts, ObservedKind, SubagentId, WindowLabel};
 use crate::pacing::facts::{PaceFacts, PacePhase};
 use crate::pacing::samples::RecordParams;
-use crate::pacing::test_support::{account, session_window, NOW};
+use crate::pacing::test_support::{account, session_window, weekly_window, NOW};
 use crate::pacing::units::BurnRate;
 use crate::pacing::usage_pace::PacedWindowKind;
 use crate::test_support::assert_empty;
@@ -36,6 +36,13 @@ const TWO_HOURS_MINUTES: f64 = 120.0;
 const CALM_PERCENT: f64 = 40.0;
 const ELEVEN_MINUTES: f64 = 11.0;
 const HALF_PERCENT: f64 = 50.0;
+const CLOSING_MINUTES: f64 = 10.0;
+const CLOSING_PERCENT: f64 = 99.0;
+/// A quarter percent in the ten minutes left - it lasts.
+const SLOW_PERCENT_A_MINUTE: f64 = 0.025;
+/// Three percent in the ten minutes left - it doesn't.
+const FAST_PERCENT_A_MINUTE: f64 = 0.3;
+const SEVERAL_SUBAGENTS: u32 = 3;
 
 const ACCOUNT: &str = "anthropic";
 const AGENT: &str = "claude";
@@ -318,15 +325,94 @@ fn a_session_that_never_rested_rests_at_once() {
 }
 
 #[test]
-fn the_round_rests_another_session_while_one_is_between_rests() {
+fn one_between_rests_does_not_send_its_rest_to_another() {
     let mut recent = session("a");
     recent.rest_ended_at = Some(NOW - minutes(1.0));
     let outcome = run(
         vec![recent, session("b")],
-        &session_account(HIGH_PERCENT),
-        &measured(HIGH_PERCENT, 1.0),
+        &session_account(MODERATE_PERCENT),
+        &measured(MODERATE_PERCENT, MODERATE_RATE),
     );
     assert_eq!(steps(&outcome), only("b", ObservedKind::Rest));
+}
+
+// --- three sessions at 99% with the week resetting in ten minutes ---
+
+/// The weekly window at `used`, resetting in ten minutes.
+fn closing_week(used: f64) -> UsageWindow {
+    weekly_window(used, minutes(CLOSING_MINUTES))
+}
+
+/// The week's pace over three sessions, with and without subagents.
+fn closing_run(per_minute: f64, subagents: u32) -> EngineOutcome {
+    let mut book = SampleBook::default();
+    for i_reading in 0..=MEASURED_READINGS {
+        let ago = f64::from(MEASURED_READINGS - i_reading);
+        let window = closing_week(per_minute.mul_add(-ago, CLOSING_PERCENT));
+        book.record(RecordParams {
+            account_key: &account_key(),
+            windows: std::slice::from_ref(&window),
+            now: NOW - minutes(ago),
+        });
+    }
+    let sessions = ["a", "b", "c"]
+        .into_iter()
+        .map(|id| {
+            let mut facts = session(id);
+            facts.rest_ended_at = None;
+            facts.subagents = (0..subagents)
+                .map(|i| SubagentReport {
+                    id: SubagentId::new(format!("{id}-{i}")),
+                    description: None,
+                    load: Load::new(1.0),
+                })
+                .collect();
+            facts
+        })
+        .collect();
+    run(
+        sessions,
+        &accounts_of(vec![closing_week(CLOSING_PERCENT)]),
+        &book,
+    )
+}
+
+#[test]
+fn a_pace_that_lasts_to_the_reset_does_nothing_at_all() {
+    for subagents in [0, SEVERAL_SUBAGENTS] {
+        let outcome = closing_run(SLOW_PERCENT_A_MINUTE, subagents);
+        assert_empty(&outcome.decisions);
+        assert!(outcome.memory.subagent_steps.is_empty());
+    }
+}
+
+#[test]
+fn a_pace_that_does_not_last_rests_everyone_to_the_limit_never_stopping() {
+    for subagents in [0, SEVERAL_SUBAGENTS] {
+        let outcome = closing_run(FAST_PERCENT_A_MINUTE, subagents);
+        let kinds: Vec<ObservedKind> = steps(&outcome).into_iter().map(|(_, kind)| kind).collect();
+        assert_eq!(kinds, [ObservedKind::Rest; 3]);
+        let is_over_before_reset = outcome.decisions.iter().all(|decision| match decision {
+            Decision::Rest { until, .. } => *until < NOW + minutes(CLOSING_MINUTES),
+            _ => true,
+        });
+        assert!(is_over_before_reset);
+    }
+}
+
+#[test]
+fn a_session_paused_for_a_week_that_now_lasts_goes_on_at_once() {
+    let mut paused_for_week = paused_session("a", PacePhase::Paused);
+    let pace = paused_for_week.pace.as_mut().expect("a pause");
+    pace.window_kind = PacedWindowKind::Weekly;
+    let rate = BurnRate::new(SLOW_PERCENT_A_MINUTE / MILLISECONDS_PER_MINUTE);
+    pace.rates = BTreeMap::from([("seven_day".to_string(), rate)]);
+    let outcome = run(
+        vec![paused_for_week],
+        &accounts_of(vec![closing_week(CLOSING_PERCENT)]),
+        &SampleBook::default(),
+    );
+    assert_eq!(steps(&outcome), only("a", ObservedKind::Resume));
 }
 
 #[test]
@@ -625,6 +711,7 @@ fn the_memory_forgets_sessions_that_are_gone() {
 #[test]
 fn running_subagents_of_a_session_over_pace_are_throttled() {
     let mut busy = session("a");
+    busy.choice = Some(covering_choice(true, true));
     busy.subagents = vec![SubagentReport {
         id: SubagentId::new("sub"),
         description: Some("a search".to_string()),

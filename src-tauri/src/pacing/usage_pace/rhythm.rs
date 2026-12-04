@@ -4,7 +4,10 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::pacing::units::{EpochMilliseconds, Fraction, SpanMilliseconds};
+use crate::pacing::reset_time::usage_reset_time;
+use crate::pacing::units::{BurnRate, EpochMilliseconds, Fraction, Percentage, SpanMilliseconds};
+use crate::pacing::week_reset::left_to_spend;
+use crate::usage::UsageWindow;
 
 /// The shortest rest a slowed session takes - a rest of seconds is all
 /// interruption and no saving.
@@ -80,4 +83,28 @@ pub fn slow_rest_until(parameters: SlowRestParams) -> EpochMilliseconds {
         now,
     } = parameters;
     ready_at.earlier(now + work_rhythm(keep).rest)
+}
+
+/// Whether one shortest stretch of work at `rate` would spend more than is left
+/// of a window - a session can't afford one, rest or no rest since the last.
+#[must_use]
+pub fn is_short_of_stretch(window: &UsageWindow, rate: BurnRate) -> bool {
+    left_to_spend(window.utilization).get() < rate.get() * MINIMUM_WORK_STRETCH_MS.get()
+}
+
+/// Whether not even the slowest rhythm fits what is left of a window - the one
+/// case a session stops until there is room rather than resting: nothing is
+/// left, or not one stretch of work and the reset is further off than the
+/// longest rest. Nearer than that, a rest to the moment the rest of the window
+/// lasts at full pace lands on the limit instead.
+#[must_use]
+pub fn is_out_of_room(window: &UsageWindow, rate: BurnRate, now: EpochMilliseconds) -> bool {
+    let is_spent = left_to_spend(window.utilization) <= Percentage::ZERO;
+    if is_spent {
+        return true;
+    }
+
+    let is_reset_far = usage_reset_time(window.resets_at.as_deref())
+        .is_some_and(|reset_at| reset_at - now > MAXIMUM_REST_MS);
+    is_reset_far && is_short_of_stretch(window, rate)
 }

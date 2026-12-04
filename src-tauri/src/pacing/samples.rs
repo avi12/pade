@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 use crate::pacing::facts::AccountKey;
 use crate::pacing::units::{BurnRate, EpochMilliseconds};
 use crate::pacing::usage_pace::{burn_rate, UsageSample, RATE_HISTORY_MS};
+use crate::pacing::week_reset::samples_of_week;
 use crate::usage::UsageWindow;
 
 /// Where the book lives under the PADE data directory.
@@ -67,7 +68,7 @@ impl SampleBook {
     #[must_use]
     pub fn rate_of(&self, account_key: &AccountKey, window: &UsageWindow) -> Option<BurnRate> {
         let history = self.histories.get(account_key)?.get(&window.key)?;
-        burn_rate(history)
+        burn_rate(&samples_of_week(history, window))
     }
 
     /// The book at `path`; an empty one while there is none or it can't be read

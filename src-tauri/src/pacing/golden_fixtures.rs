@@ -18,11 +18,11 @@ use crate::pacing::account_round::{
 };
 use crate::pacing::facts::{SessionId, WindowLabel};
 use crate::pacing::load_shedding::{
-    cost_weight, plan_shedding, shed_fraction, CostWeightParams, Load, PlanSheddingParams,
-    ShedCandidate,
+    cost_weight, has_covering_step, is_between_rests, shed_fraction, BetweenRestsParams,
+    CostWeightParams, CoveringStepParams, Load,
 };
 use crate::pacing::subagent_steps::{
-    eased_subagent_step, hold_for_saving, next_subagent_step, NextStepParams, SubagentStep,
+    eased_subagent_step, hold_for_saving, subagent_step_for, StepForParams, SubagentStep,
 };
 use crate::pacing::test_support::{account, assert_json_close, NOW};
 use crate::pacing::units::{BurnRate, EpochMilliseconds, Fraction};
@@ -32,6 +32,9 @@ use crate::pacing::usage_pace::{
     PaceForecast, PaceForecastsParams, PacedWindowKind, ProjectedRateParams, SlowRestParams,
     UsageSample,
 };
+use crate::pacing::usage_pace::{is_out_of_room, is_short_of_stretch};
+use crate::pacing::water_level::keep_shares;
+use crate::pacing::week_reset::{fits_to_reset, FitParams};
 use crate::usage::UsageWindow;
 
 const USAGE_PACE: &str = include_str!("fixtures/usage_pace.json");
@@ -143,6 +146,7 @@ struct UsagePaceFixture {
     work_rhythm: Vec<WorkRhythmCase>,
     slow_rest: Vec<SlowRestCase>,
     projected_rate: Vec<ProjectedRateCase>,
+    window_end: Vec<WindowEndCase>,
 }
 
 fn usage_pace_fixture() -> UsagePaceFixture {
@@ -304,21 +308,30 @@ struct ShedFractionCase {
 }
 
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct PlanCandidate {
-    id: String,
-    load: f64,
-    saving: f64,
-    fan_out: u32,
+struct KeepSharesCase {
+    loads: Vec<f64>,
+    keep: f64,
+    expected: Vec<f64>,
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct PlanSheddingCase {
-    candidates: Vec<PlanCandidate>,
-    total_load: f64,
-    fraction: Option<f64>,
-    expected: Vec<String>,
+struct CoveringStepCase {
+    effort_saving: f64,
+    model_saving: f64,
+    shed: Option<f64>,
+    #[serde(rename = "expected")]
+    is_expected: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct BetweenRestsCase {
+    rest_ended_at: Option<f64>,
+    keep: f64,
+    now: f64,
+    #[serde(rename = "expected")]
+    is_expected: bool,
 }
 
 #[derive(Deserialize)]
@@ -326,7 +339,57 @@ struct PlanSheddingCase {
 struct LoadSheddingFixture {
     cost_weight: Vec<CostWeightCase>,
     shed_fraction: Vec<ShedFractionCase>,
-    plan_shedding: Vec<PlanSheddingCase>,
+    keep_shares: Vec<KeepSharesCase>,
+    has_covering_step: Vec<CoveringStepCase>,
+    is_between_rests: Vec<BetweenRestsCase>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct WindowEndCase {
+    window: UsageWindow,
+    rate: f64,
+    #[serde(rename = "fitsToReset")]
+    is_fitting: bool,
+    is_out_of_room: bool,
+    is_short_of_stretch: bool,
+    assess_pace: Value,
+}
+
+#[test]
+fn the_window_around_its_reset_agrees_with_the_typescript() {
+    for (i, case) in usage_pace_fixture().window_end.iter().enumerate() {
+        let window = &case.window;
+        let rate = BurnRate::new(case.rate);
+        let fits = fits_to_reset(FitParams {
+            window,
+            rate: Some(rate),
+            now: NOW,
+        });
+        assert_eq!(fits, case.is_fitting, "fitsToReset case {i}");
+        assert_eq!(
+            is_out_of_room(window, rate, NOW),
+            case.is_out_of_room,
+            "isOutOfRoom case {i}"
+        );
+        assert_eq!(
+            is_short_of_stretch(window, rate),
+            case.is_short_of_stretch,
+            "isShortOfStretch case {i}"
+        );
+        let usage = account(vec![window.clone()]);
+        let binding = assess_pace(AssessPaceParams {
+            account: Some(&usage),
+            now: NOW,
+            is_paused: false,
+            rate_of: &|_| Some(rate),
+        });
+        assert_json_close(
+            &binding_json(binding.as_ref()),
+            &case.assess_pace,
+            &format!("window end assessPace case {i}"),
+        );
+    }
 }
 
 #[test]
@@ -356,23 +419,35 @@ fn load_shedding_agrees_with_the_typescript() {
         );
     }
 
-    for (i, case) in fixture.plan_shedding.iter().enumerate() {
-        let candidates: Vec<ShedCandidate<String>> = case
-            .candidates
-            .iter()
-            .map(|candidate| ShedCandidate {
-                id: candidate.id.clone(),
-                load: Load::new(candidate.load),
-                saving: Fraction::new(candidate.saving),
-                fan_out: candidate.fan_out,
-            })
+    for (i, case) in fixture.keep_shares.iter().enumerate() {
+        let loads: Vec<Load> = case.loads.iter().copied().map(Load::new).collect();
+        let shares: Vec<f64> = keep_shares(&loads, Fraction::new(case.keep))
+            .into_iter()
+            .map(Fraction::get)
             .collect();
-        let chosen = plan_shedding(PlanSheddingParams {
-            candidates: &candidates,
-            total_load: Load::new(case.total_load),
-            fraction: case.fraction.map(Fraction::new),
+        assert_json_close(
+            &json!(shares),
+            &json!(case.expected),
+            &format!("keepShares case {i}"),
+        );
+    }
+
+    for (i, case) in fixture.has_covering_step.iter().enumerate() {
+        let is_covered = has_covering_step(CoveringStepParams {
+            effort_saving: Fraction::new(case.effort_saving),
+            model_saving: Fraction::new(case.model_saving),
+            shed: case.shed.map(Fraction::new),
         });
-        assert_eq!(chosen, case.expected, "planShedding case {i}");
+        assert_eq!(is_covered, case.is_expected, "hasCoveringStep case {i}");
+    }
+
+    for (i, case) in fixture.is_between_rests.iter().enumerate() {
+        let is_between = is_between_rests(BetweenRestsParams {
+            rest_ended_at: case.rest_ended_at.map(epoch),
+            keep: Fraction::new(case.keep),
+            now: epoch(case.now),
+        });
+        assert_eq!(is_between, case.is_expected, "isBetweenRests case {i}");
     }
 }
 
@@ -383,7 +458,7 @@ struct HoldCase {
 }
 
 #[derive(Deserialize)]
-struct NextStepCase {
+struct StepForCase {
     current: Option<SubagentStep>,
     shed: Option<f64>,
     expected: Value,
@@ -399,7 +474,7 @@ struct EasedStepCase {
 #[serde(rename_all = "camelCase")]
 struct SubagentStepsFixture {
     hold_for_saving: Vec<HoldCase>,
-    next_subagent_step: Vec<NextStepCase>,
+    subagent_step_for: Vec<StepForCase>,
     eased_subagent_step: Vec<EasedStepCase>,
 }
 
@@ -415,15 +490,15 @@ fn subagent_steps_agree_with_the_typescript() {
         );
     }
 
-    for (i, case) in fixture.next_subagent_step.iter().enumerate() {
-        let next = next_subagent_step(NextStepParams {
+    for (i, case) in fixture.subagent_step_for.iter().enumerate() {
+        let next = subagent_step_for(StepForParams {
             current: case.current,
             shed: case.shed.map(Fraction::new),
         });
         assert_json_close(
             &to_json(&next),
             &case.expected,
-            &format!("nextSubagentStep case {i}"),
+            &format!("subagentStepFor case {i}"),
         );
     }
 

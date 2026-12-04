@@ -140,7 +140,7 @@ fn forecast_of(parameters: ForecastParams<'_>) -> PaceForecast {
             rate,
             now,
         }
-        .keep()
+        .forecast_keep()
     });
     PaceForecast {
         window: window.clone(),

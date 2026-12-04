@@ -1,27 +1,17 @@
-//! How usage pacing shares one account's slowdown among the sessions spending it
-//! - the port of `lib/usage/pacing/engine/load-shedding.ts`.
+//! What each session spends of its account, and what slowing one takes - the
+//! port of `lib/usage/pacing/engine/load-shedding.ts`.
 //!
-//! An account's burn rate is one number for everything on it: every session, and
-//! every subagent those sessions run. So when it runs over pace, the question is
-//! not "should this session slow down" but "how much of the account's spend must
-//! go, and from whom". Each session's share is estimated from what drives its
-//! spend, or measured where the agent's own transcripts say what it spent:
+//! Each session's load is estimated from what drives its spend, or measured
+//! where the agent's own transcripts say what it spent:
 //!
 //! `load = model price * effort weight * working share * (1 + subagents)`
 //!
 //! The estimate is rescaled onto the measured sessions' scale
-//! (`measured_per_estimated`) so both kinds of load share one account. The
-//! account must shed what its binding window doesn't let it keep:
-//! `shed = 1 - keep` (`usage_pace`).
-//!
-//! Every candidate session offers its next step and what that step would save (a
-//! fraction of its own load). The steps are taken in order of the share of the
-//! account they save, weighted by their session's fan-out (1 + the subagents it
-//! runs, so a session fanning work out is slowed before a lone one) - the
-//! biggest first - until together they cover the shed. A session takes at most
-//! one step per round.
+//! (`measured_per_estimated`) so both kinds of load share one account. What the
+//! account may not keep is shared out evenly (`water_level`): every session may
+//! spend up to the same level, and each one above it sheds `1 - its keep share`,
+//! by an effort or model step that covers it alone, else by resting.
 
-use std::cmp::Ordering;
 use std::iter::Sum;
 use std::ops::{Add, Mul};
 
@@ -30,7 +20,8 @@ use serde::{Deserialize, Serialize};
 use crate::agents::running_model::ModelChoice;
 use crate::pacing::model_label::{effort_step, EffortQuery};
 use crate::pacing::token_price::price_ratio;
-use crate::pacing::units::Fraction;
+use crate::pacing::units::{EpochMilliseconds, Fraction};
+use crate::pacing::usage_pace::work_rhythm;
 
 /// An effort ladder spans these weights, lowest level to highest - more effort
 /// means more thinking tokens on the same model.
@@ -212,86 +203,45 @@ pub fn covers_shed(saving: Fraction, shed: Option<Fraction>) -> bool {
     is_saving && shed.is_none_or(|shed| saving.get() >= shed.get())
 }
 
-/// One session that could take a step, and what that step would save. `Id` says
-/// whose step it is.
-#[derive(Debug, Clone, PartialEq)]
-pub struct ShedCandidate<Id> {
-    pub id: Id,
-    pub load: Load,
-    /// The fraction of its own load its next step saves, 0 to 1.
-    pub saving: Fraction,
-    /// Its session's fan-out: 1 plus the subagents that session runs.
-    pub fan_out: u32,
+#[derive(Debug, Clone, Copy)]
+pub struct CoveringStepParams {
+    pub effort_saving: Fraction,
+    pub model_saving: Fraction,
+    pub shed: Option<Fraction>,
+}
+
+/// Whether an effort or model step alone covers what a session must shed - if
+/// not, it rests.
+#[must_use]
+pub fn has_covering_step(parameters: CoveringStepParams) -> bool {
+    let CoveringStepParams {
+        effort_saving,
+        model_saving,
+        shed,
+    } = parameters;
+    covers_shed(effort_saving, shed) || covers_shed(model_saving, shed)
 }
 
 #[derive(Debug, Clone, Copy)]
-pub struct PlanSheddingParams<'a, Id> {
-    pub candidates: &'a [ShedCandidate<Id>],
-    /// Every working session's load on the account, the candidates' included.
-    pub total_load: Load,
-    /// What the account must shed; unknown (no burn measured yet), only the one
-    /// biggest saving steps, the gentlest move that still acts.
-    pub fraction: Option<Fraction>,
+pub struct BetweenRestsParams {
+    pub rest_ended_at: Option<EpochMilliseconds>,
+    /// The share of its spend the session keeps.
+    pub keep: Fraction,
+    pub now: EpochMilliseconds,
 }
 
-/// A candidate as `plan_shedding` ranks it: what its step saves of the account,
-/// and that saving weighted by its fan-out.
-struct RankedCandidate<'a, Id> {
-    id: &'a Id,
-    saved: Load,
-    priority: f64,
-}
-
-/// Which candidates step this round: the biggest share of the account saved,
-/// weighted by fan-out, first, until the savings - unweighted - cover
-/// `fraction` of `total_load`.
+/// Whether a session's last rest ended too recently for another: a rest right
+/// after one ended would buy a "continue" only to cut off the first thing it
+/// started, so it works its rhythm's stretch first. Idle time since counts, it
+/// spends nothing - and a session that never rested may rest at once.
 #[must_use]
-pub fn plan_shedding<Id: Clone>(parameters: PlanSheddingParams<'_, Id>) -> Vec<Id> {
-    let PlanSheddingParams {
-        candidates,
-        total_load,
-        fraction,
+pub fn is_between_rests(parameters: BetweenRestsParams) -> bool {
+    let BetweenRestsParams {
+        rest_ended_at,
+        keep,
+        now,
     } = parameters;
-    let mut ranked: Vec<RankedCandidate<'_, Id>> = candidates
-        .iter()
-        .filter(|candidate| candidate.saving > Fraction::NONE)
-        .map(|candidate| {
-            let saved = candidate.load * candidate.saving;
-            RankedCandidate {
-                id: &candidate.id,
-                saved,
-                priority: saved.get() * f64::from(candidate.fan_out),
-            }
-        })
-        .collect();
-    ranked.sort_by(|first, second| {
-        second
-            .priority
-            .partial_cmp(&first.priority)
-            .unwrap_or(Ordering::Equal)
-    });
-    let Some(fraction) = fraction else {
-        return ranked
-            .into_iter()
-            .take(1)
-            .map(|candidate| candidate.id.clone())
-            .collect();
-    };
-
-    let needed = fraction * total_load;
-    let mut chosen = Vec::new();
-    let mut saved = Load::ZERO;
-    for candidate in ranked {
-        let has_saved_enough = saved >= needed;
-        if has_saved_enough {
-            break;
-        }
-
-        chosen.push(candidate.id.clone());
-        saved = saved + candidate.saved;
-    }
-
-    chosen
+    rest_ended_at.is_some_and(|ended| now - ended < work_rhythm(keep).stretch)
 }
 
 /// A stepped-down session that could step back up, and the load that would add.
@@ -325,12 +275,10 @@ mod tests {
     const HIGH_COST: f64 = 5.0;
     const LOWER_COST: f64 = 4.0;
     const QUARTER_SHARE: f64 = 0.25;
-    const WIDE_FAN_OUT: u32 = 4;
-    const SUBAGENT_SESSION_LOAD: f64 = 12.0;
-    const MODEL_SAVING: f64 = 0.4;
-    const OPUS_LOAD: f64 = 20.0;
-    const SONNET_LOAD: f64 = 3.0;
     const LONE_LOAD: f64 = 9.0;
+    const SMALL_SAVING: f64 = 0.2;
+    const LARGE_SAVING: f64 = 0.5;
+    const DEEPER_SHED: f64 = 0.6;
 
     fn weight(model: &str, effort: Option<&str>) -> CostWeight {
         cost_weight(CostWeightParams {
@@ -432,95 +380,17 @@ mod tests {
         assert_eq!(shed_fraction(Fraction::new(1.7)), None);
     }
 
-    fn candidate(id: &'static str, load: f64, saving: f64) -> ShedCandidate<&'static str> {
-        ShedCandidate {
-            id,
-            load: Load::new(load),
-            saving: Fraction::new(saving),
-            fan_out: 1,
-        }
-    }
-
-    fn fanned_out() -> ShedCandidate<&'static str> {
-        ShedCandidate {
-            fan_out: WIDE_FAN_OUT,
-            ..candidate(
-                "opus-with-three-subagents",
-                SUBAGENT_SESSION_LOAD,
-                MODEL_SAVING,
-            )
-        }
-    }
-
     #[test]
-    fn slows_a_session_fanning_work_out_before_a_lone_one_spending_as_much() {
-        let both = [
-            candidate("opus-alone", OPUS_LOAD, MODEL_SAVING),
-            fanned_out(),
-        ];
-        assert_eq!(plan(&both, 32.0, Some(0.1)), ["opus-with-three-subagents"]);
-    }
-
-    #[test]
-    fn still_slows_the_lone_session_when_the_fanned_out_one_cant_cover_the_shed() {
-        let both = [
-            candidate("opus-alone", OPUS_LOAD, MODEL_SAVING),
-            fanned_out(),
-        ];
-        assert_eq!(
-            plan(&both, 32.0, Some(0.3)),
-            ["opus-with-three-subagents", "opus-alone"]
-        );
-    }
-
-    fn plan(
-        candidates: &[ShedCandidate<&'static str>],
-        total_load: f64,
-        fraction: Option<f64>,
-    ) -> Vec<&'static str> {
-        plan_shedding(PlanSheddingParams {
-            candidates,
-            total_load: Load::new(total_load),
-            fraction: fraction.map(Fraction::new),
-        })
-    }
-
-    #[test]
-    fn steps_the_biggest_saving_first_and_stops_once_the_shed_is_covered() {
-        let all = [
-            candidate("sonnet-alone", SONNET_LOAD, MODEL_SAVING),
-            candidate("opus-with-subagents", OPUS_LOAD, MODEL_SAVING),
-            candidate("haiku-resting", 1.0, 1.0),
-        ];
-        assert_eq!(plan(&all, 24.0, Some(0.3)), ["opus-with-subagents"]);
-    }
-
-    #[test]
-    fn keeps_stepping_down_the_ranking_while_the_shed_isnt_covered() {
-        let all = [
-            candidate("sonnet-alone", SONNET_LOAD, MODEL_SAVING),
-            candidate("opus-with-subagents", OPUS_LOAD, MODEL_SAVING),
-            candidate("haiku-resting", 1.0, 1.0),
-        ];
-        assert_eq!(
-            plan(&all, 24.0, Some(0.35)),
-            ["opus-with-subagents", "sonnet-alone"]
-        );
-    }
-
-    #[test]
-    fn steps_only_the_biggest_saving_while_the_shed_is_unknown() {
-        let both = [
-            candidate("sonnet-alone", SONNET_LOAD, MODEL_SAVING),
-            candidate("opus-with-subagents", OPUS_LOAD, MODEL_SAVING),
-        ];
-        assert_eq!(plan(&both, 23.0, None), ["opus-with-subagents"]);
-    }
-
-    #[test]
-    fn never_picks_a_session_with_no_step_left() {
-        let none = [candidate("opus-with-subagents", OPUS_LOAD, 0.0)];
-        assert_eq!(plan(&none, 20.0, Some(0.5)), Vec::<&str>::new());
+    fn takes_either_step_that_covers_the_shed_else_leaves_it_to_a_rest() {
+        let covers = |shed| {
+            has_covering_step(CoveringStepParams {
+                effort_saving: Fraction::new(SMALL_SAVING),
+                model_saving: Fraction::new(LARGE_SAVING),
+                shed: Some(Fraction::new(shed)),
+            })
+        };
+        assert!(covers(LARGE_SAVING));
+        assert!(!covers(DEEPER_SHED));
     }
 
     #[test]

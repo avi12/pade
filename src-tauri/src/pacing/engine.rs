@@ -31,7 +31,8 @@ use crate::pacing::registry::LiveSession;
 use crate::pacing::samples::SampleBook;
 use crate::pacing::units::{EpochMilliseconds, Fraction, SpanMilliseconds};
 use crate::pacing::usage_pace::{BindingWindow, MINIMUM_RATE_SPAN_MS};
-use crate::usage::AccountUsage;
+use crate::pacing::week_reset::is_same_reset;
+use crate::usage::{AccountUsage, UsageWindowKind};
 
 /// How long an account waits after letting one paused session go before the
 /// next - long enough for its usage to show what the first one spends.
@@ -45,12 +46,14 @@ pub struct AccountReading {
 }
 
 /// What a pass remembers for the next: the round's subagent steps, when each
-/// session was last stepped and when each account last let a paused session go.
+/// session was last stepped, when each account last let a paused session go and
+/// each account's weekly reset.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct EngineMemory {
     pub subagent_steps: SubagentSteps,
     pub stepped_at: HashMap<SessionId, EpochMilliseconds>,
     pub last_release_at: HashMap<AccountKey, EpochMilliseconds>,
+    pub weeks: HashMap<AccountKey, Option<String>>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -150,6 +153,46 @@ struct Assessment<'a> {
     binding: Option<BindingWindow>,
     has_room: bool,
     can_step_up: bool,
+    /// Nothing paces it: its week is about to reset or has just done so.
+    is_unpaced: bool,
+}
+
+/// A session resting, which counts toward its account's level.
+struct Resting<'a> {
+    live: &'a LiveSession,
+    account_key: AccountKey,
+}
+
+/// Each account's weekly reset, as last read.
+fn weeks_of(accounts: &BTreeMap<AgentId, AccountReading>) -> HashMap<AccountKey, Option<String>> {
+    accounts
+        .values()
+        .filter_map(|reading| {
+            let window = reading
+                .usage
+                .as_ref()?
+                .windows
+                .iter()
+                .find(|window| window.kind == UsageWindowKind::Weekly)?;
+            Some((reading.key.clone(), window.resets_at.clone()))
+        })
+        .collect()
+}
+
+/// The accounts whose week reset since the last pass.
+fn rolled_over(
+    previous: &HashMap<AccountKey, Option<String>>,
+    current: &HashMap<AccountKey, Option<String>>,
+) -> HashSet<AccountKey> {
+    current
+        .iter()
+        .filter(|(account, reset)| {
+            previous
+                .get(*account)
+                .is_some_and(|held| !is_same_reset(held.as_deref(), reset.as_deref()))
+        })
+        .map(|(account, _)| account.clone())
+        .collect()
 }
 
 /// What one step of a climb does once it reaches the rest and the stop.
@@ -165,19 +208,24 @@ struct Pass<'a> {
     inputs: &'a EngineInputs<'a>,
     decisions: Vec<Decision>,
     assessments: Vec<Assessment<'a>>,
+    resting: Vec<Resting<'a>>,
     releasable: BTreeMap<AccountKey, Vec<RestoreCandidate<SessionId>>>,
     restored: HashSet<&'a SessionId>,
+    rolled_over: HashSet<AccountKey>,
 }
 
 /// Decide what pacing would do now.
 #[must_use]
 pub fn decide<'a>(inputs: &'a EngineInputs<'a>) -> EngineOutcome {
+    let weeks = weeks_of(inputs.accounts);
     let mut pass = Pass {
         inputs,
         decisions: Vec::new(),
         assessments: Vec::new(),
+        resting: Vec::new(),
         releasable: BTreeMap::new(),
         restored: HashSet::new(),
+        rolled_over: rolled_over(&inputs.memory.weeks, &weeks),
     };
     for live in inputs.sessions {
         pass.look_at(live);
@@ -188,9 +236,12 @@ pub fn decide<'a>(inputs: &'a EngineInputs<'a>) -> EngineOutcome {
         subagent_steps: round.subagent_steps,
         stepped_at: inputs.memory.stepped_at.clone(),
         last_release_at: inputs.memory.last_release_at.clone(),
+        weeks,
     };
-    for id in &round.plan.climb {
-        memory.stepped_at.insert(id.clone(), inputs.now);
+    for climbing in &round.plan.climb {
+        memory
+            .stepped_at
+            .insert(climbing.session_id.clone(), inputs.now);
     }
 
     let live_ids: HashSet<&str> = inputs
@@ -223,22 +274,6 @@ fn total_load(session: &SessionFacts) -> Load {
             .iter()
             .map(|subagent| subagent.load)
             .sum::<Load>()
-}
-
-/// What the session's next step would save, as a fraction of its own load -
-/// the same first step a climb takes: an effort or model step that covers the
-/// shed (`covers_shed`), else a rest or stop, saving `pause_saving` (all of it
-/// while it lasts, or nothing while the session is between rests).
-fn next_step_saving(
-    choice: Option<&ChoiceFacts>,
-    shed: Option<Fraction>,
-    pause_saving: Fraction,
-) -> Fraction {
-    match choice {
-        Some(choice) if is_effort_step_enough(choice, shed) => choice.effort_saving,
-        Some(choice) if is_model_step_enough(choice, shed) => choice.model_saving,
-        Some(_) | None => pause_saving,
-    }
 }
 
 /// Whether a session can turn its effort down a notch and that alone covers the shed.

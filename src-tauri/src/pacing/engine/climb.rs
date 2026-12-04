@@ -3,18 +3,21 @@
 //! and let paused sessions go, spaced.
 
 use crate::pacing::account_round::{
-    is_throttling, plan_round, OverPace, PlanRoundParams, SessionReport, WindowReport,
+    is_throttling, plan_round, Climb, OverPace, PlanRoundParams, SessionReport, WindowReport,
 };
 use crate::pacing::engine::{
-    is_effort_step_enough, is_model_step_enough, is_stepped_down, next_step_saving, Assessment,
-    EngineMemory, Pass, PauseStep, Round, RELEASE_SPACING,
+    is_effort_step_enough, is_model_step_enough, is_stepped_down, Assessment, EngineMemory, Pass,
+    PauseStep, Resting, Round, RELEASE_SPACING,
 };
 use crate::pacing::facts::{Decision, SessionFacts, SessionId, WindowLabel};
-use crate::pacing::load_shedding::{lightest_to_restore, shed_fraction};
+use crate::pacing::load_shedding::{
+    is_between_rests, lightest_to_restore, shed_fraction, BetweenRestsParams,
+};
 use crate::pacing::policy::PacingStep;
+use crate::pacing::registry::LiveSession;
 use crate::pacing::units::{EpochMilliseconds, Fraction};
 use crate::pacing::usage_pace::{
-    is_nearly_spent, slow_rest_until, work_rhythm, BindingWindow, SlowRestParams,
+    is_out_of_room, is_short_of_stretch, slow_rest_until, BindingWindow, SlowRestParams,
 };
 
 #[derive(Clone, Copy)]
@@ -22,6 +25,32 @@ struct PauseStepParams<'a> {
     step: PacingStep,
     session: &'a SessionFacts,
     binding: &'a BindingWindow,
+    /// The share of its spend the round lets the session keep.
+    keep: Fraction,
+}
+
+/// What the round is told of any session: what it demands, its running
+/// subagents apart. A resting one is told nothing more.
+fn reported_session(
+    live: &LiveSession,
+    account_key: &crate::pacing::facts::AccountKey,
+) -> SessionReport {
+    let session = &live.facts;
+    SessionReport {
+        id: session.id.clone(),
+        name: session.name.clone(),
+        account_key: account_key.clone(),
+        command: session.command.clone(),
+        conversation_id: session.conversation_id.clone(),
+        reported_at: live.reported_at,
+        load: session.own_load,
+        is_resting: true,
+        is_unpaced: false,
+        over_pace: None,
+        can_step_up: false,
+        has_room: false,
+        subagents: session.subagents.clone(),
+    }
 }
 
 impl<'a> Pass<'a> {
@@ -31,13 +60,18 @@ impl<'a> Pass<'a> {
     pub(super) fn round(&mut self) -> Round {
         let now = self.inputs.now;
         let leader = WindowLabel::engine();
+        let resting = self
+            .resting
+            .iter()
+            .map(|Resting { live, account_key }| reported_session(live, account_key));
         let report = WindowReport {
             label: leader.clone(),
             time: now,
             sessions: self
                 .assessments
                 .iter()
-                .map(|each| Self::report_of(each, now))
+                .map(Self::report_of)
+                .chain(resting)
                 .collect(),
         };
         let outcome = plan_round(PlanRoundParams {
@@ -47,8 +81,8 @@ impl<'a> Pass<'a> {
             leader: &leader,
             now,
         });
-        for id in &outcome.plan.climb {
-            self.climb(id);
+        for climbing in &outcome.plan.climb {
+            self.climb(climbing);
         }
 
         for id in &outcome.plan.restore {
@@ -73,41 +107,29 @@ impl<'a> Pass<'a> {
         }
     }
 
-    /// A working session as the round sees it: its own share of the account (its
-    /// running subagents apart, each with its own), and - over pace - what the
-    /// account must shed and what its next step would save.
-    fn report_of(assessment: &Assessment<'_>, now: EpochMilliseconds) -> SessionReport {
-        let live = assessment.live;
-        let session = &live.facts;
-        let over_pace = assessment.binding.as_ref().map(|binding| {
-            let is_too_soon_to_rest = !is_nearly_spent(&binding.window)
-                && is_between_rests(session.rest_ended_at, binding.keep, now);
-            let pause_saving = if is_too_soon_to_rest {
-                Fraction::NONE
-            } else {
-                Fraction::WHOLE
-            };
-            OverPace {
-                shed: shed_fraction(binding.keep),
-                saving: next_step_saving(
-                    session.choice.as_ref(),
-                    shed_fraction(binding.keep),
-                    pause_saving,
-                ),
-            }
+    /// A working session as the round sees it: over pace, what the account must
+    /// shed and what an effort or model step would save.
+    fn report_of(assessment: &Assessment<'_>) -> SessionReport {
+        let session = &assessment.live.facts;
+        let choice = session.choice.as_ref();
+        let over_pace = assessment.binding.as_ref().map(|binding| OverPace {
+            shed: shed_fraction(binding.keep),
+            effort_saving: choice
+                .filter(|choice| choice.can_step_down.can_lower_effort)
+                .map_or(Fraction::NONE, |choice| choice.effort_saving),
+            model_saving: choice
+                .filter(|choice| choice.can_step_down.can_lower_model)
+                .map_or(Fraction::NONE, |choice| choice.model_saving),
+            rest_ended_at: session.rest_ended_at,
+            is_short_of_stretch: is_short_of_stretch(&binding.window, binding.rate),
         });
         SessionReport {
-            id: session.id.clone(),
-            name: session.name.clone(),
-            account_key: assessment.account_key.clone(),
-            command: session.command.clone(),
-            conversation_id: session.conversation_id.clone(),
-            reported_at: live.reported_at,
-            load: session.own_load,
+            is_resting: false,
+            is_unpaced: assessment.is_unpaced,
             over_pace,
             can_step_up: assessment.can_step_up,
             has_room: assessment.has_room,
-            subagents: session.subagents.clone(),
+            ..reported_session(assessment.live, &assessment.account_key)
         }
     }
 
@@ -118,19 +140,20 @@ impl<'a> Pass<'a> {
     }
 
     /// Take a session's next allowed step: effort and model step down a notch
-    /// at a time; resting gives way to a stop once the window has next to
-    /// nothing left (`is_nearly_spent`).
-    pub(super) fn climb(&mut self, id: &SessionId) {
-        if let Some(decision) = self.climb_decision(id) {
+    /// at a time; resting gives way to a stop once not even the slowest rhythm
+    /// fits (`is_out_of_room`).
+    pub(super) fn climb(&mut self, climbing: &Climb) {
+        if let Some(decision) = self.climb_decision(climbing) {
             self.decisions.push(decision);
         }
     }
 
-    pub(super) fn climb_decision(&self, id: &SessionId) -> Option<Decision> {
-        let assessment = self.assessment_of(id)?;
+    pub(super) fn climb_decision(&self, climbing: &Climb) -> Option<Decision> {
+        let assessment = self.assessment_of(&climbing.session_id)?;
         let binding = assessment.binding.as_ref()?;
         let session = &assessment.live.facts;
-        let shed = shed_fraction(binding.keep);
+        let shed = climbing.keep.and_then(shed_fraction);
+        let keep = climbing.keep.unwrap_or(binding.keep);
         let choice = session.choice.as_ref();
         for step in PacingStep::ORDER {
             let taken = match step {
@@ -148,6 +171,7 @@ impl<'a> Pass<'a> {
                     step,
                     session,
                     binding,
+                    keep,
                 }) {
                     PauseStep::BetweenRests => return None,
                     PauseStep::Take(decision) => Some(decision),
@@ -168,11 +192,17 @@ impl<'a> Pass<'a> {
             step,
             session,
             binding,
+            keep,
         } = parameters;
-        let now = self.inputs.now;
-        let is_resting = step == PacingStep::Rest && !is_nearly_spent(&binding.window);
-        let is_too_soon_to_rest =
-            is_resting && is_between_rests(session.rest_ended_at, binding.keep, now);
+        let now: EpochMilliseconds = self.inputs.now;
+        let is_resting =
+            step == PacingStep::Rest && !is_out_of_room(&binding.window, binding.rate, now);
+        let is_too_soon_to_rest = is_resting
+            && is_between_rests(BetweenRestsParams {
+                rest_ended_at: session.rest_ended_at,
+                keep,
+                now,
+            });
         if is_too_soon_to_rest {
             return PauseStep::BetweenRests;
         }
@@ -181,7 +211,7 @@ impl<'a> Pass<'a> {
             return PauseStep::Take(Decision::Rest {
                 session: session.id.clone(),
                 until: slow_rest_until(SlowRestParams {
-                    keep: binding.keep,
+                    keep,
                     ready_at: binding.ready_at,
                     now,
                 }),
@@ -229,16 +259,4 @@ impl<'a> Pass<'a> {
             }
         }
     }
-}
-
-/// Whether a session's last rest ended too recently for another: a rest right
-/// after one ended would buy a "continue" only to cut off the first thing it
-/// started, so it works its rhythm's stretch first. Idle time since counts, it
-/// spends nothing - and a session that never rested may rest at once.
-fn is_between_rests(
-    rest_ended_at: Option<EpochMilliseconds>,
-    keep: Fraction,
-    now: EpochMilliseconds,
-) -> bool {
-    rest_ended_at.is_some_and(|ended| now - ended < work_rhythm(keep).stretch)
 }

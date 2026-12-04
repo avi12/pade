@@ -8,9 +8,10 @@
 //!   concern each: `units` (the typed numbers the formula computes in),
 //!   `reset_time` (a window's reset string as a point in time), `usage_pace`
 //!   (the pace formula: the share of its spend each window lets an account
-//!   keep), `policy` (the steps pacing climbs), `load_shedding` (sharing an
-//!   account's slowdown among its sessions), `subagent_steps` (the holds on a
-//!   running subagent), `account_round` (one round over every session on every
+//!   keep), `week_reset` (that pace around a reset), `policy` (the steps pacing
+//!   climbs), `load_shedding` (what each session spends and what slows it),
+//!   `water_level` (the even share every session may spend up to),
+//!   `subagent_steps` (the holds on a running subagent), `account_round` (one round over every session on every
 //!   account), and the model reads they price by - `model_label`, `model_cost`
 //!   and `token_price`;
 //! * the engine (`docs/pacing-engine.md`), in its SHADOW phase: the windows
@@ -45,6 +46,8 @@ mod test_support;
 pub mod token_price;
 pub mod units;
 pub mod usage_pace;
+pub mod water_level;
+pub mod week_reset;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Mutex, MutexGuard, PoisonError};

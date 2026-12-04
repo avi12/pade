@@ -102,237 +102,133 @@
     { "fraction": 0.99, "expected": 45 },
     { "fraction": 1, "expected": 45 }
   ],
-  "nextSubagentStep": [
-    { "current": null, "shed": null, "expected": { "step": { "step": "gate", "holdSeconds": 5 }, "saving": 0.2 } },
-    { "current": null, "shed": 0, "expected": { "step": { "step": "gate", "holdSeconds": 5 }, "saving": 0.2 } },
-    { "current": null, "shed": 0.1, "expected": { "step": { "step": "gate", "holdSeconds": 5 }, "saving": 0.2 } },
-    { "current": null, "shed": 0.5, "expected": { "step": { "step": "gate", "holdSeconds": 20 }, "saving": 0.5 } },
-    {
-      "current": null,
-      "shed": 0.99,
-      "expected": { "step": { "step": "gate", "holdSeconds": 45 }, "saving": 0.6923076923076923 }
-    },
-    {
-      "current": null,
-      "shed": 1,
-      "expected": { "step": { "step": "gate", "holdSeconds": 45 }, "saving": 0.6923076923076923 }
-    },
-    {
-      "current": { "step": "gate", "holdSeconds": 5 },
-      "shed": null,
-      "expected": { "step": { "step": "gate", "holdSeconds": 10 }, "saving": 0.16666666666666663 }
-    },
-    {
-      "current": { "step": "gate", "holdSeconds": 5 },
-      "shed": 0,
-      "expected": { "step": { "step": "gate", "holdSeconds": 10 }, "saving": 0.16666666666666663 }
-    },
-    {
-      "current": { "step": "gate", "holdSeconds": 5 },
-      "shed": 0.1,
-      "expected": { "step": { "step": "gate", "holdSeconds": 10 }, "saving": 0.16666666666666663 }
-    },
-    {
-      "current": { "step": "gate", "holdSeconds": 5 },
-      "shed": 0.5,
-      "expected": { "step": { "step": "gate", "holdSeconds": 10 }, "saving": 0.16666666666666663 }
-    },
+  "subagentStepFor": [
+    { "current": null, "shed": null, "expected": { "step": "gate", "holdSeconds": 5 } },
+    { "current": null, "shed": 0, "expected": null },
+    { "current": null, "shed": 0.1, "expected": { "step": "gate", "holdSeconds": 5 } },
+    { "current": null, "shed": 0.5, "expected": { "step": "gate", "holdSeconds": 20 } },
+    { "current": null, "shed": 0.99, "expected": { "step": "gate", "holdSeconds": 45 } },
+    { "current": null, "shed": 1, "expected": { "step": "gate", "holdSeconds": 45 } },
+    { "current": { "step": "gate", "holdSeconds": 5 }, "shed": null, "expected": { "step": "gate", "holdSeconds": 5 } },
+    { "current": { "step": "gate", "holdSeconds": 5 }, "shed": 0, "expected": null },
+    { "current": { "step": "gate", "holdSeconds": 5 }, "shed": 0.1, "expected": { "step": "gate", "holdSeconds": 5 } },
+    { "current": { "step": "gate", "holdSeconds": 5 }, "shed": 0.5, "expected": { "step": "gate", "holdSeconds": 20 } },
     {
       "current": { "step": "gate", "holdSeconds": 5 },
       "shed": 0.99,
-      "expected": { "step": { "step": "gate", "holdSeconds": 10 }, "saving": 0.16666666666666663 }
+      "expected": { "step": "gate", "holdSeconds": 45 }
     },
-    {
-      "current": { "step": "gate", "holdSeconds": 5 },
-      "shed": 1,
-      "expected": { "step": { "step": "gate", "holdSeconds": 10 }, "saving": 0.16666666666666663 }
-    },
+    { "current": { "step": "gate", "holdSeconds": 5 }, "shed": 1, "expected": { "step": "gate", "holdSeconds": 45 } },
     {
       "current": { "step": "gate", "holdSeconds": 10 },
       "shed": null,
-      "expected": { "step": { "step": "gate", "holdSeconds": 20 }, "saving": 0.25 }
+      "expected": { "step": "gate", "holdSeconds": 10 }
     },
-    {
-      "current": { "step": "gate", "holdSeconds": 10 },
-      "shed": 0,
-      "expected": { "step": { "step": "gate", "holdSeconds": 20 }, "saving": 0.25 }
-    },
-    {
-      "current": { "step": "gate", "holdSeconds": 10 },
-      "shed": 0.1,
-      "expected": { "step": { "step": "gate", "holdSeconds": 20 }, "saving": 0.25 }
-    },
+    { "current": { "step": "gate", "holdSeconds": 10 }, "shed": 0, "expected": null },
+    { "current": { "step": "gate", "holdSeconds": 10 }, "shed": 0.1, "expected": { "step": "gate", "holdSeconds": 5 } },
     {
       "current": { "step": "gate", "holdSeconds": 10 },
       "shed": 0.5,
-      "expected": { "step": { "step": "gate", "holdSeconds": 20 }, "saving": 0.25 }
+      "expected": { "step": "gate", "holdSeconds": 20 }
     },
     {
       "current": { "step": "gate", "holdSeconds": 10 },
       "shed": 0.99,
-      "expected": { "step": { "step": "gate", "holdSeconds": 20 }, "saving": 0.25 }
+      "expected": { "step": "gate", "holdSeconds": 45 }
     },
-    {
-      "current": { "step": "gate", "holdSeconds": 10 },
-      "shed": 1,
-      "expected": { "step": { "step": "gate", "holdSeconds": 20 }, "saving": 0.25 }
-    },
+    { "current": { "step": "gate", "holdSeconds": 10 }, "shed": 1, "expected": { "step": "gate", "holdSeconds": 45 } },
     {
       "current": { "step": "gate", "holdSeconds": 20 },
       "shed": null,
-      "expected": { "step": { "step": "gate", "holdSeconds": 40 }, "saving": 0.33333333333333337 }
+      "expected": { "step": "gate", "holdSeconds": 20 }
     },
-    {
-      "current": { "step": "gate", "holdSeconds": 20 },
-      "shed": 0,
-      "expected": { "step": { "step": "gate", "holdSeconds": 40 }, "saving": 0.33333333333333337 }
-    },
-    {
-      "current": { "step": "gate", "holdSeconds": 20 },
-      "shed": 0.1,
-      "expected": { "step": { "step": "gate", "holdSeconds": 40 }, "saving": 0.33333333333333337 }
-    },
+    { "current": { "step": "gate", "holdSeconds": 20 }, "shed": 0, "expected": null },
+    { "current": { "step": "gate", "holdSeconds": 20 }, "shed": 0.1, "expected": { "step": "gate", "holdSeconds": 5 } },
     {
       "current": { "step": "gate", "holdSeconds": 20 },
       "shed": 0.5,
-      "expected": { "step": { "step": "gate", "holdSeconds": 40 }, "saving": 0.33333333333333337 }
+      "expected": { "step": "gate", "holdSeconds": 20 }
     },
     {
       "current": { "step": "gate", "holdSeconds": 20 },
       "shed": 0.99,
-      "expected": { "step": { "step": "gate", "holdSeconds": 40 }, "saving": 0.33333333333333337 }
+      "expected": { "step": "gate", "holdSeconds": 45 }
     },
-    {
-      "current": { "step": "gate", "holdSeconds": 20 },
-      "shed": 1,
-      "expected": { "step": { "step": "gate", "holdSeconds": 40 }, "saving": 0.33333333333333337 }
-    },
+    { "current": { "step": "gate", "holdSeconds": 20 }, "shed": 1, "expected": { "step": "gate", "holdSeconds": 45 } },
     {
       "current": { "step": "gate", "holdSeconds": 25 },
       "shed": null,
-      "expected": { "step": { "step": "gate", "holdSeconds": 45 }, "saving": 0.3076923076923077 }
+      "expected": { "step": "gate", "holdSeconds": 25 }
     },
-    {
-      "current": { "step": "gate", "holdSeconds": 25 },
-      "shed": 0,
-      "expected": { "step": { "step": "gate", "holdSeconds": 45 }, "saving": 0.3076923076923077 }
-    },
-    {
-      "current": { "step": "gate", "holdSeconds": 25 },
-      "shed": 0.1,
-      "expected": { "step": { "step": "gate", "holdSeconds": 45 }, "saving": 0.3076923076923077 }
-    },
+    { "current": { "step": "gate", "holdSeconds": 25 }, "shed": 0, "expected": null },
+    { "current": { "step": "gate", "holdSeconds": 25 }, "shed": 0.1, "expected": { "step": "gate", "holdSeconds": 5 } },
     {
       "current": { "step": "gate", "holdSeconds": 25 },
       "shed": 0.5,
-      "expected": { "step": { "step": "gate", "holdSeconds": 45 }, "saving": 0.3076923076923077 }
+      "expected": { "step": "gate", "holdSeconds": 20 }
     },
     {
       "current": { "step": "gate", "holdSeconds": 25 },
       "shed": 0.99,
-      "expected": { "step": { "step": "gate", "holdSeconds": 45 }, "saving": 0.3076923076923077 }
+      "expected": { "step": "gate", "holdSeconds": 45 }
     },
-    {
-      "current": { "step": "gate", "holdSeconds": 25 },
-      "shed": 1,
-      "expected": { "step": { "step": "gate", "holdSeconds": 45 }, "saving": 0.3076923076923077 }
-    },
+    { "current": { "step": "gate", "holdSeconds": 25 }, "shed": 1, "expected": { "step": "gate", "holdSeconds": 45 } },
     {
       "current": { "step": "gate", "holdSeconds": 40 },
       "shed": null,
-      "expected": { "step": { "step": "gate", "holdSeconds": 45 }, "saving": 0.07692307692307687 }
+      "expected": { "step": "gate", "holdSeconds": 40 }
     },
-    {
-      "current": { "step": "gate", "holdSeconds": 40 },
-      "shed": 0,
-      "expected": { "step": { "step": "gate", "holdSeconds": 45 }, "saving": 0.07692307692307687 }
-    },
-    {
-      "current": { "step": "gate", "holdSeconds": 40 },
-      "shed": 0.1,
-      "expected": { "step": { "step": "gate", "holdSeconds": 45 }, "saving": 0.07692307692307687 }
-    },
+    { "current": { "step": "gate", "holdSeconds": 40 }, "shed": 0, "expected": null },
+    { "current": { "step": "gate", "holdSeconds": 40 }, "shed": 0.1, "expected": { "step": "gate", "holdSeconds": 5 } },
     {
       "current": { "step": "gate", "holdSeconds": 40 },
       "shed": 0.5,
-      "expected": { "step": { "step": "gate", "holdSeconds": 45 }, "saving": 0.07692307692307687 }
+      "expected": { "step": "gate", "holdSeconds": 20 }
     },
     {
       "current": { "step": "gate", "holdSeconds": 40 },
       "shed": 0.99,
-      "expected": { "step": { "step": "gate", "holdSeconds": 45 }, "saving": 0.07692307692307687 }
+      "expected": { "step": "gate", "holdSeconds": 45 }
     },
-    {
-      "current": { "step": "gate", "holdSeconds": 40 },
-      "shed": 1,
-      "expected": { "step": { "step": "gate", "holdSeconds": 45 }, "saving": 0.07692307692307687 }
-    },
+    { "current": { "step": "gate", "holdSeconds": 40 }, "shed": 1, "expected": { "step": "gate", "holdSeconds": 45 } },
     {
       "current": { "step": "gate", "holdSeconds": 44 },
       "shed": null,
-      "expected": { "step": { "step": "gate", "holdSeconds": 45 }, "saving": 0.01538461538461533 }
+      "expected": { "step": "gate", "holdSeconds": 44 }
     },
-    {
-      "current": { "step": "gate", "holdSeconds": 44 },
-      "shed": 0,
-      "expected": { "step": { "step": "gate", "holdSeconds": 45 }, "saving": 0.01538461538461533 }
-    },
-    {
-      "current": { "step": "gate", "holdSeconds": 44 },
-      "shed": 0.1,
-      "expected": { "step": { "step": "gate", "holdSeconds": 45 }, "saving": 0.01538461538461533 }
-    },
+    { "current": { "step": "gate", "holdSeconds": 44 }, "shed": 0, "expected": null },
+    { "current": { "step": "gate", "holdSeconds": 44 }, "shed": 0.1, "expected": { "step": "gate", "holdSeconds": 5 } },
     {
       "current": { "step": "gate", "holdSeconds": 44 },
       "shed": 0.5,
-      "expected": { "step": { "step": "gate", "holdSeconds": 45 }, "saving": 0.01538461538461533 }
+      "expected": { "step": "gate", "holdSeconds": 20 }
     },
     {
       "current": { "step": "gate", "holdSeconds": 44 },
       "shed": 0.99,
-      "expected": { "step": { "step": "gate", "holdSeconds": 45 }, "saving": 0.01538461538461533 }
+      "expected": { "step": "gate", "holdSeconds": 45 }
     },
-    {
-      "current": { "step": "gate", "holdSeconds": 44 },
-      "shed": 1,
-      "expected": { "step": { "step": "gate", "holdSeconds": 45 }, "saving": 0.01538461538461533 }
-    },
+    { "current": { "step": "gate", "holdSeconds": 44 }, "shed": 1, "expected": { "step": "gate", "holdSeconds": 45 } },
     {
       "current": { "step": "gate", "holdSeconds": 45 },
       "shed": null,
-      "expected": { "step": { "step": "wrapUp" }, "saving": 1 }
+      "expected": { "step": "gate", "holdSeconds": 45 }
     },
-    {
-      "current": { "step": "gate", "holdSeconds": 45 },
-      "shed": 0,
-      "expected": { "step": { "step": "wrapUp" }, "saving": 1 }
-    },
-    {
-      "current": { "step": "gate", "holdSeconds": 45 },
-      "shed": 0.1,
-      "expected": { "step": { "step": "wrapUp" }, "saving": 1 }
-    },
+    { "current": { "step": "gate", "holdSeconds": 45 }, "shed": 0, "expected": null },
+    { "current": { "step": "gate", "holdSeconds": 45 }, "shed": 0.1, "expected": { "step": "gate", "holdSeconds": 5 } },
     {
       "current": { "step": "gate", "holdSeconds": 45 },
       "shed": 0.5,
-      "expected": { "step": { "step": "wrapUp" }, "saving": 1 }
+      "expected": { "step": "gate", "holdSeconds": 20 }
     },
-    {
-      "current": { "step": "gate", "holdSeconds": 45 },
-      "shed": 0.99,
-      "expected": { "step": { "step": "wrapUp" }, "saving": 1 }
-    },
-    {
-      "current": { "step": "gate", "holdSeconds": 45 },
-      "shed": 1,
-      "expected": { "step": { "step": "wrapUp" }, "saving": 1 }
-    },
-    { "current": { "step": "wrapUp" }, "shed": null, "expected": null },
-    { "current": { "step": "wrapUp" }, "shed": 0, "expected": null },
-    { "current": { "step": "wrapUp" }, "shed": 0.1, "expected": null },
-    { "current": { "step": "wrapUp" }, "shed": 0.5, "expected": null },
-    { "current": { "step": "wrapUp" }, "shed": 0.99, "expected": null },
-    { "current": { "step": "wrapUp" }, "shed": 1, "expected": null }
+    { "current": { "step": "gate", "holdSeconds": 45 }, "shed": 0.99, "expected": { "step": "wrapUp" } },
+    { "current": { "step": "gate", "holdSeconds": 45 }, "shed": 1, "expected": { "step": "wrapUp" } },
+    { "current": { "step": "wrapUp" }, "shed": null, "expected": { "step": "wrapUp" } },
+    { "current": { "step": "wrapUp" }, "shed": 0, "expected": { "step": "wrapUp" } },
+    { "current": { "step": "wrapUp" }, "shed": 0.1, "expected": { "step": "wrapUp" } },
+    { "current": { "step": "wrapUp" }, "shed": 0.5, "expected": { "step": "wrapUp" } },
+    { "current": { "step": "wrapUp" }, "shed": 0.99, "expected": { "step": "wrapUp" } },
+    { "current": { "step": "wrapUp" }, "shed": 1, "expected": { "step": "wrapUp" } }
   ],
   "easedSubagentStep": [
     { "current": { "step": "gate", "holdSeconds": 5 }, "expected": null },
