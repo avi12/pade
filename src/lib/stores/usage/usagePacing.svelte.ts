@@ -54,7 +54,7 @@ import { submitPastedPrompt } from "@/lib/agent/submit-prompt";
 import { windowLabel } from "@/lib/ipc/platform";
 import { cheaperModelChoice, lowerEffortChoice } from "@/lib/model/model-cost";
 import { registerSessionState, SessionStateKey } from "@/lib/session/lifecycle/session-scope";
-import { agentReportsBusy, backgroundAgentCount } from "@/lib/stores/agent/agentActivity.svelte";
+import { agentReportsBusy, backgroundAgentCount, isTurnRunningOnScreen } from "@/lib/stores/agent/agentActivity.svelte";
 import { sessionModel } from "@/lib/stores/agent/context.svelte";
 import { modelOptions } from "@/lib/stores/model/modelOptions.svelte";
 import { isModelSwitchApplying } from "@/lib/stores/model/modelSwitch.svelte";
@@ -73,6 +73,7 @@ import type { ControlTarget } from "@/lib/stores/usage/pacingControl.svelte";
 import {
   forgetTerminalStop,
   hasRunningSubagents,
+  interruptTurn,
   stopThroughTerminal,
   takeStoppedSubagents
 } from "@/lib/stores/usage/pacingInterrupt.svelte";
@@ -203,7 +204,9 @@ const PaceState = z.object({
   /** The rest is held, not stopped: the agent's hook holds each tool call until
    *  `restUntil`, so the session stays "working" while blocked inside one and
    *  nothing is stopped or continued. */
-  isHeld: z.boolean().default(false)
+  isHeld: z.boolean().default(false),
+  /** Pacing ended the main turn, so it is owed a carry-on afterwards. */
+  isInterrupted: z.boolean().default(false)
 });
 type PaceState = z.infer<typeof PaceState>;
 
@@ -530,7 +533,7 @@ export function pacingNote({
       time: state.restUntil ?? state.continueAt ?? state.readyAt,
       now
     });
-    return `${agent} and its subagents are held until ${until} to slow its ${usage}. They use nothing, though its screen still shows it working`;
+    return `${agent} is paused until ${until} to slow its ${usage}. Its subagents are held and use nothing; it carries on by itself`;
   }
 
   if (state.restUntil !== null) {
@@ -1047,7 +1050,8 @@ export function createUsagePacing(host: PacingHost) {
         },
         restUntil,
         restMs: restUntil === null ? null : restUntil - now,
-        isHeld: isHoldable
+        isHeld: isHoldable,
+        isInterrupted: false
       }
     });
     record({
@@ -1138,7 +1142,51 @@ export function createUsagePacing(host: PacingHost) {
         session,
         stopWrittenAt: pausedAt
       });
+      return;
     }
+
+    if (method === PauseMethod.HOLD) {
+      await interruptHeld(session);
+    }
+  }
+
+  // A held turn would sit there showing work, so it is ended and owed a
+  // carry-on. Not while subagents run in the turn itself: ending it would end
+  // them, where the hold only makes them wait.
+  async function interruptHeld(session: AgentSession) {
+    const id = session.id;
+    if (!isTurnRunningOnScreen(id)) {
+      return;
+    }
+
+    const hasForegroundSubagents =
+      backgroundAgentCount(id) === 0 &&
+      (await hasRunningSubagents({
+        session,
+        hasBackgroundAgents: false
+      }));
+    if (hasForegroundSubagents) {
+      return;
+    }
+
+    const isInterrupted = await interruptTurn(session);
+    const state = paced.get(id);
+    if (!isInterrupted || state === undefined) {
+      return;
+    }
+
+    setPace({
+      id,
+      state: {
+        ...state,
+        isInterrupted: true,
+        hasStoppedWork: true
+      }
+    });
+    record({
+      id,
+      text: "turn interrupted"
+    });
   }
 
   // No request typed in - it would spend a turn: the hook refuses the next
@@ -1176,7 +1224,10 @@ export function createUsagePacing(host: PacingHost) {
     await liftPause(id);
 
     const isNothingToContinue = isOnlyAfterStoppedWork && !state.hasStoppedWork;
-    const isContinueUnneeded = isWorking(id) || isNothingToContinue;
+    // An interrupted session may still report its held subagents as work, so
+    // only a running turn says a carry-on would be a stray.
+    const isBusy = state.isInterrupted ? isTurnRunningOnScreen(id) : isWorking(id);
+    const isContinueUnneeded = isBusy || isNothingToContinue;
     if (isContinueUnneeded) {
       return;
     }
@@ -1868,6 +1919,12 @@ export function createUsagePacing(host: PacingHost) {
       state,
       ...binding
     });
+
+    // A turn that started again during the pause (a background task reporting
+    // back) is ended like the first.
+    if (state.isHeld) {
+      await interruptHeld(session);
+    }
   }
 
   // A run the user continued anyway is theirs until the agent goes quiet again -

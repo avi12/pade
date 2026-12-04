@@ -388,7 +388,10 @@ writes.
   longer pause lets that call through and holds the next. No key is pressed, no
   subagent is killed, no "continue" is typed afterwards, and a session that is
   quiet for minutes in a long command is left alone
-  (`lib/usage/pacing/session-control/rest-hold.ts`). Where the hook can't hold (an
+  (`lib/usage/pacing/session-control/rest-hold.ts`). The main agent's running turn is also interrupted (the
+  interrupt key only, never the stop-all), so its screen doesn't show work, and
+  it gets a short carry-on when the pause ends; subagents running inside that
+  turn are left to wait instead. Where the hook can't hold (an
   agent without one, or a pause it couldn't be told of), a session running
   subagents is asked in one short line to pause them until the pause ends, and
   nothing is stopped; one without subagents is stopped as below. What pacing tells an agent is kept to a sentence or

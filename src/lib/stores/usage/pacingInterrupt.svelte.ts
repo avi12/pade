@@ -104,6 +104,21 @@ async function pressAll({ id, presses }: { id: string; presses: readonly KeyPres
   }
 }
 
+/** End a held session's running turn with the interrupt alone, which leaves its
+ *  background subagents running into the hold. */
+export async function interruptTurn(session: AgentSession) {
+  const keys = await interruptKeys(session.agent.command);
+  if (keys === null || keys.interrupt === null) {
+    return false;
+  }
+
+  await press({
+    id: session.id,
+    keyPress: keys.interrupt
+  });
+  return true;
+}
+
 async function hookStopSeenAt(conversationId: string | undefined) {
   if (conversationId === undefined) {
     return null;

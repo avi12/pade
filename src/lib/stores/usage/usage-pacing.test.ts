@@ -43,7 +43,7 @@ describe("pacingNote", () => {
     ).toBe(`Claude is resting until ${clock.format(restUntil)} to slow its session usage (72%)`);
   });
 
-  it("says a held agent uses nothing, whatever its own screen shows", () => {
+  it("says a held agent is paused and carries on by itself", () => {
     const restUntil = NOW + 15 * MINUTE_MS;
     expect(
       pacingNote({
@@ -56,7 +56,7 @@ describe("pacingNote", () => {
         now: NOW
       })
     ).toBe(
-      `Claude and its subagents are held until ${clock.format(restUntil)} to slow its session usage (72%). They use nothing, though its screen still shows it working`
+      `Claude is paused until ${clock.format(restUntil)} to slow its session usage (72%). Its subagents are held and use nothing; it carries on by itself`
     );
   });
 
