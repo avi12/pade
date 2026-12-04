@@ -1,5 +1,6 @@
 //! Arming and releasing the Change Feed watch for the projects a window holds.
 
+use crate::util::validated::PathText;
 use crate::util::{map_concurrently, now_milliseconds};
 use crate::workspace::watcher::events::handle_event;
 use crate::workspace::watcher::git_state::arm_git_state;
@@ -124,8 +125,9 @@ pub(crate) async fn watch_projects(
     app: AppHandle,
     window: WebviewWindow,
     state: State<'_, WatcherState>,
-    roots: Vec<String>,
+    roots: Vec<PathText>,
 ) -> Result<(), String> {
+    let roots: Vec<String> = roots.into_iter().map(String::from).collect();
     let label = window.label().to_string();
 
     // Retire the bookkeeping of any window that has since closed before taking on

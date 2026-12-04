@@ -5,6 +5,7 @@ use crate::platform::preview::video_preview;
 use crate::platform::preview::FeedImage;
 use crate::platform::preview::FeedVideo;
 use crate::platform::preview::MAXIMUM_IMAGE_BYTES;
+use crate::util::validated::PathText;
 use crate::workspace::watcher::change::authorize_path;
 use crate::workspace::watcher::change::read_authorized_file;
 use crate::workspace::watcher::change::read_preview_text;
@@ -50,10 +51,10 @@ pub(crate) struct WatchStatus {
 pub(crate) async fn watch_status(
     window: WebviewWindow,
     state: State<'_, WatcherState>,
-    root: String,
+    root: PathText,
 ) -> Result<WatchStatus, String> {
     let Some(watch) =
-        window_watches(&state, window.label()).and_then(|watches| watches.find(&root))
+        window_watches(&state, window.label()).and_then(|watches| watches.find(root.as_str()))
     else {
         return Ok(WatchStatus::default());
     };
@@ -96,9 +97,9 @@ pub(crate) struct FeedDiff {
 pub(crate) async fn feed_diff(
     window: WebviewWindow,
     state: State<'_, WatcherState>,
-    path: String,
+    path: PathText,
 ) -> Result<Option<FeedDiff>, String> {
-    let file = Path::new(&path);
+    let file: &Path = path.as_ref();
     let Some(watch) = owning_watch(&state, window.label(), file) else {
         return Ok(None);
     };
@@ -130,9 +131,9 @@ pub(crate) async fn feed_diff(
 pub(crate) async fn feed_text(
     window: WebviewWindow,
     state: State<'_, WatcherState>,
-    path: String,
+    path: PathText,
 ) -> Result<Option<String>, String> {
-    let file = Path::new(&path);
+    let file: &Path = path.as_ref();
     let Some(watch) = owning_watch(&state, window.label(), file) else {
         return Ok(None);
     };
@@ -164,9 +165,9 @@ pub(super) fn was_surfaced(watch: &ProjectWatch, path: &Path) -> Result<bool, St
 pub(crate) async fn feed_image(
     window: WebviewWindow,
     state: State<'_, WatcherState>,
-    path: String,
+    path: PathText,
 ) -> Result<Option<FeedImage>, String> {
-    let file = Path::new(&path);
+    let file: &Path = path.as_ref();
     let Some(watch) = owning_watch(&state, window.label(), file) else {
         return Ok(None);
     };
@@ -193,9 +194,9 @@ pub(crate) async fn feed_image(
 pub(crate) async fn feed_video(
     window: WebviewWindow,
     state: State<'_, WatcherState>,
-    path: String,
+    path: PathText,
 ) -> Result<Option<FeedVideo>, String> {
-    let file = Path::new(&path);
+    let file: &Path = path.as_ref();
     let Some(watch) = owning_watch(&state, window.label(), file) else {
         return Ok(None);
     };
@@ -220,12 +221,13 @@ pub(crate) async fn feed_video(
 pub(crate) async fn feed_ignored(
     window: WebviewWindow,
     state: State<'_, WatcherState>,
-    paths: Vec<String>,
+    paths: Vec<PathText>,
 ) -> Result<Vec<String>, String> {
     let projects =
         window_watches(&state, window.label()).map_or_default(|watches| watches.snapshot());
     Ok(paths
         .into_iter()
+        .map(String::from)
         .filter(|candidate| {
             let path = Path::new(candidate);
             is_git_metadata(path)

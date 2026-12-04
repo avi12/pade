@@ -1,5 +1,6 @@
 //! Language-census watches: tells the frontend when a project's languages may have changed.
 
+use crate::util::validated::PathText;
 use crate::workspace::watcher::change::ChangeKind;
 use crate::workspace::watcher::ignore::compute_ignore_policy;
 use crate::workspace::watcher::ignore::is_git_metadata;
@@ -332,8 +333,9 @@ pub(crate) async fn watch_languages(
     app: AppHandle,
     window: WebviewWindow,
     state: State<'_, WatcherState>,
-    paths: Vec<String>,
+    paths: Vec<PathText>,
 ) -> Result<(), String> {
+    let paths = paths.into_iter().map(String::from).collect();
     prune_closed_windows(&app, &state);
     rearm_language_watch(&app, &state, window.label(), paths)
 }
