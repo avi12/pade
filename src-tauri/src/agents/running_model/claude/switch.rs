@@ -201,8 +201,7 @@ fn wait_until(within: Duration, has_landed: impl Fn() -> bool) -> bool {
 }
 
 fn saved_model() -> Option<String> {
-    let settings = read_settings()?;
-    Some(settings.get(MODEL_KEY)?.as_str()?.to_string())
+    read_settings()?.model
 }
 
 /// Put back the default `/model` and `/effort` just saved over - the keys they

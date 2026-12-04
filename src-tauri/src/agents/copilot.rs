@@ -21,11 +21,15 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use serde_json::{json, Value};
+use serde::Deserialize;
+use serde_json::{json, Map, Value};
 use tungstenite::stream::MaybeTlsStream;
 use tungstenite::{client::IntoClientRequest, Message, WebSocket};
 
 use crate::agents::naming::{run_agent_reply, session_naming_prompt, NAME_TIMEOUT};
+use frame::Frame;
+
+mod frame;
 
 const BASE64_INPUT_CHUNK: usize = 3;
 const BASE64_OUTPUT_CHUNK: usize = 4;
@@ -269,27 +273,28 @@ fn chat_call(id: &str, prompt: &str) -> Value {
 
 /// The reply in a finished `chat` call (`SignalR`'s type 2 message), or why there
 /// isn't one.
-fn reply_of(call: &Value) -> Result<String, ChatError> {
-    let item = &call["item"];
-    let meter = item.pointer("/result/meteringInformation/0");
+fn reply_of(call: Frame) -> Result<String, ChatError> {
+    let item = call.item.unwrap_or_default();
+    let meter = item
+        .result
+        .as_ref()
+        .and_then(|result| result.metering_information.first());
     let is_allowance_spent = meter.is_some_and(|meter| {
-        meter["hasAccess"] == false || meter["remainingAllowance"].as_f64() == Some(0.0)
+        meter.has_access == Some(false) || meter.remaining_allowance == Some(0.0)
     });
     if is_allowance_spent {
         return Err(ChatError::AllowanceSpent);
     }
-    let is_success = item.pointer("/result/value").and_then(Value::as_str) == Some("Success");
+    let is_success = item.result.and_then(|result| result.value).as_deref() == Some("Success");
     if !is_success {
         return Err(ChatError::Failed);
     }
     // The chat's own answer is the last bot message that has text and isn't a
     // progress note, hint or other typed message.
-    item["messages"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|message| message["author"] == "bot" && message.get("messageType").is_none())
-        .filter_map(|message| message["text"].as_str())
+    item.messages
+        .iter()
+        .filter(|message| message.author.as_deref() == Some("bot") && !message.is_typed)
+        .filter_map(|message| message.text.as_deref())
         .next_back()
         .map(str::trim)
         .filter(|reply| !reply.is_empty())
@@ -360,11 +365,11 @@ fn converse(socket: &mut Socket, id: &str, prompt: &str) -> Result<String, ChatE
             continue;
         };
         for part in text.split(RECORD_END).filter(|part| !part.is_empty()) {
-            let Ok(frame) = serde_json::from_str::<Value>(part) else {
+            let Ok(fields) = serde_json::from_str::<Map<String, Value>>(part) else {
                 continue;
             };
             // `{}` answers the handshake: now the chat can be asked.
-            let is_handshake_answer = frame.as_object().is_some_and(serde_json::Map::is_empty);
+            let is_handshake_answer = fields.is_empty();
             let is_unsolicited_handshake = is_handshake_answer && !is_asked;
             if is_unsolicited_handshake {
                 is_asked = true;
@@ -373,8 +378,11 @@ fn converse(socket: &mut Socket, id: &str, prompt: &str) -> Result<String, ChatE
                     .map_err(|_| ChatError::Failed)?;
                 continue;
             }
-            match frame.get("type").and_then(Value::as_u64) {
-                Some(SIGNALR_RESULT) => return reply_of(&frame),
+            let Ok(frame) = Frame::deserialize(Value::Object(fields)) else {
+                continue;
+            };
+            match frame.kind {
+                Some(SIGNALR_RESULT) => return reply_of(frame),
                 Some(SIGNALR_COMPLETION | SIGNALR_CLOSE) => return Err(ChatError::Failed),
                 _ => {}
             }
@@ -467,10 +475,14 @@ mod tests {
         );
     }
 
+    fn reply_to(frame: Value) -> Result<String, ChatError> {
+        reply_of(serde_json::from_value(frame).expect("a frame"))
+    }
+
     #[test]
     fn a_refused_result_is_a_failure() {
         let refused = json!({ "type": 2, "item": { "result": { "value": "Throttled" } } });
-        assert_eq!(reply_of(&refused), Err(ChatError::Failed));
+        assert_eq!(reply_to(refused), Err(ChatError::Failed));
     }
 
     #[test]
@@ -479,7 +491,7 @@ mod tests {
             &json!([{ "author": "bot", "messageType": "Progress", "text": "Just a sec" }]),
             &json!([]),
         );
-        assert_eq!(reply_of(&hints_only), Err(ChatError::Failed));
+        assert_eq!(reply_to(hints_only), Err(ChatError::Failed));
     }
 
     #[test]

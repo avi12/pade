@@ -7,9 +7,11 @@
 //! switch, carrying the new model and its reasoning effort. Hooks don't help -
 //! no Copilot hook payload names the model. Measured against Copilot CLI 1.0.34.
 
+use serde::Deserialize;
 use std::path::{Path, PathBuf};
 
 use crate::agents::running_model::{EffortOption, ModelOption, RunningModel};
+use crate::agents::vendor_json::lenient;
 
 const EVENT_LOG: &str = "events.jsonl";
 const MODEL_CHANGE: &str = "session.model_change";
@@ -67,24 +69,40 @@ fn newest_model_in(lines: &str) -> Option<RunningModel> {
 /// The model one event-log line names: the new one on a model change, or the
 /// one the session opened on.
 fn model_from_event_line(line: &str) -> Option<RunningModel> {
-    let event: serde_json::Value = serde_json::from_str(line).ok()?;
-    let kind = event.get("type")?.as_str()?;
-    let data = event.get("data")?;
-    let text = |key: &str| data.get(key).and_then(serde_json::Value::as_str);
-    let is_model_change = kind == MODEL_CHANGE;
+    let event: Event = serde_json::from_str(line).ok()?;
+    let is_model_change = event.kind == MODEL_CHANGE;
     if is_model_change {
         return Some(RunningModel {
-            model: text("newModel")?.to_string(),
-            effort: text("reasoningEffort").map(str::to_string),
+            model: event.data.new_model?,
+            effort: event.data.reasoning_effort,
         });
     }
-    if OPENING_EVENTS.contains(&kind) {
+    if OPENING_EVENTS.contains(&event.kind.as_str()) {
         return Some(RunningModel {
-            model: text("selectedModel")?.to_string(),
+            model: event.data.selected_model?,
             effort: None,
         });
     }
     None
+}
+
+/// One event-log line, as far as the model needs it.
+#[derive(Debug, Deserialize)]
+struct Event {
+    #[serde(rename = "type")]
+    kind: String,
+    data: EventData,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct EventData {
+    #[serde(default, deserialize_with = "lenient")]
+    new_model: Option<String>,
+    #[serde(default, deserialize_with = "lenient")]
+    reasoning_effort: Option<String>,
+    #[serde(default, deserialize_with = "lenient")]
+    selected_model: Option<String>,
 }
 
 /// Every session's event log, most recently written first.

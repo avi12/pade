@@ -18,6 +18,7 @@
 //! Measured against Claude Code 2.1.292.
 
 mod catalog;
+mod files;
 mod switch;
 
 use std::cell::OnceCell;
@@ -29,8 +30,10 @@ use crate::agents::running_model::{
     SessionState,
 };
 
-use catalog::newest_catalog;
+use crate::agents::vendor_json::read_as;
 pub(super) use catalog::options;
+use catalog::{newest_catalog, Catalog};
+use files::{AttachmentEntry, ClaudeSettings, OutputEntry};
 pub(super) use switch::{apply_live, has_switch_permission};
 
 /// The flag that hands Claude a settings layer for this launch alone.
@@ -38,10 +41,9 @@ const SETTINGS_FLAG: &str = "--settings";
 /// Claude's own user settings, where `/model` and `/effort` save their choice.
 const SETTINGS_FILE: &str = "settings.json";
 /// The settings keys `/model` and `/effort` save their choice under: the
-/// model, the per-model table, and the level inside it (or at the top level).
+/// model and the per-model table.
 const MODEL_KEY: &str = "model";
 const MODEL_SETTINGS_KEY: &str = "modelSettings";
-const EFFORT_LEVEL_KEY: &str = "effortLevel";
 /// The hook events that only report, by Claude's wire names - run async, so a
 /// hook never holds a turn up.
 /// `UserPromptSubmit` reports nothing new itself; its write is what makes the tab
@@ -186,14 +188,15 @@ fn newest_effort_set(lines: &str) -> Option<(String, u64)> {
         if !line.contains(EFFORT_SET_OUTPUT) {
             return None;
         }
-        let entry: serde_json::Value = serde_json::from_str(line).ok()?;
-        let output = entry.pointer("/message/content")?.as_str()?;
-        let level = output
+        let entry: OutputEntry = serde_json::from_str(line).ok()?;
+        let level = entry
+            .message
+            .content
             .strip_prefix(EFFORT_SET_OUTPUT)?
             .split([' ', '<'])
             .next()
             .filter(|level| !level.is_empty())?;
-        let set_at = timestamp_milliseconds(entry.get("timestamp")?.as_str()?)?;
+        let set_at = timestamp_milliseconds(&entry.timestamp)?;
         Some((level.to_string(), set_at))
     })
 }
@@ -260,8 +263,8 @@ fn hook_settings() -> Option<serde_json::Map<String, serde_json::Value>> {
 }
 
 /// Type the commands and wait for each to land; returns what now runs.
-pub(super) fn read_settings() -> Option<serde_json::Value> {
-    crate::util::read_json(&settings_file()?)
+fn read_settings() -> Option<ClaudeSettings> {
+    read_as(&settings_file()?)
 }
 
 fn newest_ultracode_entry(lines: &str) -> Option<&'static str> {
@@ -270,8 +273,8 @@ fn newest_ultracode_entry(lines: &str) -> Option<&'static str> {
         if !is_candidate {
             return None;
         }
-        let entry: serde_json::Value = serde_json::from_str(line).ok()?;
-        match entry.pointer("/attachment/type")?.as_str()? {
+        let entry: AttachmentEntry = serde_json::from_str(line).ok()?;
+        match entry.attachment.kind.as_str() {
             ULTRACODE_ENTER => Some(ULTRACODE_ENTER),
             ULTRACODE_EXIT => Some(ULTRACODE_EXIT),
             _ => None,
@@ -308,35 +311,16 @@ fn saved_effort(model: &str) -> Option<Saved> {
 /// to current models (measured on 2.1.302), so it only stands in for a model
 /// the catalog doesn't list.
 fn effort_for_model(
-    settings: &serde_json::Value,
-    catalog: Option<&serde_json::Value>,
+    settings: &ClaudeSettings,
+    catalog: Option<&Catalog>,
     model: &str,
 ) -> Option<String> {
-    let model_settings = settings.get(MODEL_SETTINGS_KEY);
-    let own_level = |id: &str| {
-        model_settings
-            .and_then(|models| models.get(id))
-            .and_then(|entry| entry.get(EFFORT_LEVEL_KEY))
-    };
-    own_level(model)
-        .or_else(|| own_level(without_context_variant(model)))
-        .or_else(|| catalog_default_effort(catalog?, without_context_variant(model)))
-        .or_else(|| settings.get(EFFORT_LEVEL_KEY))
-        .and_then(serde_json::Value::as_str)
+    settings
+        .own_level(model)
+        .or_else(|| settings.own_level(without_context_variant(model)))
+        .or_else(|| catalog?.default_effort(without_context_variant(model)))
+        .or(settings.effort_level.as_deref())
         .map(str::to_string)
-}
-
-/// The level the catalog says `model` starts at.
-fn catalog_default_effort<'a>(
-    catalog: &'a serde_json::Value,
-    model: &str,
-) -> Option<&'a serde_json::Value> {
-    catalog
-        .pointer("/catalog/config/models")?
-        .as_array()?
-        .iter()
-        .find(|entry| entry.get("id").and_then(serde_json::Value::as_str) == Some(model))?
-        .pointer("/runtime/default_effort")
 }
 
 /// `claude-opus-5-5[1m]` → `claude-opus-5-5`.

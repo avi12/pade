@@ -1,4 +1,5 @@
-use crate::agents::running_model::claude::catalog::model_option;
+use crate::agents::running_model::claude::catalog::{model_option, Catalog};
+use crate::agents::running_model::claude::files::ClaudeSettings;
 use crate::agents::running_model::claude::switch::{hold_open, revert_switch_keys};
 use crate::agents::running_model::claude::{
     effort_for_model, merge_settings, newest_effort_set, newest_ultracode_entry, ULTRACODE_ENTER,
@@ -107,7 +108,7 @@ fn reads_a_catalog_model_with_its_labelled_effort_ladder() {
             { "id": "xhigh", "name": "Extra" }
         ] }
     });
-    let option = model_option(&model).expect("an option");
+    let option = model_option(&serde_json::from_value(model).expect("a model"));
     let labels: Vec<_> = option
         .efforts
         .iter()
@@ -118,12 +119,16 @@ fn reads_a_catalog_model_with_its_labelled_effort_ladder() {
     assert_eq!(option.recommended_effort.as_deref(), Some("medium"));
 }
 
+fn settings_of(json: serde_json::Value) -> ClaudeSettings {
+    serde_json::from_value(json).expect("settings")
+}
+
 #[test]
 fn a_models_own_level_outranks_the_global_one() {
-    let settings = serde_json::json!({
+    let settings = settings_of(serde_json::json!({
         "effortLevel": "xhigh",
         "modelSettings": { "claude-opus-5": { "effortLevel": "high" } }
-    });
+    }));
     assert_eq!(
         effort_for_model(&settings, None, "claude-opus-5").as_deref(),
         Some("high")
@@ -136,14 +141,17 @@ fn a_models_own_level_outranks_the_global_one() {
 
 #[test]
 fn a_catalog_model_without_its_own_level_runs_at_the_catalog_default() {
-    let settings = serde_json::json!({
+    let settings = settings_of(serde_json::json!({
         "effortLevel": "xhigh",
         "modelSettings": { "claude-opus-5-5": { "effortLevel": "high" } }
-    });
-    let catalog = serde_json::json!({ "catalog": { "config": { "models": [
-        { "id": "claude-opus-5-5", "runtime": { "default_effort": "medium" } },
-        { "id": "claude-sonnet-5-5", "runtime": { "default_effort": "medium" } }
-    ] } } });
+    }));
+    let catalog: Catalog = serde_json::from_value(serde_json::json!({ "catalog": { "config": {
+        "models": [
+            { "id": "claude-opus-5-5", "runtime": { "default_effort": "medium" } },
+            { "id": "claude-sonnet-5-5", "runtime": { "default_effort": "medium" } }
+        ]
+    } } }))
+    .expect("a catalog");
     let effort = |model: &str| effort_for_model(&settings, Some(&catalog), model);
     assert_eq!(effort("claude-sonnet-5-5").as_deref(), Some("medium"));
     assert_eq!(effort("claude-sonnet-5-5[1m]").as_deref(), Some("medium"));
@@ -153,10 +161,10 @@ fn a_catalog_model_without_its_own_level_runs_at_the_catalog_default() {
 
 #[test]
 fn a_context_variant_shares_its_models_level() {
-    let settings = serde_json::json!({
+    let settings = settings_of(serde_json::json!({
         "effortLevel": "xhigh",
         "modelSettings": { "claude-opus-5-5": { "effortLevel": "medium" } }
-    });
+    }));
     assert_eq!(
         effort_for_model(&settings, None, "claude-opus-5-5[1m]").as_deref(),
         Some("medium")

@@ -14,6 +14,7 @@
 //!
 //! Measured against Codex 0.161.
 
+use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 
@@ -21,6 +22,7 @@ use crate::agents::running_model::{
     hook_command, modified_milliseconds, newer, read_session_state, timestamp_milliseconds,
     EffortOption, HookShell, ModelOption, RunningModel, Saved,
 };
+use crate::agents::vendor_json::{lenient, lenient_list, read_as};
 
 const CONFIG_FLAG: &str = "-c";
 const SETTINGS_FILE: &str = "config.toml";
@@ -121,10 +123,7 @@ pub(super) fn options() -> Vec<ModelOption> {
     let Some(catalog) = read_models_cache() else {
         return Vec::new();
     };
-    let Some(models) = catalog.get("models").and_then(serde_json::Value::as_array) else {
-        return Vec::new();
-    };
-    models.iter().filter_map(model_option).collect()
+    catalog.models.iter().filter_map(model_option).collect()
 }
 
 /// Codex keeps its settings directly in its home folder.
@@ -201,21 +200,53 @@ fn newest_turn_in(lines: &str) -> Option<Turn> {
     lines.lines().rev().find_map(turn_from_line)
 }
 
+/// One rollout line, as far as a turn needs it.
+#[derive(Debug, Deserialize)]
+struct RolloutLine {
+    #[serde(rename = "type")]
+    kind: String,
+    #[serde(default, deserialize_with = "lenient")]
+    timestamp: Option<String>,
+    #[serde(default, deserialize_with = "lenient")]
+    payload: Option<TurnContext>,
+}
+
+#[derive(Debug, Deserialize)]
+struct TurnContext {
+    model: String,
+    #[serde(default, deserialize_with = "lenient")]
+    effort: Option<String>,
+    #[serde(default, deserialize_with = "lenient")]
+    collaboration_mode: Option<CollaborationMode>,
+}
+
+#[derive(Debug, Deserialize)]
+struct CollaborationMode {
+    #[serde(default, deserialize_with = "lenient")]
+    settings: Option<CollaborationSettings>,
+}
+
+#[derive(Debug, Deserialize)]
+struct CollaborationSettings {
+    #[serde(default, deserialize_with = "lenient")]
+    reasoning_effort: Option<String>,
+}
+
 /// The turn one rollout line describes, when it is a `turn_context` line.
 fn turn_from_line(line: &str) -> Option<Turn> {
-    let entry: serde_json::Value = serde_json::from_str(line).ok()?;
-    let is_turn_context = entry.get("type")?.as_str()? == TURN_CONTEXT;
+    let entry: RolloutLine = serde_json::from_str(line).ok()?;
+    let is_turn_context = entry.kind == TURN_CONTEXT;
     if !is_turn_context {
         return None;
     }
-    let payload = entry.get("payload")?;
-    let text = |pointer: &str| payload.pointer(pointer).and_then(serde_json::Value::as_str);
+    let payload = entry.payload?;
+    let collaboration_effort = payload
+        .collaboration_mode
+        .and_then(|mode| mode.settings?.reasoning_effort);
     Some(Turn {
-        model: text("/model")?.to_string(),
-        effort: text("/effort")
-            .or_else(|| text("/collaboration_mode/settings/reasoning_effort"))
-            .map(str::to_string),
-        time: timestamp_milliseconds(entry.get("timestamp")?.as_str()?)?,
+        model: payload.model,
+        effort: payload.effort.or(collaboration_effort),
+        time: timestamp_milliseconds(&entry.timestamp?)?,
     })
 }
 
@@ -233,55 +264,73 @@ fn saved_settings() -> SavedSettings {
     let Some(saved_at) = modified_milliseconds(&path) else {
         return SavedSettings::default();
     };
-    let Some(config) = read_toml(&path) else {
+    let Some(config) = read_config(&path) else {
         return SavedSettings::default();
     };
-    let saved = |key: &str| {
-        Some(Saved {
-            value: config.get(key)?.as_str()?.to_string(),
-            saved_at,
-        })
-    };
+    let saved = |value: Option<String>| value.map(|value| Saved { value, saved_at });
     SavedSettings {
-        model: saved(MODEL_KEY),
-        effort: saved(EFFORT_KEY),
+        model: saved(config.model),
+        effort: saved(config.model_reasoning_effort),
     }
 }
 
-fn read_toml(path: &Path) -> Option<toml::Table> {
-    std::fs::read_to_string(path).ok()?.parse().ok()
+/// What PADE reads of `config.toml`.
+#[derive(Debug, Deserialize)]
+struct CodexConfig {
+    #[serde(default, deserialize_with = "lenient")]
+    model: Option<String>,
+    #[serde(default, deserialize_with = "lenient")]
+    model_reasoning_effort: Option<String>,
 }
 
-fn read_models_cache() -> Option<serde_json::Value> {
-    crate::util::read_json(&settings_directory()?.join(MODELS_CACHE_FILE))
+fn read_config(path: &Path) -> Option<CodexConfig> {
+    toml::from_str(&std::fs::read_to_string(path).ok()?).ok()
 }
 
-fn model_option(model: &serde_json::Value) -> Option<ModelOption> {
-    let text = |key: &str| model.get(key).and_then(serde_json::Value::as_str);
-    let is_listed = text("visibility") == Some(LISTED_VISIBILITY);
+/// Codex's cached catalog file.
+#[derive(Debug, Deserialize)]
+struct ModelsCache {
+    #[serde(default, deserialize_with = "lenient_list")]
+    models: Vec<CachedModel>,
+}
+
+#[derive(Debug, Deserialize)]
+struct CachedModel {
+    #[serde(default, deserialize_with = "lenient")]
+    visibility: Option<String>,
+    slug: String,
+    #[serde(default, deserialize_with = "lenient")]
+    display_name: Option<String>,
+    #[serde(default, deserialize_with = "lenient")]
+    default_reasoning_level: Option<String>,
+    #[serde(default, deserialize_with = "lenient_list")]
+    supported_reasoning_levels: Vec<ReasoningLevel>,
+}
+
+#[derive(Debug, Deserialize)]
+struct ReasoningLevel {
+    effort: String,
+}
+
+fn read_models_cache() -> Option<ModelsCache> {
+    read_as(&settings_directory()?.join(MODELS_CACHE_FILE))
+}
+
+fn model_option(model: &CachedModel) -> Option<ModelOption> {
+    let is_listed = model.visibility.as_deref() == Some(LISTED_VISIBILITY);
     if !is_listed {
         return None;
     }
-    let id = text("slug")?;
     Some(ModelOption {
-        id: id.to_string(),
-        name: text("display_name").unwrap_or(id).to_string(),
-        efforts: supported_efforts(model),
-        recommended_effort: text("default_reasoning_level").map(str::to_string),
+        id: model.slug.clone(),
+        name: model.display_name.as_ref().unwrap_or(&model.slug).clone(),
+        efforts: model
+            .supported_reasoning_levels
+            .iter()
+            .map(|level| EffortOption::plain(&level.effort))
+            .collect(),
+        recommended_effort: model.default_reasoning_level.clone(),
     })
-}
-
-fn supported_efforts(model: &serde_json::Value) -> Vec<EffortOption> {
-    let Some(levels) = model
-        .get("supported_reasoning_levels")
-        .and_then(serde_json::Value::as_array)
-    else {
-        return Vec::new();
-    };
-    levels
-        .iter()
-        .filter_map(|level| level.get("effort")?.as_str().map(EffortOption::plain))
-        .collect()
 }
 
 #[cfg(test)]
@@ -296,7 +345,8 @@ mod tests {
             "supported_reasoning_levels": [{ "effort": "low" }, { "effort": "ultra" }]
         });
         let hidden = serde_json::json!({ "slug": "gpt-reserve", "visibility": "hide" });
-        let option = model_option(&listed).expect("a listed model");
+        let parsed = |json| serde_json::from_value(json).expect("a cached model");
+        let option = model_option(&parsed(listed)).expect("a listed model");
         let levels: Vec<_> = option
             .efforts
             .iter()
@@ -305,7 +355,7 @@ mod tests {
         assert_eq!(option.name, "GPT-5.6-Terra");
         assert_eq!(levels, ["low", "ultra"]);
         assert_eq!(option.recommended_effort.as_deref(), Some("medium"));
-        assert!(model_option(&hidden).is_none());
+        assert!(model_option(&parsed(hidden)).is_none());
     }
 
     #[test]

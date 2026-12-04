@@ -16,12 +16,14 @@
 //! sent, so that is when the tab follows; before the first prompt the
 //! configured model stands in. Measured against `OpenCode` 1.18.33.
 
+use serde::Deserialize;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use crate::agents::running_model::{
     pacing_control, read_session_state, state_file, EffortOption, ModelOption, RunningModel,
 };
-use crate::util::read_json;
+use crate::agents::vendor_json::{lenient, lenient_list, read_as, Lenient};
 
 const CONFIG_CONTENT_VARIABLE: &str = "OPENCODE_CONFIG_CONTENT";
 const STATE_FILE_VARIABLE: &str = "PADE_MODEL_STATE_FILE";
@@ -30,9 +32,6 @@ const PLUGIN_FILE: &str = "pade-model.js";
 const CONFIG_FILE: &str = "opencode.json";
 /// The reasoning-option kind whose values are effort levels.
 const EFFORT_OPTION_KIND: &str = "effort";
-/// The picker lists whose models the user reaches for, in the order to offer
-/// them.
-const PICKER_LISTS: [&str; 2] = ["favorite", "recent"];
 
 /// Records the session's model and variant in PADE's state-file shape.
 /// `default` is the "no variant chosen" value.
@@ -152,17 +151,18 @@ pub(super) fn options() -> Vec<ModelOption> {
     let Some(home) = crate::util::home_directory() else {
         return Vec::new();
     };
-    let picker_state = read_json(
+    let picker_state: Option<PickerState> = read_as(
         &home
             .join(".local")
             .join("state")
             .join("opencode")
             .join("model.json"),
     );
-    let catalog = read_json(&home.join(".cache").join("opencode").join("models.json"));
+    let catalog: Option<Catalog> =
+        read_as(&home.join(".cache").join("opencode").join("models.json"));
 
     let mut ids: Vec<String> = configured_model_id().into_iter().collect();
-    for id in picker_model_ids(picker_state.as_ref()) {
+    for id in picker_state.map_or_default(picker_model_ids) {
         if !ids.contains(&id) {
             ids.push(id);
         }
@@ -218,41 +218,86 @@ fn configured_model_id() -> Option<String> {
         .join(".config")
         .join("opencode")
         .join(CONFIG_FILE);
-    let config = read_json(&path)?;
-    Some(config.get("model")?.as_str()?.to_string())
+    read_as::<UserConfig>(&path).map(|config| config.model)
+}
+
+/// What PADE reads of the user's `opencode.json`.
+#[derive(Debug, Deserialize)]
+struct UserConfig {
+    model: String,
+}
+
+/// The picker state `OpenCode` saves.
+#[derive(Debug, Deserialize)]
+struct PickerState {
+    #[serde(default, deserialize_with = "lenient_list")]
+    favorite: Vec<PickedModel>,
+    #[serde(default, deserialize_with = "lenient_list")]
+    recent: Vec<PickedModel>,
+}
+
+#[derive(Debug, Deserialize)]
+struct PickedModel {
+    #[serde(rename = "providerID")]
+    provider_id: String,
+    #[serde(rename = "modelID")]
+    model_id: String,
+}
+
+/// The models.dev catalog: providers by id.
+type Catalog = HashMap<String, Lenient<CatalogProvider>>;
+
+#[derive(Debug, Deserialize)]
+struct CatalogProvider {
+    #[serde(default, deserialize_with = "lenient")]
+    models: Option<HashMap<String, Lenient<CatalogModel>>>,
+}
+
+#[derive(Debug, Deserialize)]
+struct CatalogModel {
+    #[serde(default, deserialize_with = "lenient")]
+    name: Option<String>,
+    #[serde(default, deserialize_with = "lenient_list")]
+    reasoning_options: Vec<ReasoningOption>,
+}
+
+#[derive(Debug, Deserialize)]
+struct ReasoningOption {
+    #[serde(rename = "type", default, deserialize_with = "lenient")]
+    kind: Option<String>,
+    #[serde(default, deserialize_with = "lenient_list")]
+    values: Vec<String>,
 }
 
 /// `provider/model` ids from the picker's favourites, then its recents.
-fn picker_model_ids(picker_state: Option<&serde_json::Value>) -> Vec<String> {
-    let Some(picker_state) = picker_state else {
-        return Vec::new();
+fn picker_model_ids(picker_state: PickerState) -> Vec<String> {
+    picker_state
+        .favorite
+        .into_iter()
+        .chain(picker_state.recent)
+        .map(|picked| format!("{}/{}", picked.provider_id, picked.model_id))
+        .collect()
+}
+
+fn catalog_model<'catalog>(catalog: &'catalog Catalog, id: &str) -> Option<&'catalog CatalogModel> {
+    let (provider, model) = id.split_once('/')?;
+    let Lenient::Known(provider) = catalog.get(provider)? else {
+        return None;
     };
-    let mut ids = Vec::new();
-    for list in PICKER_LISTS {
-        let Some(entries) = picker_state.get(list).and_then(serde_json::Value::as_array) else {
-            continue;
-        };
-        for entry in entries {
-            let provider = entry.get("providerID").and_then(serde_json::Value::as_str);
-            let model = entry.get("modelID").and_then(serde_json::Value::as_str);
-            if let (Some(provider), Some(model)) = (provider, model) {
-                ids.push(format!("{provider}/{model}"));
-            }
-        }
+    match provider.models.as_ref()?.get(model)? {
+        Lenient::Known(entry) => Some(entry),
+        Lenient::Other(_) => None,
     }
-    ids
 }
 
 /// A `provider/model` id with its name and effort levels from the catalog,
 /// or bare when the catalog doesn't know it.
-fn describe(id: &str, catalog: Option<&serde_json::Value>) -> ModelOption {
-    let entry = id
-        .split_once('/')
-        .and_then(|(provider, model)| catalog?.get(provider)?.get("models")?.get(model));
+fn describe(id: &str, catalog: Option<&Catalog>) -> ModelOption {
+    let entry = catalog.and_then(|catalog| catalog_model(catalog, id));
     ModelOption {
         id: id.to_string(),
         name: entry
-            .and_then(|entry| entry.get("name")?.as_str())
+            .and_then(|entry| entry.name.as_deref())
             .unwrap_or(id)
             .to_string(),
         efforts: entry.map_or_default(effort_levels),
@@ -261,27 +306,18 @@ fn describe(id: &str, catalog: Option<&serde_json::Value>) -> ModelOption {
 }
 
 /// The values of a catalog entry's effort-kind reasoning option.
-fn effort_levels(entry: &serde_json::Value) -> Vec<EffortOption> {
-    let Some(options) = entry
-        .get("reasoning_options")
-        .and_then(serde_json::Value::as_array)
-    else {
-        return Vec::new();
-    };
-    let effort_option = options.iter().find(|option| {
-        option.get("type").and_then(serde_json::Value::as_str) == Some(EFFORT_OPTION_KIND)
-    });
-    let Some(values) = effort_option
-        .and_then(|option| option.get("values"))
-        .and_then(serde_json::Value::as_array)
-    else {
-        return Vec::new();
-    };
-    values
+fn effort_levels(entry: &CatalogModel) -> Vec<EffortOption> {
+    let effort_option = entry
+        .reasoning_options
         .iter()
-        .filter_map(serde_json::Value::as_str)
-        .map(EffortOption::plain)
-        .collect()
+        .find(|option| option.kind.as_deref() == Some(EFFORT_OPTION_KIND));
+    effort_option.map_or_default(|option| {
+        option
+            .values
+            .iter()
+            .map(|value| EffortOption::plain(value))
+            .collect()
+    })
 }
 
 #[cfg(test)]
