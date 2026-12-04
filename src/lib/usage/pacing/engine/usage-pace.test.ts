@@ -12,6 +12,7 @@ import {
   isOutOfRoom,
   lastPacedReset,
   paceForecasts,
+  pastTargetRate,
   projectedRate,
   reportedPacedKinds,
   slowRestUntil,
@@ -759,5 +760,39 @@ describe("slowRestUntil", () => {
         now: NOW
       })
     ).toBe(NOW + 3 * MINUTE_MS);
+  });
+});
+
+describe("pastTargetRate", () => {
+  function rate({ utilization, daily = null }: { utilization: number; daily?: number | null }) {
+    return pastTargetRate({
+      window: {
+        key: "seven_day",
+        kind: UsageWindowKind.enum.weekly,
+        label: "Weekly",
+        utilization,
+        budget: 95,
+        resetsAt: new Date(NOW + HOUR_MS).toISOString()
+      },
+      daily,
+      now: NOW
+    });
+  }
+
+  it("judges a week past its target by its last day while nothing is measured", () => {
+    expect(
+      rate({
+        utilization: 98,
+        daily: 2 / HOUR_MS
+      })
+    ).toBe(2 / HOUR_MS);
+  });
+
+  it("falls back to the week's average without a day of readings", () => {
+    expect(rate({ utilization: 98 })).toBeGreaterThan(0);
+  });
+
+  it("says nothing under the target", () => {
+    expect(rate({ utilization: 90 })).toBeNull();
   });
 });

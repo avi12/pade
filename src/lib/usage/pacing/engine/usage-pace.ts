@@ -268,6 +268,22 @@ export function dailyRate(readings: readonly UsageSample[]) {
  *  counts at once, up to this many times what the account measures. */
 const MAXIMUM_PROJECTED_RISE = 3;
 
+/** The pace to judge a week already past its target by while none is measured -
+ *  its last day's, else its average so far. Whole-percent readings can sit still
+ *  for hours near the end of a week, and holding no one until one ticks lets
+ *  every session run on past the target. Null for any other window. */
+export function pastTargetRate({ window, daily, now }: { window: UsageWindow; daily: number | null; now: number }) {
+  const resetAt = usageResetTime(window.resetsAt);
+  const target = window.budget ?? DEFAULT_WEEKLY_TARGET_PERCENTAGE;
+  const isPastTarget = window.kind === "weekly" && window.utilization >= target && Number.isFinite(resetAt);
+  if (!isPastTarget) {
+    return null;
+  }
+
+  const elapsed = Math.max(MINIMUM_RATE_SPAN_MS, now - (resetAt - WEEKLY_WINDOW_MS));
+  return daily ?? window.utilization / elapsed;
+}
+
 /** An account's pace as its agents run now: the measured burn, raised to what
  *  the sessions working now would spend at the burn per unit of load measured
  *  last (`ratePerLoad`), at most `MAXIMUM_PROJECTED_RISE` times the measured

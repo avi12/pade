@@ -107,6 +107,7 @@ import {
   lastPacedReset,
   MINIMUM_RATE_SPAN_MS,
   paceForecasts,
+  pastTargetRate,
   projectedRate,
   RATE_HISTORY_MS,
   slowRestUntil,
@@ -879,10 +880,23 @@ export function createUsagePacing(host: PacingHost) {
   // sessions run now (`projectedRate`). Right after a step only the measured burn
   // counts, so the step shows in the readings before the next one.
   function paceOf({ accountKey, window }: { accountKey: string; window: UsageWindow }) {
-    const measured = liveRate({
-      accountKey,
-      window
-    });
+    const measured =
+      liveRate({
+        accountKey,
+        window
+      }) ??
+      pastTargetRate({
+        window,
+        daily: dailyRate(
+          dailyReadings.get(
+            sampleKey({
+              accountKey,
+              window
+            })
+          ) ?? []
+        ),
+        now: Date.now()
+      });
     const isSettling = Date.now() - (steppedAt.get(accountKey) ?? 0) < MINIMUM_RATE_SPAN_MS;
     if (isSettling) {
       return measured;
