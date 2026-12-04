@@ -5,6 +5,7 @@
 
 use std::io::Read;
 
+use crate::agents::running_model::hook_report::HookReport;
 use crate::agents::running_model::state::{fold, read_state, state_file, write_json};
 use crate::agents::running_model::{claude, hook_sink, pacing_control, CONVERSATION_VARIABLE};
 use crate::util::now_milliseconds;
@@ -34,7 +35,8 @@ fn record_hook_report() -> Result<(), String> {
     let report = read_hook_report()?;
     let conversation_id = reporting_conversation(&report).ok_or("the report names no session")?;
 
-    match hook_event(&report) {
+    // Some events are questions to answer, not reports.
+    match report.hook_event_name.as_deref() {
         Some(claude::PRE_MODEL_SWITCH) => {
             answer_model_switch_request(&conversation_id);
             return Ok(());
@@ -55,7 +57,7 @@ fn record_hook_report() -> Result<(), String> {
     write_json(&path, &next).map_err(|error| error.to_string())
 }
 
-fn read_hook_report() -> Result<serde_json::Value, String> {
+fn read_hook_report() -> Result<HookReport, String> {
     let mut stdin = String::new();
     std::io::stdin()
         .read_to_string(&mut stdin)
@@ -65,17 +67,10 @@ fn read_hook_report() -> Result<serde_json::Value, String> {
 
 /// PADE's conversation id from the environment, else the agent's own session id
 /// from the report.
-fn reporting_conversation(report: &serde_json::Value) -> Option<String> {
+fn reporting_conversation(report: &HookReport) -> Option<String> {
     std::env::var(CONVERSATION_VARIABLE)
         .ok()
-        .or_else(|| report.get("session_id")?.as_str().map(str::to_string))
-}
-
-/// The event a hook report is for - some are questions to answer, not reports.
-fn hook_event(report: &serde_json::Value) -> Option<&str> {
-    report
-        .get("hook_event_name")
-        .and_then(serde_json::Value::as_str)
+        .or_else(|| report.session_id.clone())
 }
 
 /// PADE answers only for a switch it started itself; any other one gets

@@ -29,7 +29,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+use crate::agents::boundary::AgentCommand;
 use crate::agents::ID_CLAUDE;
+use crate::util::validated::Identifier;
 use crate::util::{json_string_field, newest_in_tail};
 
 /// The live model catalog. Public, unauthenticated JSON: provider → model id →
@@ -167,11 +169,12 @@ pub(crate) struct TurnProfile {
 /// for it. Off the UI thread: it reads a file and may make a network call.
 #[tauri::command]
 pub(crate) async fn agent_session_context(
-    command: String,
-    conversation_id: Option<String>,
+    command: AgentCommand,
+    conversation_id: Option<Identifier>,
 ) -> Option<SessionContext> {
     tauri::async_runtime::spawn_blocking(move || {
-        let log = claude_session_log(&command, conversation_id.as_deref())?;
+        let conversation_id = conversation_id.as_ref().map(Identifier::as_str);
+        let log = claude_session_log(command.as_str(), conversation_id)?;
         Some(SessionContext {
             used_tokens: newest_in_tail(&log, newest_occupied_in),
             window_tokens: first_model_field(&log).and_then(|model| window_for_model(&model)),
@@ -187,11 +190,12 @@ pub(crate) async fn agent_session_context(
 /// successor after clearing it here. Off the UI thread: it reads the log.
 #[tauri::command]
 pub(crate) async fn agent_session_goal(
-    command: String,
-    conversation_id: Option<String>,
+    command: AgentCommand,
+    conversation_id: Option<Identifier>,
 ) -> Option<String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let log = claude_session_log(&command, conversation_id.as_deref())?;
+        let conversation_id = conversation_id.as_ref().map(Identifier::as_str);
+        let log = claude_session_log(command.as_str(), conversation_id)?;
         newest_goal_in(&std::fs::read_to_string(log).ok()?)
     })
     .await

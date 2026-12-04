@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use crate::agents::running_model::is_plain_id;
 use crate::agents::running_model::pacing_control::control_file;
 use crate::util::now_milliseconds;
+use crate::util::validated::Identifier;
 
 /// One kind of note the hook leaves.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -62,12 +63,12 @@ impl HookNote {
     }
 
     /// When the note was last left (epoch ms), off the UI thread: it reads a file.
-    async fn read(self, conversation_id: String) -> Option<u64> {
-        if !is_plain_id(&conversation_id) {
+    async fn read(self, conversation_id: Identifier) -> Option<u64> {
+        if !is_plain_id(conversation_id.as_str()) {
             return None;
         }
         tauri::async_runtime::spawn_blocking(move || {
-            std::fs::read_to_string(self.file(&conversation_id)?)
+            std::fs::read_to_string(self.file(conversation_id.as_str())?)
                 .ok()?
                 .trim()
                 .parse()
@@ -83,7 +84,7 @@ impl HookNote {
 /// (epoch ms), or `None` when it hasn't since the stop was written - usage
 /// pacing's cue to stop the session through its terminal instead.
 #[tauri::command]
-pub(crate) async fn agent_pacing_stop_seen(conversation_id: String) -> Option<u64> {
+pub(crate) async fn agent_pacing_stop_seen(conversation_id: Identifier) -> Option<u64> {
     HookNote::StopSeen.read(conversation_id).await
 }
 
@@ -91,6 +92,6 @@ pub(crate) async fn agent_pacing_stop_seen(conversation_id: String) -> Option<u6
 /// `None` when it never has - usage pacing's cue to tell an agent that ended
 /// its turn over the refusal to carry on.
 #[tauri::command]
-pub(crate) async fn agent_pacing_spawn_refused(conversation_id: String) -> Option<u64> {
+pub(crate) async fn agent_pacing_spawn_refused(conversation_id: Identifier) -> Option<u64> {
     HookNote::SpawnRefused.read(conversation_id).await
 }

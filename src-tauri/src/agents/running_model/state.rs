@@ -6,6 +6,7 @@
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
+use crate::agents::running_model::hook_report::HookReport;
 use crate::agents::running_model::ModelChoice;
 use crate::util::now_milliseconds;
 
@@ -19,10 +20,12 @@ pub(super) const PARTIAL_STATE_EXTENSION: &str = "json.partial";
 /// Fold one hook report into a session's state. The fields are the ones Claude
 /// and Codex hooks share: `model` (or `to_model` on a model switch), an
 /// `effort.level`, and the `transcript_path`.
-pub(super) fn fold(state: SessionState, report: &serde_json::Value, now: u64) -> SessionState {
-    let text = |pointer: &str| report.pointer(pointer).and_then(serde_json::Value::as_str);
-    let reported_model = text("/to_model").or_else(|| text("/model"));
-    let reported_effort = text("/effort/level");
+pub(super) fn fold(state: SessionState, report: &HookReport, now: u64) -> SessionState {
+    let reported_model = report.to_model.as_deref().or(report.model.as_deref());
+    let reported_effort = report
+        .effort
+        .as_ref()
+        .and_then(|effort| effort.level.as_deref());
 
     let mut next = state;
     // Only a different model is a switch: re-reporting the same one (every
@@ -37,11 +40,11 @@ pub(super) fn fold(state: SessionState, report: &serde_json::Value, now: u64) ->
         next.effort = Some(effort.to_string());
         next.effort_at = now;
     }
-    if let Some(transcript) = text("/transcript_path") {
-        next.transcript = Some(transcript.to_string());
+    if let Some(transcript) = &report.transcript_path {
+        next.transcript = Some(transcript.clone());
     }
-    if let Some(agent_session) = text("/session_id") {
-        next.agent_session = Some(agent_session.to_string());
+    if let Some(agent_session) = &report.session_id {
+        next.agent_session = Some(agent_session.clone());
     }
     next
 }

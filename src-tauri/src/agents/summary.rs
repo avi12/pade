@@ -8,8 +8,10 @@
 //! re-summarizes every working session about every 30 seconds, so a busy day
 //! spends it; Copilot then stands aside for a while and the agent CLI answers.
 
+use crate::agents::boundary::AgentCommand;
 use crate::agents::naming::{first_agent_reply, readable_transcript, tail};
 use crate::agents::session_context::session_links;
+use crate::util::validated::Identifier;
 
 /// Below this much readable conversation there is nothing worth summarizing.
 const MINIMUM_SUMMARY_INPUT_LENGTH: usize = 80;
@@ -37,15 +39,19 @@ const LINE_MARKERS: &[&str] = &["### ", "## ", "# ", "- ", "* "];
 #[tauri::command]
 pub(crate) async fn session_summarize(
     window: tauri::WebviewWindow,
-    id: String,
-    agent: String,
-    conversation_id: Option<String>,
+    id: Identifier,
+    agent: AgentCommand,
+    conversation_id: Option<Identifier>,
     host: tauri::State<'_, crate::terminal::pty_host::client::HostClient>,
 ) -> Result<Option<String>, String> {
-    let transcript = crate::terminal::pty::transcript_of(&host, window.label(), &id).await?;
+    let transcript =
+        crate::terminal::pty::transcript_of(&host, window.label(), id.as_str()).await?;
     Ok(tauri::async_runtime::spawn_blocking(move || {
-        let links = conversation_id.as_deref().map_or_default(session_links);
-        session_summary(&transcript, &agent, &links)
+        let links = conversation_id
+            .as_ref()
+            .map(Identifier::as_str)
+            .map_or_default(session_links);
+        session_summary(&transcript, agent.as_str(), &links)
     })
     .await
     .ok()

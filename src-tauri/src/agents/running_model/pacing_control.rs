@@ -45,9 +45,13 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::Duration;
 
+use crate::agents::boundary::{AgentCommand, ModelId};
+use crate::agents::running_model::hook_report::HookReport;
 use crate::agents::running_model::{is_plain_id, write_json};
 use crate::agents::{ID_CLAUDE, ID_OPENCODE};
 use crate::util::now_milliseconds;
+use crate::util::validated::Identifier;
+use answer::{PermissionDecision, PreToolUseAnswer, ToolAnswer};
 
 /// PADE's data subfolder holding one control file per paced session. A new
 /// name: an `OpenCode` session launched before the file grew its parts still
@@ -87,6 +91,11 @@ const MAXIMUM_REST_HOLD: Duration = Duration::from_secs(MAXIMUM_REST_HOLD_SECOND
 pub(crate) struct EpochMilliseconds(u64);
 
 impl EpochMilliseconds {
+    /// The moment as a bare count, for comparing with file and log stamps.
+    pub(crate) fn milliseconds(self) -> u64 {
+        self.0
+    }
+
     fn now() -> Self {
         Self(now_milliseconds())
     }
@@ -130,10 +139,10 @@ static CONTROL_WRITES: Mutex<()> = Mutex::new(());
 #[serde(rename_all = "camelCase")]
 pub(crate) struct SubagentCapRequest {
     /// The model a subagent runs when it asks for nothing the cap allows.
-    model: String,
+    model: ModelId,
     /// Every model a subagent may keep when it asks for it - the cap's own and
     /// the cheaper ones.
-    allowed_models: Vec<String>,
+    allowed_models: Vec<ModelId>,
 }
 
 /// One running subagent's step, keyed by the agent's own subagent id.
@@ -229,24 +238,25 @@ impl PacingControl {
 /// file.
 #[tauri::command]
 pub(crate) async fn agent_set_pacing_control(
-    command: String,
-    conversation_id: String,
+    command: AgentCommand,
+    conversation_id: Identifier,
     part: ControlPart,
 ) -> Result<(), String> {
-    if !is_plain_id(&conversation_id) {
+    if !is_plain_id(conversation_id.as_str()) {
         return Err("that conversation id isn't valid".into());
     }
     tauri::async_runtime::spawn_blocking(move || {
-        let path = control_file(&conversation_id).ok_or("no PADE data directory")?;
+        let conversation_id = conversation_id.as_str();
+        let path = control_file(conversation_id).ok_or("no PADE data directory")?;
         let _guard = CONTROL_WRITES
             .lock()
             .map_err(|_| "the pacing control lock is poisoned")?;
-        let next = read_control(&conversation_id)
+        let next = read_control(conversation_id)
             .unwrap_or_default()
-            .with_part(&command, part);
+            .with_part(command.as_str(), part);
         let is_resumed = !next.is_stopped && next.rest_until.is_none();
         if is_resumed {
-            HookNote::StopSeen.forget(&conversation_id);
+            HookNote::StopSeen.forget(conversation_id);
         }
         if next.is_empty() {
             return match std::fs::remove_file(&path) {
@@ -262,52 +272,19 @@ pub(crate) async fn agent_set_pacing_control(
     .map_err(|error| error.to_string())?
 }
 
-/// What the sink does with one tool call: hold it, then answer (or say
-/// nothing, which lets the call run as asked).
-#[derive(Debug, Clone, PartialEq)]
-pub(super) struct ToolAnswer {
-    hold: Option<Duration>,
-    answer: Option<serde_json::Value>,
-}
-
-impl ToolAnswer {
-    const RUN_AS_ASKED: Self = Self {
-        hold: None,
-        answer: None,
-    };
-
-    /// The reason the call is refused, when it is.
-    fn denial(&self) -> Option<&str> {
-        let output = self.answer.as_ref()?.get("hookSpecificOutput")?;
-        (output.get("permissionDecision")? == "deny")
-            .then(|| output.get("permissionDecisionReason")?.as_str())
-            .flatten()
-    }
-
-    fn deny(reason: &str) -> Self {
-        Self {
-            hold: None,
-            answer: Some(pre_tool_use_answer(serde_json::json!({
-                "permissionDecision": "deny",
-                "permissionDecisionReason": reason
-            }))),
-        }
-    }
-}
-
 /// Answer Claude's `PreToolUse` for any tool, from the session's main thread
 /// or one of its subagents. The no-op path - no control file - reads one
 /// missing file and returns.
-pub(super) fn answer_tool_use(conversation_id: &str, report: &serde_json::Value) {
+pub(super) fn answer_tool_use(conversation_id: &str, report: &HookReport) {
     let Some(first) = read_control(conversation_id) else {
         return;
     };
-    if first.is_holding(&tool_name(report), EpochMilliseconds::now()) {
+    if first.is_holding(tool_name(report), EpochMilliseconds::now()) {
         HookNote::StopSeen.stamp(conversation_id);
     }
     let Some(control) = hold_through_rest(
         first,
-        &tool_name(report),
+        tool_name(report),
         &mut RestClock {
             now: EpochMilliseconds::now,
             pause: std::thread::sleep,
@@ -332,8 +309,12 @@ pub(super) fn answer_tool_use(conversation_id: &str, report: &serde_json::Value)
     if let Some(hold) = decision.hold {
         std::thread::sleep(hold);
     }
-    if let Some(answer) = decision.answer {
-        println!("{answer}");
+    let Some(answer) = decision.answer else {
+        return;
+    };
+    match serde_json::to_string(&answer) {
+        Ok(text) => println!("{text}"),
+        Err(error) => eprintln!("pade: could not answer the tool call: {error}"),
     }
 }
 
@@ -372,14 +353,12 @@ fn hold_through_rest(
 /// Whether the call comes from a subagent still running a model its session's
 /// cap no longer allows - one that started before pacing stepped the session
 /// down. Read only while a cap stands, off the subagent's transcript tail.
-fn runs_above_cap(control: &PacingControl, report: &serde_json::Value) -> bool {
+fn runs_above_cap(control: &PacingControl, report: &HookReport) -> bool {
     let Some(cap) = control.cap.as_ref() else {
         return false;
     };
-    let subagent = report.get("agent_id").and_then(serde_json::Value::as_str);
-    let log = report
-        .get("transcript_path")
-        .and_then(serde_json::Value::as_str);
+    let subagent = report.agent_id.as_deref();
+    let log = report.transcript_path.as_deref();
     let Some((subagent, log)) = subagent.zip(log) else {
         return false;
     };
@@ -393,12 +372,8 @@ fn is_above_cap(cap: &SubagentCap, model: &str) -> bool {
     spawn_model(ID_CLAUDE, model).is_some_and(|family| !cap.allowed.contains(&family))
 }
 
-fn tool_name(report: &serde_json::Value) -> String {
-    report
-        .get("tool_name")
-        .and_then(serde_json::Value::as_str)
-        .unwrap_or_default()
-        .to_string()
+fn tool_name(report: &HookReport) -> &str {
+    report.tool_name.as_deref().unwrap_or_default()
 }
 
 /// Where the session's control lives - also handed to the `OpenCode` plugin.
@@ -419,15 +394,14 @@ fn read_control(conversation_id: &str) -> Option<PacingControl> {
 /// session runs nothing but what stops work; a subagent told to wrap up runs
 /// nothing; a held subagent waits; a spawn is refused while spawns are
 /// blocked, else moved onto the cap.
-fn decide(control: &PacingControl, report: &serde_json::Value) -> ToolAnswer {
+fn decide(control: &PacingControl, report: &HookReport) -> ToolAnswer {
     let tool = tool_name(report);
-    let tool = tool.as_str();
     let is_blocked_tool = control.is_stopped && !CLAUDE_STOPPING_TOOLS.contains(&tool);
     if is_blocked_tool {
         return ToolAnswer::deny(STOP_REASON);
     }
 
-    let subagent = report.get("agent_id").and_then(serde_json::Value::as_str);
+    let subagent = report.agent_id.as_deref();
     let step = subagent.and_then(|id| control.throttle.subagents.get(id));
     let hold = match step {
         Some(SubagentStep::WrapUp) => return ToolAnswer::deny(WRAP_UP_REASON),
@@ -450,40 +424,24 @@ fn decide(control: &PacingControl, report: &serde_json::Value) -> ToolAnswer {
         };
     }
     let capped = control.cap.as_ref().and_then(|cap| {
-        let input = report.get("tool_input")?;
+        let input = report.tool_input.as_ref()?;
         capped_input(input, cap)
     });
     ToolAnswer {
         hold,
-        answer: capped.map(|capped| {
-            pre_tool_use_answer(serde_json::json!({
-                "permissionDecision": "allow",
-                "updatedInput": capped
-            }))
+        answer: capped.map(|updated_input| {
+            PreToolUseAnswer::deciding(PermissionDecision::Allow { updated_input })
         }),
     }
-}
-
-/// `decision` wrapped as Claude reads a `PreToolUse` answer.
-fn pre_tool_use_answer(decision: serde_json::Value) -> serde_json::Value {
-    let mut output = serde_json::Map::new();
-    output.insert(
-        "hookEventName".to_string(),
-        serde_json::Value::String(PRE_TOOL_USE.to_string()),
-    );
-    if let serde_json::Value::Object(fields) = decision {
-        output.extend(fields);
-    }
-    serde_json::json!({ "hookSpecificOutput": output })
 }
 
 /// The request in `command`'s own spelling, or `None` for an agent whose
 /// spawns PADE can't steer (or a model it can't name).
 fn spawn_cap(command: &str, request: &SubagentCapRequest) -> Option<SubagentCap> {
-    let model = spawn_model(command, &request.model)?;
+    let model = spawn_model(command, request.model.as_str())?;
     let mut allowed = vec![model.clone()];
     for id in &request.allowed_models {
-        let spelled = spawn_model(command, id);
+        let spelled = spawn_model(command, id.as_str());
         if let Some(spelled) = spelled.filter(|spelled| !allowed.contains(spelled)) {
             allowed.push(spelled);
         }
@@ -525,6 +483,7 @@ fn capped_input(input: &serde_json::Value, cap: &SubagentCap) -> Option<serde_js
     Some(serde_json::Value::Object(capped))
 }
 
+mod answer;
 pub(crate) mod hook_notes;
 
 use hook_notes::HookNote;

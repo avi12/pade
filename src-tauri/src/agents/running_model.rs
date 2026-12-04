@@ -34,6 +34,7 @@ mod claude;
 mod codex;
 mod copilot;
 pub(crate) use copilot::session_root as copilot_session_root;
+mod hook_report;
 mod hook_sink;
 mod opencode;
 pub(crate) mod pacing_control;
@@ -49,7 +50,9 @@ use serde::{Deserialize, Serialize};
 use std::path::Path;
 use tauri::{AppHandle, Manager};
 
+use crate::agents::boundary::AgentCommand;
 use crate::agents::{ID_CLAUDE, ID_CODEX, ID_COPILOT, ID_OPENCODE};
+use crate::util::validated::Identifier;
 use crate::util::{days_since_epoch, milliseconds_since_unix_epoch};
 use sink::{hook_command, HookShell};
 use state::{
@@ -165,20 +168,20 @@ pub(crate) struct SessionModel {
 /// it reads files.
 #[tauri::command]
 pub(crate) async fn agent_running_model(
-    command: String,
-    conversation_id: String,
+    command: AgentCommand,
+    conversation_id: Identifier,
 ) -> Option<SessionModel> {
     tauri::async_runtime::spawn_blocking(move || {
-        let is_claude = command == ID_CLAUDE;
-        let is_switchable_conversation = is_claude && is_plain_id(&conversation_id);
+        let is_claude = command.as_str() == ID_CLAUDE;
+        let is_switchable_conversation = is_claude && is_plain_id(conversation_id.as_str());
         if is_switchable_conversation {
-            let (running, is_ultracode) = claude::read_with_ultracode(&conversation_id)?;
+            let (running, is_ultracode) = claude::read_with_ultracode(conversation_id.as_str())?;
             return Some(SessionModel {
                 running,
                 is_ultracode,
             });
         }
-        let running = read(&command, &conversation_id)?;
+        let running = read(command.as_str(), conversation_id.as_str())?;
         Some(SessionModel {
             running,
             is_ultracode: false,
@@ -193,7 +196,7 @@ pub(crate) async fn agent_running_model(
 /// catalog. Empty for an agent PADE can't read one for. Off the UI thread: it
 /// reads files.
 #[tauri::command]
-pub(crate) async fn agent_model_options(command: String) -> Vec<ModelOption> {
+pub(crate) async fn agent_model_options(command: AgentCommand) -> Vec<ModelOption> {
     tauri::async_runtime::spawn_blocking(move || match command.as_str() {
         ID_CLAUDE => claude::options(),
         ID_CODEX => codex::options(),
@@ -213,16 +216,16 @@ pub(crate) async fn agent_model_options(command: String) -> Vec<ModelOption> {
 pub(crate) async fn agent_apply_model(
     app: AppHandle,
     window: tauri::WebviewWindow,
-    session_id: String,
-    command: String,
-    conversation_id: String,
+    session_id: Identifier,
+    command: AgentCommand,
+    conversation_id: Identifier,
     choice: ModelChoice,
 ) -> Result<SwitchOutcome, String> {
-    let can_switch_in_place = command == ID_CLAUDE;
+    let can_switch_in_place = command.as_str() == ID_CLAUDE;
     if !can_switch_in_place {
         return Ok(SwitchOutcome::NeedsRestart);
     }
-    let is_rejected_request = !choice.is_well_formed() || !is_plain_id(&conversation_id);
+    let is_rejected_request = !choice.is_well_formed() || !is_plain_id(conversation_id.as_str());
     if is_rejected_request {
         return Err("that model choice isn't valid".into());
     }
@@ -236,11 +239,12 @@ pub(crate) async fn agent_apply_model(
             tauri::async_runtime::block_on(crate::terminal::pty::write_input(
                 &host,
                 &owner,
-                &session_id,
+                session_id.as_str(),
                 keys,
             ))
         };
-        claude::apply_live(&conversation_id, &choice, &type_keys).map(|()| SwitchOutcome::Applied)
+        claude::apply_live(conversation_id.as_str(), &choice, &type_keys)
+            .map(|()| SwitchOutcome::Applied)
     })
     .await
     .map_err(|error| error.to_string())?

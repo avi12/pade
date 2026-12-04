@@ -31,11 +31,15 @@ use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
+use crate::agents::boundary::AgentCommand;
 use crate::agents::conversations::TRANSCRIPT_EXTENSION;
+use crate::agents::running_model::pacing_control::EpochMilliseconds;
 use crate::agents::running_model::{modified_milliseconds, timestamp_milliseconds};
 use crate::agents::session_context::{claude_session_log, LogLine, TokenUsage, SYNTHETIC_MODEL};
+use crate::agents::vendor_json::{lenient, read_as};
+use crate::util::validated::Identifier;
 
 /// The folder beside a transcript (named by its conversation) that holds its
 /// subagents' transcripts.
@@ -123,13 +127,14 @@ pub(crate) struct SubagentTokenUsage {
 /// files.
 #[tauri::command]
 pub(crate) async fn session_token_usage(
-    command: String,
-    conversation_id: Option<String>,
-    since: u64,
+    command: AgentCommand,
+    conversation_id: Option<Identifier>,
+    since: EpochMilliseconds,
 ) -> Result<SessionTokenUsage, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        claude_session_log(&command, conversation_id.as_deref())
-            .map_or_default(|log| session_usage(&log, since))
+        let conversation_id = conversation_id.as_ref().map(Identifier::as_str);
+        claude_session_log(command.as_str(), conversation_id)
+            .map_or_default(|log| session_usage(&log, since.milliseconds()))
     })
     .await
     .map_err(|error| error.to_string())
@@ -219,10 +224,17 @@ fn newest_reply_model(reader: impl Read + Seek, limits: ReadLimits) -> Option<St
 /// its transcript (`agent-<id>.meta.json`): the spawn's description, else its
 /// agent type.
 fn subagent_description(transcript: &Path) -> Option<String> {
-    let meta = crate::util::read_json(&transcript.with_extension(SUBAGENT_META_EXTENSION))?;
-    ["description", "agentType"]
-        .into_iter()
-        .find_map(|key| meta.get(key)?.as_str().map(str::to_string))
+    let meta: SubagentMeta = read_as(&transcript.with_extension(SUBAGENT_META_EXTENSION))?;
+    meta.description.or(meta.agent_type)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SubagentMeta {
+    #[serde(default, deserialize_with = "lenient")]
+    description: Option<String>,
+    #[serde(default, deserialize_with = "lenient")]
+    agent_type: Option<String>,
 }
 
 /// Whether a transcript may hold an entry from `since` on. One whose write time

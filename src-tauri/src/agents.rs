@@ -10,6 +10,7 @@
 //! (`running_model`), its context fill (`session_context`) and the tokens it
 //! and its subagents spent lately (`token_burn`).
 
+mod boundary;
 pub(crate) mod conversation_watch;
 pub(crate) mod conversations;
 pub(crate) mod copilot;

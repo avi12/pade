@@ -21,6 +21,7 @@ mod scan;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::Read;
+use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
@@ -31,6 +32,7 @@ use crate::agents::conversations::{
 };
 use crate::agents::resume::{first_line, recorded_cwd};
 use crate::agents::{codex_home, ID_CLAUDE, ID_CODEX, ID_COPILOT};
+use crate::util::validated::PathText;
 use crate::util::{json_string_field, now_milliseconds};
 
 const BYTES_PER_MEGABYTE: u64 = 1024 * 1024;
@@ -148,13 +150,13 @@ pub(crate) struct ChatStorage {
 // `async` plus `spawn_blocking`: it walks tens of thousands of files.
 #[tauri::command]
 pub(crate) async fn chat_storage(
-    size_limit_megabytes: Option<u32>,
-    storage_limit_megabytes: Option<u32>,
+    size_limit_megabytes: Option<NonZeroU32>,
+    storage_limit_megabytes: Option<NonZeroU32>,
 ) -> Result<ChatStorage, String> {
     tauri::async_runtime::spawn_blocking(move || {
         measure(Limits::from_megabytes(
-            size_limit_megabytes,
-            storage_limit_megabytes,
+            size_limit_megabytes.map(NonZeroU32::get),
+            storage_limit_megabytes.map(NonZeroU32::get),
         ))
     })
     .await
@@ -166,10 +168,10 @@ pub(crate) async fn chat_storage(
 /// matched against that plan, never taken as a path to delete, so nothing
 /// else on disk is reachable through this command.
 #[tauri::command]
-pub(crate) async fn chat_storage_delete(ids: Vec<String>) -> Result<ChatStorage, String> {
+pub(crate) async fn chat_storage_delete(ids: Vec<PathText>) -> Result<ChatStorage, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let limits = Limits::saved();
-        let ticked: HashSet<String> = ids.into_iter().collect();
+        let ticked: HashSet<String> = ids.into_iter().map(String::from).collect();
         let chats = recorded_chats();
         for index in chats_to_delete(&chats, limits, now_milliseconds()) {
             let Some(chat) = chats.get(index) else {

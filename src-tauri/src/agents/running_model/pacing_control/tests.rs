@@ -1,3 +1,5 @@
+use crate::agents::boundary::ModelId;
+use crate::agents::running_model::hook_report::HookReport;
 use crate::agents::running_model::pacing_control::{
     capped_input, decide, hold_through_rest, is_above_cap, spawn_cap, ControlPart,
     EpochMilliseconds, PacingControl, RestClock, SubagentCap, SubagentCapRequest, SubagentStep,
@@ -12,9 +14,10 @@ const SHORT_HOLD_SECONDS: u64 = 12;
 const LONG_HOLD_SECONDS: u64 = 900;
 
 fn request(model: &str, allowed_models: &[&str]) -> SubagentCapRequest {
+    let model_id = |id: &str| ModelId::try_from(id.to_string()).expect("a model id");
     SubagentCapRequest {
-        model: model.to_string(),
-        allowed_models: allowed_models.iter().map(|id| (*id).to_string()).collect(),
+        model: model_id(model),
+        allowed_models: allowed_models.iter().map(|id| model_id(id)).collect(),
     }
 }
 
@@ -35,7 +38,7 @@ fn throttle(is_blocking_spawns: bool, subagents: &[(&str, SubagentStep)]) -> Thr
     }
 }
 
-fn call(tool: &str, agent: Option<&str>) -> serde_json::Value {
+fn call(tool: &str, agent: Option<&str>) -> HookReport {
     let mut report = serde_json::json!({
         "hook_event_name": "PreToolUse",
         "tool_name": tool,
@@ -44,7 +47,7 @@ fn call(tool: &str, agent: Option<&str>) -> serde_json::Value {
     if let Some(agent) = agent {
         report["agent_id"] = serde_json::Value::String(agent.to_string());
     }
-    report
+    serde_json::from_value(report).expect("a hook report")
 }
 
 fn denial(answer: &ToolAnswer) -> Option<&str> {
@@ -242,6 +245,8 @@ fn an_unblocked_spawn_still_moves_onto_the_cap() {
     let answer = decide(&control, &call("Agent", None))
         .answer
         .expect("an answer");
+    let answer = serde_json::to_value(answer).expect("the wire form");
+    assert_eq!(answer["hookSpecificOutput"]["hookEventName"], "PreToolUse");
     assert_eq!(answer["hookSpecificOutput"]["permissionDecision"], "allow");
     assert_eq!(
         answer["hookSpecificOutput"]["updatedInput"]["model"],

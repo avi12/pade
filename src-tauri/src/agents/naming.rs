@@ -17,11 +17,14 @@
 //!   3. a local heuristic (package/Cargo name, README heading, dominant file) -
 //!      the always-on fallback for project naming.
 
+use serde::Deserialize;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use crate::agents::boundary::AgentCommand;
 use crate::agents::{oneshot_invocation, program};
 use crate::util::is_noise_directory;
+use crate::util::validated::{Identifier, PathText};
 
 /// What a namer works from: the workspace's files (relative, `/`-joined) and an
 /// optional first task prompt.
@@ -39,8 +42,8 @@ trait Namer {
 /// Read-only; returns `None` when nothing sensible can be derived. Runs the
 /// (possibly slow) CLI call off the UI thread.
 #[tauri::command]
-pub(crate) async fn project_autoname(path: String, agent: String) -> Option<String> {
-    tauri::async_runtime::spawn_blocking(move || autoname(&path, &agent))
+pub(crate) async fn project_autoname(path: PathText, agent: AgentCommand) -> Option<String> {
+    tauri::async_runtime::spawn_blocking(move || autoname(path.as_str(), agent.as_str()))
         .await
         .ok()
         .flatten()
@@ -53,13 +56,14 @@ pub(crate) async fn project_autoname(path: String, agent: String) -> Option<Stri
 #[tauri::command]
 pub(crate) async fn session_generate_name(
     window: tauri::WebviewWindow,
-    id: String,
-    agent: String,
+    id: Identifier,
+    agent: AgentCommand,
     host: tauri::State<'_, crate::terminal::pty_host::client::HostClient>,
 ) -> Result<Option<String>, String> {
-    let transcript = crate::terminal::pty::transcript_of(&host, window.label(), &id).await?;
+    let transcript =
+        crate::terminal::pty::transcript_of(&host, window.label(), id.as_str()).await?;
     Ok(
-        tauri::async_runtime::spawn_blocking(move || session_name(&transcript, &agent))
+        tauri::async_runtime::spawn_blocking(move || session_name(&transcript, agent.as_str()))
             .await
             .ok()
             .flatten(),
@@ -377,10 +381,15 @@ fn read_file(directory: &Path, name: &str) -> Option<String> {
 
 fn package_name(directory: &Path) -> Option<String> {
     let text = read_file(directory, "package.json")?;
-    let json: serde_json::Value = serde_json::from_str(&text).ok()?;
-    let name = json.get("name")?.as_str()?;
+    let PackageManifest { name } = serde_json::from_str(&text).ok()?;
     // Drop an npm scope: "@acme/widget" -> "widget".
-    Some(name.rsplit('/').next().unwrap_or(name).to_string())
+    Some(name.rsplit('/').next().unwrap_or(&name).to_string())
+}
+
+/// What naming reads of a `package.json`.
+#[derive(Deserialize)]
+struct PackageManifest {
+    name: String,
 }
 
 fn cargo_name(directory: &Path) -> Option<String> {

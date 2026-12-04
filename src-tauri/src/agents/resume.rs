@@ -12,7 +12,9 @@ use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 
+use crate::agents::boundary::AgentCommand;
 use crate::agents::{codex_home, program, ID_CODEX, ID_OPENCODE};
+use crate::util::validated::{Identifier, PathText};
 use crate::util::{command, json_string_field, same_path};
 
 /// The folder under Codex's home that holds its rollout files.
@@ -226,25 +228,25 @@ fn opencode_session_id(output: &str) -> Option<String> {
 // wait off the UI thread.
 #[tauri::command]
 pub(crate) async fn agent_resume_args(
-    command: String,
-    cwd: String,
-    conversation_id: Option<String>,
+    command: AgentCommand,
+    cwd: PathText,
+    conversation_id: Option<Identifier>,
 ) -> Vec<String> {
-    let reported = conversation_id.as_deref().and_then(|conversation_id| {
-        crate::agents::running_model::resume_arguments(&command, conversation_id)
+    let reported = conversation_id.as_ref().and_then(|conversation_id| {
+        crate::agents::running_model::resume_arguments(command.as_str(), conversation_id.as_str())
     });
     if let Some(arguments) = reported {
         return arguments;
     }
 
     let newest_in_cwd = match command.as_str() {
-        ID_OPENCODE => opencode_session_for_cwd(&cwd),
-        ID_CODEX => codex_session_for_cwd(&cwd),
+        ID_OPENCODE => opencode_session_for_cwd(cwd.as_str()),
+        ID_CODEX => codex_session_for_cwd(cwd.as_str()),
         _ => None,
     };
     newest_in_cwd
         .and_then(|session_id| {
-            crate::agents::running_model::session_resume_arguments(&command, session_id)
+            crate::agents::running_model::session_resume_arguments(command.as_str(), session_id)
         })
         .unwrap_or_default()
 }

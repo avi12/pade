@@ -1,3 +1,4 @@
+use crate::agents::running_model::hook_report::HookReport;
 use crate::agents::running_model::state::fold;
 use crate::agents::running_model::{
     days_since_epoch, launch_arguments, newer, timestamp_milliseconds, ModelChoice, Saved,
@@ -18,7 +19,7 @@ fn choice(model: Option<&str>, effort: Option<&str>) -> ModelChoice {
     }
 }
 
-fn report(json: &str) -> serde_json::Value {
+fn report(json: &str) -> HookReport {
     serde_json::from_str(json).expect("a valid report")
 }
 
@@ -60,7 +61,7 @@ fn only_plain_tokens_make_a_well_formed_choice() {
 fn a_report_records_the_agents_own_session_id() {
     let state = fold(
         SessionState::default(),
-        &serde_json::json!({ "session_id": "01a12d15", "model": "gpt-5.6-terra" }),
+        &report(r#"{"session_id":"01a12d15","model":"gpt-5.6-terra"}"#),
         FIRST_REPORT_AT,
     );
     assert_eq!(state.agent_session.as_deref(), Some("01a12d15"));
