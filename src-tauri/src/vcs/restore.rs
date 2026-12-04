@@ -1,5 +1,6 @@
 //! Restore a version - natural-language query → ranked commits → checkout.
 
+use crate::util::off_worker;
 use crate::util::validated::OptionalText;
 use crate::util::validated::{CommitSha, PathText};
 use crate::vcs::log::CommitLimit;
@@ -114,42 +115,45 @@ pub(crate) async fn vcs_restore_candidates(
     query: OptionalText,
     limit: Option<CommitLimit>,
 ) -> Result<Vec<RestoreCandidate>, String> {
-    let cwd = String::from(cwd);
-    let candidate_limit = limit.map_or(DEFAULT_CANDIDATE_LIMIT, |limit| limit.0);
-    // %ct is the committer unix timestamp, used for time-hint scoring.
-    let format = format!(
-        "--pretty=format:{}{FIELD_SEPARATOR}%ct",
-        commit_header_format()
-    );
-    let raw = run_git(&cwd, &["log", &format!("-n{candidate_limit}"), &format])?;
+    off_worker(move || {
+        let cwd = String::from(cwd);
+        let candidate_limit = limit.map_or(DEFAULT_CANDIDATE_LIMIT, |limit| limit.0);
+        // %ct is the committer unix timestamp, used for time-hint scoring.
+        let format = format!(
+            "--pretty=format:{}{FIELD_SEPARATOR}%ct",
+            commit_header_format()
+        );
+        let raw = run_git(&cwd, &["log", &format!("-n{candidate_limit}"), &format])?;
 
-    let query_tokens = tokenize(query.as_ref());
-    let window = time_hint_window(query.as_ref(), since_unix_epoch().as_secs());
+        let query_tokens = tokenize(query.as_ref());
+        let window = time_hint_window(query.as_ref(), since_unix_epoch().as_secs());
 
-    let mut candidates: Vec<RestoreCandidate> = raw
-        .lines()
-        .filter_map(|line| {
-            let fields: Vec<&str> = line.split(FIELD_SEPARATOR).collect();
-            let (header, [committed_at]) = CommitHeader::split_off(&fields)? else {
-                return None;
-            };
-            let is_in_time_window = window
-                .as_ref()
-                .zip(committed_at.parse::<u64>().ok())
-                .is_some_and(|(window, timestamp)| window.contains(timestamp));
-            let time_boost = if is_in_time_window {
-                TIME_HINT_BOOST
-            } else {
-                0.0
-            };
-            let score = subject_match_ratio(&header.summary, &query_tokens) + time_boost;
-            Some(RestoreCandidate { header, score })
-        })
-        .collect();
+        let mut candidates: Vec<RestoreCandidate> = raw
+            .lines()
+            .filter_map(|line| {
+                let fields: Vec<&str> = line.split(FIELD_SEPARATOR).collect();
+                let (header, [committed_at]) = CommitHeader::split_off(&fields)? else {
+                    return None;
+                };
+                let is_in_time_window = window
+                    .as_ref()
+                    .zip(committed_at.parse::<u64>().ok())
+                    .is_some_and(|(window, timestamp)| window.contains(timestamp));
+                let time_boost = if is_in_time_window {
+                    TIME_HINT_BOOST
+                } else {
+                    0.0
+                };
+                let score = subject_match_ratio(&header.summary, &query_tokens) + time_boost;
+                Some(RestoreCandidate { header, score })
+            })
+            .collect();
 
-    // Stable sort by score desc; equal scores keep git-log (recency) order.
-    candidates.sort_by(|left, right| right.score.total_cmp(&left.score));
-    Ok(candidates)
+        // Stable sort by score desc; equal scores keep git-log (recency) order.
+        candidates.sort_by(|left, right| right.score.total_cmp(&left.score));
+        Ok(candidates)
+    })
+    .await
 }
 
 /// The fraction of `query_tokens` found as substrings of `subject`, or zero
@@ -175,23 +179,26 @@ fn subject_match_ratio(subject: &str, query_tokens: &[String]) -> f32 {
 /// touches the working tree with `reset --hard`. Returns the branch name.
 #[tauri::command]
 pub(crate) async fn vcs_restore_checkout(cwd: PathText, sha: CommitSha) -> Result<String, String> {
-    let cwd = String::from(cwd);
-    let sha = sha.as_str();
-    let short = run_git(&cwd, &["rev-parse", "--short", "--end-of-options", sha])?
-        .trim()
-        .to_string();
-    let branch = format!("{RESTORE_BRANCH_PREFIX}{short}");
+    off_worker(move || {
+        let cwd = String::from(cwd);
+        let sha = sha.as_str();
+        let short = run_git(&cwd, &["rev-parse", "--short", "--end-of-options", sha])?
+            .trim()
+            .to_string();
+        let branch = format!("{RESTORE_BRANCH_PREFIX}{short}");
 
-    // Does the restore branch already exist? Then just switch to it.
-    let branch_exists = run_git(&cwd, &["rev-parse", "--verify", "--quiet", &branch]).is_ok();
-    if branch_exists {
-        run_git(&cwd, &["switch", &branch])?;
-    } else {
-        // Create the branch at the target commit and switch to it in one step.
-        // Any error (e.g. a dirty working tree) surfaces git's stderr verbatim.
-        run_git(&cwd, &["switch", "-c", &branch, sha])?;
-    }
-    Ok(branch)
+        // Does the restore branch already exist? Then just switch to it.
+        let branch_exists = run_git(&cwd, &["rev-parse", "--verify", "--quiet", &branch]).is_ok();
+        if branch_exists {
+            run_git(&cwd, &["switch", &branch])?;
+        } else {
+            // Create the branch at the target commit and switch to it in one step.
+            // Any error (e.g. a dirty working tree) surfaces git's stderr verbatim.
+            run_git(&cwd, &["switch", "-c", &branch, sha])?;
+        }
+        Ok(branch)
+    })
+    .await
 }
 
 #[cfg(test)]

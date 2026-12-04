@@ -4,6 +4,8 @@
 //! only through a short-lived askpass environment, never process arguments or
 //! the saved remote.
 
+use crate::util::off_worker;
+use crate::util::off_worker_or_default;
 use crate::util::validated::PathText;
 use crate::util::validated::{check_optional_text, check_text, checked_text};
 use serde::Deserialize;
@@ -24,7 +26,7 @@ use crate::vcs::DEFAULT_REMOTE_NAME;
 /// tab shows an install prompt instead of a clone form.
 #[tauri::command]
 pub(crate) async fn vcs_git_installed() -> bool {
-    is_on_path("git")
+    off_worker_or_default(move || is_on_path("git")).await
 }
 
 /// The private-key filenames `ssh` tries by default; any one present means SSH
@@ -62,9 +64,7 @@ pub(crate) async fn vcs_probe_remote(url: ProbedRemote) -> bool {
     let Some(url) = url.0.map(String::from) else {
         return false;
     };
-    tauri::async_runtime::spawn_blocking(move || probe_remote(&url))
-        .await
-        .unwrap_or(false)
+    off_worker_or_default(move || probe_remote(&url)).await
 }
 
 /// The bounded `git ls-remote` behind [`vcs_probe_remote`].
@@ -248,11 +248,7 @@ pub(crate) async fn vcs_clone(
     let root = String::from(root);
     let username = username.map(String::from);
     let password = password.map(String::from);
-    tauri::async_runtime::spawn_blocking(move || {
-        clone_repository(&url, &root, &name, username, password)
-    })
-    .await
-    .map_err(|error| error.to_string())?
+    off_worker(move || clone_repository(&url, &root, &name, username, password)).await
 }
 
 /// The credential handling + `git clone` behind [`vcs_clone`].

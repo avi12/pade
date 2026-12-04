@@ -1,5 +1,6 @@
 //! Recent-commit log with per-commit `--numstat` totals.
 
+use crate::util::off_worker;
 use crate::util::validated::PathText;
 use serde::{Deserialize, Serialize};
 
@@ -38,20 +39,23 @@ pub(crate) struct CommitLimit(pub(super) u32);
 
 #[tauri::command]
 pub(crate) async fn vcs_log(cwd: PathText, limit: CommitLimit) -> Result<Vec<Commit>, String> {
-    let cwd = String::from(cwd);
-    let raw = run_git(
-        &cwd,
-        &[
-            "log",
-            &format!("-n{}", limit.0),
-            "--numstat",
-            &format!(
-                "--pretty=format:{RECORD_SEPARATOR}{}",
-                commit_header_format()
-            ),
-        ],
-    )?;
-    Ok(parse_log(&raw))
+    off_worker(move || {
+        let cwd = String::from(cwd);
+        let raw = run_git(
+            &cwd,
+            &[
+                "log",
+                &format!("-n{}", limit.0),
+                "--numstat",
+                &format!(
+                    "--pretty=format:{RECORD_SEPARATOR}{}",
+                    commit_header_format()
+                ),
+            ],
+        )?;
+        Ok(parse_log(&raw))
+    })
+    .await
 }
 
 /// Parse `git log --numstat` output where each commit header starts with the

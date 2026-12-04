@@ -1,6 +1,8 @@
 //! Branch queries: the current HEAD branch, the local branch list, the branches
 //! only a remote has yet, and the switch between them.
 
+use crate::util::off_worker;
+use crate::util::off_worker_or_default;
 use crate::util::validated::PathText;
 use crate::util::validated::{check_text, checked_text};
 use std::collections::{BTreeMap, BTreeSet};
@@ -28,9 +30,7 @@ pub(super) fn current_branch(cwd: &str) -> Option<String> {
 #[tauri::command]
 pub(crate) async fn vcs_branch_of(paths: Vec<PathText>) -> BTreeMap<String, String> {
     let paths: Vec<String> = paths.into_iter().map(String::from).collect();
-    tauri::async_runtime::spawn_blocking(move || branches_of(paths))
-        .await
-        .unwrap_or_default()
+    off_worker_or_default(move || branches_of(paths)).await
 }
 
 fn branches_of(paths: Vec<String>) -> BTreeMap<String, String> {
@@ -70,8 +70,11 @@ checked_text!(
 /// Local branches in the current repo (empty/Err when not a git repo).
 #[tauri::command]
 pub(crate) async fn vcs_branches(cwd: PathText) -> Result<Vec<String>, String> {
-    let cwd = String::from(cwd);
-    local_branches(&cwd)
+    off_worker(move || {
+        let cwd = String::from(cwd);
+        local_branches(&cwd)
+    })
+    .await
 }
 
 /// Branches that exist only on a remote - `origin/feature` with no local
@@ -82,22 +85,27 @@ pub(crate) async fn vcs_branches(cwd: PathText) -> Result<Vec<String>, String> {
 /// default pointer, not a branch of its own.
 #[tauri::command]
 pub(crate) async fn vcs_remote_branches(cwd: PathText) -> Result<Vec<String>, String> {
-    let cwd = String::from(cwd);
-    let local: BTreeSet<String> = local_branches(&cwd)?.into_iter().collect();
-    let remote = branch_names(
-        &cwd,
-        &[
-            "for-each-ref",
-            "--format=%(refname:strip=3)",
-            "refs/remotes",
-        ],
-    )?;
+    off_worker(move || {
+        let cwd = String::from(cwd);
+        let local: BTreeSet<String> = local_branches(&cwd)?.into_iter().collect();
+        let remote = branch_names(
+            &cwd,
+            &[
+                "for-each-ref",
+                "--format=%(refname:strip=3)",
+                "refs/remotes",
+            ],
+        )?;
 
-    let mut seen = BTreeSet::new();
-    Ok(remote
-        .into_iter()
-        .filter(|name| name != HEAD_REFERENCE && !local.contains(name) && seen.insert(name.clone()))
-        .collect())
+        let mut seen = BTreeSet::new();
+        Ok(remote
+            .into_iter()
+            .filter(|name| {
+                name != HEAD_REFERENCE && !local.contains(name) && seen.insert(name.clone())
+            })
+            .collect())
+    })
+    .await
 }
 
 /// Check `branch` out in the repo at `cwd` and report the branch HEAD ended on.
@@ -108,8 +116,11 @@ pub(crate) async fn vcs_remote_branches(cwd: PathText) -> Result<Vec<String>, St
 /// through `run_git` so the caller can say what stands in the way.
 #[tauri::command]
 pub(crate) async fn vcs_switch_branch(cwd: PathText, branch: BranchName) -> Result<String, String> {
-    let cwd = String::from(cwd);
-    let branch = String::from(branch);
-    run_git(&cwd, &["switch", "--end-of-options", &branch])?;
-    current_branch(&cwd).ok_or_else(|| format!("switched to {branch} but HEAD is detached"))
+    off_worker(move || {
+        let cwd = String::from(cwd);
+        let branch = String::from(branch);
+        run_git(&cwd, &["switch", "--end-of-options", &branch])?;
+        current_branch(&cwd).ok_or_else(|| format!("switched to {branch} but HEAD is detached"))
+    })
+    .await
 }

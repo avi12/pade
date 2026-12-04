@@ -1,6 +1,7 @@
 //! Commit inspection - one commit's message, per-file stats, a file's diff, and
 //! its rendered preview (picture, clip or document) as the commit left it.
 
+use crate::util::off_worker;
 use crate::util::validated::{CommitSha, PathText, RelativePath};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -54,9 +55,7 @@ pub(crate) struct CommitDetail {
 #[tauri::command]
 pub(crate) async fn vcs_commit(cwd: PathText, sha: CommitSha) -> Result<CommitDetail, String> {
     let cwd = String::from(cwd);
-    tauri::async_runtime::spawn_blocking(move || commit_detail(&cwd, sha.as_str()))
-        .await
-        .map_err(|error| error.to_string())?
+    off_worker(move || commit_detail(&cwd, sha.as_str())).await
 }
 
 fn commit_detail(cwd: &str, sha: &str) -> Result<CommitDetail, String> {
@@ -179,13 +178,16 @@ pub(crate) async fn vcs_commit_diff(
     sha: CommitSha,
     path: RelativePath,
 ) -> Result<String, String> {
-    let cwd = String::from(cwd);
-    let path = String::from(path);
-    let sha = sha.as_str();
-    run_git(
-        &cwd,
-        &["show", "--no-color", "--end-of-options", sha, "--", &path],
-    )
+    off_worker(move || {
+        let cwd = String::from(cwd);
+        let path = String::from(path);
+        let sha = sha.as_str();
+        run_git(
+            &cwd,
+            &["show", "--no-color", "--end-of-options", sha, "--", &path],
+        )
+    })
+    .await
 }
 
 /// Largest committed video the commit view hands to ffmpeg. It is streamed to a
@@ -257,14 +259,17 @@ pub(crate) async fn vcs_commit_image(
     sha: CommitSha,
     path: RelativePath,
 ) -> Result<Option<FeedImage>, String> {
-    let cwd = String::from(cwd);
-    let path = String::from(path);
-    let sha = sha.as_str();
-    if image_mime_type(Path::new(&path)).is_none() {
-        return Ok(None);
-    }
-    Ok(read_commit_blob(&cwd, sha, &path, MAXIMUM_IMAGE_BYTES)
-        .and_then(|bytes| FeedImage::from_bytes(Path::new(&path), &bytes)))
+    off_worker(move || {
+        let cwd = String::from(cwd);
+        let path = String::from(path);
+        let sha = sha.as_str();
+        if image_mime_type(Path::new(&path)).is_none() {
+            return Ok(None);
+        }
+        Ok(read_commit_blob(&cwd, sha, &path, MAXIMUM_IMAGE_BYTES)
+            .and_then(|bytes| FeedImage::from_bytes(Path::new(&path), &bytes)))
+    })
+    .await
 }
 
 /// The video preview of `path` as the commit left it - the commit view's
@@ -283,10 +288,7 @@ pub(crate) async fn vcs_commit_video(
     if !is_video(Path::new(&path)) {
         return Ok(None);
     }
-    let scratch =
-        tauri::async_runtime::spawn_blocking(move || write_commit_blob(&cwd, &sha, &path))
-            .await
-            .map_err(|error| error.to_string())?;
+    let scratch = off_worker(move || Ok(write_commit_blob(&cwd, &sha, &path))).await?;
     let Some(scratch) = scratch else {
         return Ok(None);
     };
@@ -302,10 +304,13 @@ pub(crate) async fn vcs_commit_text(
     sha: CommitSha,
     path: RelativePath,
 ) -> Result<Option<String>, String> {
-    let cwd = String::from(cwd);
-    let path = String::from(path);
-    let sha = sha.as_str();
-    Ok(read_commit_blob(&cwd, sha, &path, MAXIMUM_PREVIEW_BYTES).and_then(preview_text))
+    off_worker(move || {
+        let cwd = String::from(cwd);
+        let path = String::from(path);
+        let sha = sha.as_str();
+        Ok(read_commit_blob(&cwd, sha, &path, MAXIMUM_PREVIEW_BYTES).and_then(preview_text))
+    })
+    .await
 }
 
 #[cfg(test)]

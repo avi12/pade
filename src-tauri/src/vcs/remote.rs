@@ -1,5 +1,6 @@
 //! Remote-URL resolution - the browsable base behind "open on GitHub".
 
+use crate::util::off_worker_or_default;
 use crate::util::validated::PathText;
 use crate::vcs::branches::current_branch;
 use crate::vcs::{run_git, DEFAULT_REMOTE_NAME, HEAD_REFERENCE};
@@ -31,22 +32,28 @@ fn remote_default_branch(cwd: &str) -> Option<String> {
 /// normalized to a browsable `https://host/owner/repo` form.
 #[tauri::command]
 pub(crate) async fn vcs_remote_url(cwd: PathText) -> Option<String> {
-    let cwd = String::from(cwd);
-    let remote = branch_remote_name(&cwd);
-    let raw = run_git(&cwd, &["remote", "get-url", &remote]).ok()?;
-    let url = raw.trim();
-    if url.is_empty() {
-        return None;
-    }
-    Some(normalize_remote(url))
+    off_worker_or_default(move || {
+        let cwd = String::from(cwd);
+        let remote = branch_remote_name(&cwd);
+        let raw = run_git(&cwd, &["remote", "get-url", &remote]).ok()?;
+        let url = raw.trim();
+        if url.is_empty() {
+            return None;
+        }
+        Some(normalize_remote(url))
+    })
+    .await
 }
 
 /// The branch selected by the configured remote's local HEAD tracking ref.
 /// This is network-free; `None` lets the frontend use conventional fallbacks.
 #[tauri::command]
 pub(crate) async fn vcs_default_branch(cwd: PathText) -> Option<String> {
-    let cwd = String::from(cwd);
-    remote_default_branch(&cwd)
+    off_worker_or_default(move || {
+        let cwd = String::from(cwd);
+        remote_default_branch(&cwd)
+    })
+    .await
 }
 
 /// Normalize a git remote to an `https://host/owner/repo` browse URL:

@@ -1,6 +1,7 @@
 //! Working-tree status: the changed-path list feeding the panel's
 //! unreviewed/staged groups, and the per-path working-tree/staged diff.
 
+use crate::util::off_worker;
 use crate::util::validated::PathText;
 use serde::Serialize;
 
@@ -40,10 +41,13 @@ fn classify(index: char, worktree: char) -> (StatusKind, bool) {
 
 #[tauri::command]
 pub(crate) async fn vcs_status(cwd: PathText) -> Result<Vec<StatusEntry>, String> {
-    let cwd = String::from(cwd);
-    // NUL-delimited records survive paths with spaces/newlines.
-    let raw = run_git(&cwd, &["status", "--porcelain=v1", "-z"])?;
-    Ok(parse_status(&raw))
+    off_worker(move || {
+        let cwd = String::from(cwd);
+        // NUL-delimited records survive paths with spaces/newlines.
+        let raw = run_git(&cwd, &["status", "--porcelain=v1", "-z"])?;
+        Ok(parse_status(&raw))
+    })
+    .await
 }
 
 /// Parse `git status --porcelain=v1 -z`: each record is `XY <path>`, and a
@@ -86,14 +90,17 @@ pub(crate) async fn vcs_diff(
     path: PathText,
     is_staged: bool,
 ) -> Result<String, String> {
-    let cwd = String::from(cwd);
-    let mut arguments = vec!["diff", "--no-color"];
-    if is_staged {
-        arguments.push("--staged");
-    }
-    arguments.push("--");
-    arguments.push(path.as_str());
-    run_git(&cwd, &arguments)
+    off_worker(move || {
+        let cwd = String::from(cwd);
+        let mut arguments = vec!["diff", "--no-color"];
+        if is_staged {
+            arguments.push("--staged");
+        }
+        arguments.push("--");
+        arguments.push(path.as_str());
+        run_git(&cwd, &arguments)
+    })
+    .await
 }
 
 #[cfg(test)]
