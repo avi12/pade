@@ -3,7 +3,10 @@
 use std::collections::HashSet;
 use std::path::Path;
 
-use crate::terminal::tasks::{quoted_file_name, task, Task};
+use serde::Deserialize;
+
+use crate::terminal::tasks::{lenient, quoted_file_name, task, Task};
+use crate::util::validated::Refusal;
 use crate::util::{is_on_path, read_jsonc};
 
 /// `Makefile` - each target line (`^name:`), skipping directives (`.PHONY` etc.)
@@ -92,30 +95,27 @@ pub(super) fn cmake_tasks(path: &Path) -> Vec<Task> {
 /// above. Hidden presets are the building blocks other presets inherit from,
 /// never a configuration anyone selects.
 pub(super) fn cmake_preset_tasks(path: &Path) -> Vec<Task> {
-    let Some(json) = read_jsonc(path) else {
+    let Some(presets) =
+        read_jsonc(path).and_then(|json| serde_json::from_value::<CmakePresets>(json).ok())
+    else {
         return Vec::new();
     };
     let mut tasks = Vec::new();
-    for (field, verb, command) in [
-        ("configurePresets", "configure", "cmake --preset"),
-        ("buildPresets", "build", "cmake --build --preset"),
-        ("testPresets", "test", "ctest --preset"),
+    for (entries, verb, command) in [
+        (presets.configure, "configure", "cmake --preset"),
+        (presets.build, "build", "cmake --build --preset"),
+        (presets.test, "test", "ctest --preset"),
     ] {
-        let Some(presets) = json.get(field).and_then(serde_json::Value::as_array) else {
-            continue;
-        };
-        for preset in presets {
-            let is_hidden = preset
-                .get("hidden")
-                .and_then(serde_json::Value::as_bool)
-                .unwrap_or(false);
-            let Some(name) = preset.get("name").and_then(serde_json::Value::as_str) else {
-                continue;
-            };
-            let is_ignored_name = is_hidden || name.is_empty();
-            if is_ignored_name {
-                continue;
-            }
+        // Each entry on its own, so a nameless one costs only itself.
+        let selectable = entries
+            .into_iter()
+            .filter_map(|entry| serde_json::from_value::<CmakePreset>(entry).ok())
+            .filter(|preset| !preset.is_hidden);
+        for CmakePreset {
+            name: PresetName(name),
+            ..
+        } in selectable
+        {
             tasks.push(task(
                 &format!("{verb} ({name})"),
                 format!("{command} \"{name}\""),
@@ -123,6 +123,40 @@ pub(super) fn cmake_preset_tasks(path: &Path) -> Vec<Task> {
         }
     }
     tasks
+}
+
+/// The preset lists of a `CMake` presets file.
+#[derive(Deserialize)]
+struct CmakePresets {
+    #[serde(default, rename = "configurePresets", deserialize_with = "lenient")]
+    configure: Vec<serde_json::Value>,
+    #[serde(default, rename = "buildPresets", deserialize_with = "lenient")]
+    build: Vec<serde_json::Value>,
+    #[serde(default, rename = "testPresets", deserialize_with = "lenient")]
+    test: Vec<serde_json::Value>,
+}
+
+#[derive(Deserialize)]
+struct CmakePreset {
+    name: PresetName,
+    #[serde(default, rename = "hidden", deserialize_with = "lenient")]
+    is_hidden: bool,
+}
+
+/// A preset's name, never empty.
+#[derive(Deserialize)]
+#[serde(try_from = "String")]
+struct PresetName(String);
+
+impl TryFrom<String> for PresetName {
+    type Error = Refusal;
+
+    fn try_from(name: String) -> Result<Self, Refusal> {
+        if name.is_empty() {
+            return Err(Refusal::Empty);
+        }
+        Ok(Self(name))
+    }
 }
 
 /// `meson.build` - set up a `build/` tree, compile it, run its tests. Same

@@ -2,7 +2,16 @@
 
 use std::path::Path;
 
-use crate::terminal::tasks::{task, Task};
+use serde::Deserialize;
+
+use crate::terminal::tasks::{lenient, task, Task};
+
+/// What PADE reads of a `package.json`: the script names.
+#[derive(Deserialize)]
+struct PackageManifest {
+    #[serde(default, deserialize_with = "lenient")]
+    scripts: serde_json::Map<String, serde_json::Value>,
+}
 
 /// `package.json` - each `scripts` key is a task; the package manager is picked
 /// from the lockfile in the same directory (pnpm/yarn/npm).
@@ -10,19 +19,17 @@ pub(super) fn npm_tasks(path: &Path) -> Vec<Task> {
     let Ok(text) = std::fs::read_to_string(path) else {
         return Vec::new();
     };
-    let Ok(json) = serde_json::from_str::<serde_json::Value>(&text) else {
-        return Vec::new();
-    };
-    let Some(scripts) = json.get("scripts").and_then(serde_json::Value::as_object) else {
+    let Ok(manifest) = serde_json::from_str::<PackageManifest>(&text) else {
         return Vec::new();
     };
     let directory = path.parent().unwrap_or(path);
     let package_manager = PackageManager::detect(directory);
-    scripts
-        .keys()
-        .map(|name| Task {
-            command: package_manager.run_command(name),
-            name: name.clone(),
+    manifest
+        .scripts
+        .into_iter()
+        .map(|(name, _)| Task {
+            command: package_manager.run_command(&name),
+            name,
         })
         .collect()
 }

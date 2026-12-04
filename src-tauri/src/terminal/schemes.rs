@@ -126,15 +126,16 @@ fn schemes_from_values(values: Vec<serde_json::Value>) -> Vec<TerminalScheme> {
 /// the file is absent or unreadable - every path below is a build that may
 /// simply not be installed.
 fn schemes_in_settings(path: &Path) -> Vec<TerminalScheme> {
-    let Some(serde_json::Value::Array(schemes)) = crate::util::read_jsonc(path)
-        .as_mut()
-        .and_then(|settings| settings.get_mut("schemes"))
-        .map(serde_json::Value::take)
-    else {
-        return Vec::new();
-    };
+    crate::util::read_jsonc(path)
+        .and_then(|json| serde_json::from_value::<WindowsTerminalSettings>(json).ok())
+        .map_or_else(Vec::new, |settings| schemes_from_values(settings.schemes))
+}
 
-    schemes_from_values(schemes)
+/// What PADE reads of a Windows Terminal settings file. Each scheme stays raw
+/// until [`schemes_from_values`] reads it on its own.
+#[derive(Deserialize)]
+struct WindowsTerminalSettings {
+    schemes: Vec<serde_json::Value>,
 }
 
 /// Every settings file a Windows Terminal build keeps its user schemes in: the

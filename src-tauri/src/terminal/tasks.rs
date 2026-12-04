@@ -16,10 +16,23 @@ mod package_managers;
 
 use std::path::{Path, PathBuf};
 
-use serde::Serialize;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Deserializer, Serialize};
 
 use self::manifests::MANIFESTS;
 use crate::util::is_noise_directory;
+use crate::util::validated::PathText;
+
+/// A manifest field that falls back to its default when it holds another shape,
+/// so one odd value costs only itself instead of the whole manifest.
+fn lenient<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+where
+    D: Deserializer<'de>,
+    T: DeserializeOwned + Default,
+{
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(serde_json::from_value(value).unwrap_or_default())
+}
 
 /// One runnable task: a display `name` and the shell `command` that runs it.
 #[derive(Serialize)]
@@ -86,8 +99,8 @@ pub(crate) enum TaskManifestDescriptor {
 /// The tree walk and manifest reads run on the blocking pool, off the async
 /// workers.
 #[tauri::command]
-pub(crate) async fn tasks_list(cwd: String) -> Result<Vec<TaskGroup>, String> {
-    tauri::async_runtime::spawn_blocking(move || list_tasks(&PathBuf::from(cwd)))
+pub(crate) async fn tasks_list(cwd: PathText) -> Result<Vec<TaskGroup>, String> {
+    tauri::async_runtime::spawn_blocking(move || list_tasks(cwd.as_ref()))
         .await
         .map_err(|error| error.to_string())?
 }
