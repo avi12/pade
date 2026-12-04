@@ -39,7 +39,7 @@ use crate::agents::running_model::pacing_control::EpochMilliseconds;
 use crate::agents::running_model::{modified_milliseconds, timestamp_milliseconds};
 use crate::agents::session_context::{claude_session_log, LogLine, TokenUsage, SYNTHETIC_MODEL};
 use crate::util::lenient::{known_or_none, read_as};
-use crate::util::map_concurrently;
+use crate::util::map_then_in_order;
 use crate::util::validated::Identifier;
 
 /// The folder beside a transcript (named by its conversation) that holds its
@@ -165,24 +165,25 @@ fn session_usage(log: &Path, since: u64) -> SessionTokenUsage {
                 .map(|(_, _, transcript)| transcript.as_path()),
         )
         .collect();
-    let mut replies = map_concurrently(&transcripts, |transcript| {
-        transcript_replies(transcript, since)
-    })
+    // Each is tallied as its turn comes and its replies dropped there, so only
+    // the tally's keys and one transcript's replies per worker are held.
+    let mut tally = Tally::default();
+    let mut usages = map_then_in_order(
+        &transcripts,
+        |transcript| transcript_replies(transcript, since),
+        |replies| tally.count(replies),
+    )
     .into_iter();
 
-    let mut tally = Tally::default();
     let own = if own_transcript.is_some() {
-        replies
-            .next()
-            .map_or_default(|replies| tally.count(replies))
+        usages.next().unwrap_or_default()
     } else {
         Vec::new()
     };
     let subagents = written
         .into_iter()
-        .zip(replies)
-        .filter_map(|((id, written_at, transcript), replies)| {
-            let usage = tally.count(replies);
+        .zip(usages)
+        .filter_map(|((id, written_at, transcript), usage)| {
             (!usage.is_empty()).then(|| SubagentTokenUsage {
                 description: subagent_description(&transcript),
                 written_at: written_at.unwrap_or(since),

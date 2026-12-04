@@ -19,7 +19,7 @@ mod tests;
 mod time;
 pub(crate) mod validated;
 
-pub(crate) use self::concurrent::{joined, map_concurrently};
+pub(crate) use self::concurrent::{joined, map_concurrently, map_then_in_order};
 pub(crate) use self::digest::{instance_key, short_digest};
 pub(crate) use self::encoding::{lowercase_hex, percent_encode};
 pub(crate) use self::executables::{find_in, is_on_path, resolve, search_directories};
