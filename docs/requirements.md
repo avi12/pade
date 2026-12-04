@@ -110,26 +110,26 @@ writes.
 - R1.2.6 ✅ Every diff surface (feed card, Git panel, commit modal) prints each
   code line **in full**: long lines wrap (`DiffView.svelte`), never clip or hide
   behind a horizontal scroll; the diff stays hunks + context, never the whole file.
-- R1.2.7 ✅ **Exclude what the project ignores.** Beyond the always-on build/VCS
-  noise list, the watcher skips ignored paths via an ignore policy fixed per
-  project watch: in a git work tree it defers to git itself (`git check-ignore` -
+- R1.2.7 ✅ **Exclude what the project ignores.** In a git project, "ignored"
+  means exactly what git ignores, and nothing else. The watcher applies an ignore
+  policy fixed per project watch: in a git work tree it defers to git itself (`git check-ignore` -
   nested `.gitignore`, `.git/info/exclude`, global excludes, negations), and with
   no git it falls back to **technology-common ignore directories inferred from the
   root manifests** (`package.json`→`node_modules`…, `Cargo.toml`→`target`, Python /
-  Go / JVM / Ruby / PHP / .NET, …). The cheap baseline still pre-filters, so a giant
-  dir never shells git; like VS Code, git is asked in one batch per unknown
+  Go / JVM / Ruby / PHP / .NET, …) plus every `.gitignore` from the root down,
+  nested ones overriding those above. Like VS Code, git is asked in one batch per unknown
   path (the path and the folders above it), the answers are memoized and reset
   when a `.gitignore` changes, and nothing under a folder known to be ignored
   asks git again. An ignored change still reaches the feed, marked
   ignored, and the toolbar's **Hide ignored** switch (on by default, a setting
-  of its own) hides it. The switch shows only while the project root has a
-  `.gitignore`; creating, editing or deleting one re-marks every change the feed
-  holds, so a path the project starts ignoring hides and one it stops ignoring
-  comes back, and the switch appears or goes with the file. Without a
-  `.gitignore` nothing is hidden. The always-on noise list (`node_modules`,
-  `target`, `.git`, …) is still dropped outright. An already-ignored file never
-  flashes into the feed: when git can't answer for a moment (an agent busy in
-  the repo), the root `.gitignore` decides and that non-answer isn't
+  of its own) hides it. The switch shows in every git project, and elsewhere only
+  while the root has a `.gitignore`; creating, editing or deleting one re-marks
+  every change the feed holds, so a path the project starts ignoring hides and one
+  it stops ignoring comes back. A noisy folder (`node_modules`, `target`, `build`,
+  …) is dropped outright only where the project ignores it, so a tracked `build/`
+  file is a change like any other; `.git` is always dropped. An already-ignored
+  file never flashes into the feed: when git can't answer for a moment (an agent
+  busy in the repo), the `.gitignore` files decide and that non-answer isn't
   remembered. The feed keeps the newest 300 shown and 300 ignored changes
   apart, so ignored churn (a browser profile, a build cache) never pushes the
   shown changes out. A path gone from disk is asked about as a file and as a

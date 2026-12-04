@@ -1,6 +1,7 @@
 //! Tests for the watcher modules.
 
 use crate::platform::preview::{MAXIMUM_IMAGE_BYTES, MAXIMUM_PREVIEW_BYTES};
+use crate::workspace::gitignore::NestedRules;
 use crate::workspace::watcher::arm::resolve_watch_root;
 use crate::workspace::watcher::change::{
     line_count, line_delta, read_authorized_file, read_preview_text, reclassify, summarize,
@@ -582,7 +583,7 @@ fn a_normal_source_path_is_not_excluded_in_static_mode() {
 }
 
 #[test]
-fn git_mode_falls_back_to_the_root_gitignore_when_git_gives_no_answer() {
+fn git_mode_falls_back_to_the_gitignore_files_when_git_gives_no_answer() {
     // A git-mode policy over a folder git can't answer for (no repository):
     // every check-ignore fails, as it can for a moment while an agent works
     // the repo. The root .gitignore still marks what it ignores.
@@ -591,7 +592,7 @@ fn git_mode_falls_back_to_the_root_gitignore_when_git_gives_no_answer() {
     let ignore_rules = IgnoreRules::default();
     ignore_rules.install(IgnorePolicy::Git {
         root: root.clone(),
-        rules: crate::workspace::gitignore::Rules::parse("user-profiles/\n"),
+        rules: NestedRules::with_root_content(&root, "user-profiles/\n"),
     });
 
     assert!(ignore_rules.excludes(&root.join("user-profiles/chrome/Profile 1/Cookies")));
@@ -618,7 +619,7 @@ fn a_deleted_folder_only_a_folder_pattern_ignores_is_ignored() {
     let ignore_rules = IgnoreRules::default();
     ignore_rules.install(IgnorePolicy::Git {
         root: root.clone(),
-        rules: crate::workspace::gitignore::Rules::default(),
+        rules: NestedRules::new(&root),
     });
 
     assert!(ignore_rules.excludes(&root.join(".build-lock")));
@@ -644,7 +645,7 @@ fn git_mode_asks_git_once_and_answers_an_ignored_folder_from_memory() {
     let ignore_rules = IgnoreRules::default();
     ignore_rules.install(IgnorePolicy::Git {
         root: root.clone(),
-        rules: crate::workspace::gitignore::Rules::default(),
+        rules: NestedRules::new(&root),
     });
 
     // Git's own answers: a folder-only pattern, a file pattern, and a nested
@@ -661,12 +662,39 @@ fn git_mode_asks_git_once_and_answers_an_ignored_folder_from_memory() {
     let _ = fs::remove_dir_all(&root);
 }
 
+#[test]
+fn a_noisy_folder_name_drops_nothing_git_keeps() {
+    let root = std::env::temp_dir().join(format!("pade-ignore-noisy-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir_all(root.join("src/build")).expect("a tracked build folder");
+    fs::create_dir_all(root.join("web/dist")).expect("an ignored dist folder");
+    let is_repository = crate::vcs::git_in(&root)
+        .args(["init", "-q"])
+        .status()
+        .is_ok_and(|status| status.success());
+    if !is_repository {
+        let _ = fs::remove_dir_all(&root);
+        return;
+    }
+    fs::write(root.join("web/.gitignore"), "dist/\n").expect("nested rules");
+    let ignore_rules = IgnoreRules::default();
+    ignore_rules.install(IgnorePolicy::Git {
+        root: root.clone(),
+        rules: NestedRules::new(&root),
+    });
+
+    assert!(!ignore_rules.drops(&root.join("src/build/output.rs")));
+    assert!(ignore_rules.drops(&root.join("web/dist/app.js")));
+    assert!(ignore_rules.drops(&root.join(".git/index")));
+    let _ = fs::remove_dir_all(&root);
+}
+
 fn working_tree_route(root: &Path) -> LanguageRoute {
     let ignore_rules = IgnoreRules::default();
     ignore_rules.install(IgnorePolicy::Static {
         root: root.to_path_buf(),
         directories: static_ignore_directories(root),
-        rules: crate::workspace::gitignore::Rules::parse("*.log\n"),
+        rules: NestedRules::with_root_content(root, "*.log\n"),
     });
     LanguageRoute::WorkingTree {
         project: root.to_string_lossy().into_owned(),

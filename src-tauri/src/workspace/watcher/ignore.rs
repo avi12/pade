@@ -1,6 +1,8 @@
 //! Which paths the Change Feed ignores: static directories, gitignore and git check-ignore.
 
 use crate::vcs::git_in;
+use crate::workspace::gitignore::NestedRules;
+use crate::workspace::gitignore::GITIGNORE_FILE_NAME;
 use crate::workspace::watcher::registry::ProjectRootPayload;
 use crate::workspace::watcher::registry::ProjectWatch;
 use std::collections::HashMap;
@@ -17,7 +19,10 @@ use tauri::Emitter;
 /// authoritative spelling of the `.git` name.
 pub(super) const GIT_DIRECTORY_NAME: &str = ".git";
 
-pub(super) const ALWAYS_IGNORED_DIRECTORIES: &[&str] = &[
+/// Folders that hold dependencies, build output or tool state. Their names only
+/// decide anything where there is no git to ask; in a repo they merely say which
+/// ignored changes are too noisy to keep (see [`IgnoreRules::drops`]).
+pub(super) const NOISY_DIRECTORIES: &[&str] = &[
     GIT_DIRECTORY_NAME,
     "node_modules",
     "target",
@@ -28,14 +33,15 @@ pub(super) const ALWAYS_IGNORED_DIRECTORIES: &[&str] = &[
     ".vite",
 ];
 
-pub(super) fn is_always_ignored(path: &Path) -> bool {
-    path_component_matches(path, |name| ALWAYS_IGNORED_DIRECTORIES.contains(&name))
+/// Whether `path` is git's own bookkeeping, never a change of the project's.
+pub(super) fn is_git_metadata(path: &Path) -> bool {
+    path_component_matches(path, |name| name == GIT_DIRECTORY_NAME)
 }
 
 /// Whether any component of `path` names an ignored directory, decided by the
 /// `is_ignored_name` predicate. One authoritative component scan shared by the
-/// always-on baseline [`ignored`] pre-filter (against the [`ALWAYS_IGNORED_DIRECTORIES`] slice) and
-/// static-mode exclusion (against a tech-inferred [`HashSet`]).
+/// noisy-folder test and static-mode exclusion (against a tech-inferred
+/// [`HashSet`]).
 pub(super) fn path_component_matches(path: &Path, is_ignored_name: impl Fn(&str) -> bool) -> bool {
     path.components()
         .filter_map(|component| component.as_os_str().to_str())
@@ -55,9 +61,10 @@ pub(super) fn is_under_static_ignore_directory(path: &Path, directories: &HashSe
 /// and negation rules - exactly what the user's git already ignores, rather than a
 /// brittle hand-rolled parse. A folder that is not a git repo has none of those
 /// tools, so it falls back to a set of directory names inferred from the manifest
-/// files at the root (see [`manifest_ignore_directories`]) unioned with the [`ALWAYS_IGNORED_DIRECTORIES`]
-/// baseline - plus the root `.gitignore`'s own rules when the folder has one (a
-/// scaffolded project knows what it will generate before its `git init` runs).
+/// files at the root (see [`manifest_ignore_directories`]) unioned with the
+/// [`NOISY_DIRECTORIES`] baseline - plus the rules of its own `.gitignore` files,
+/// nested ones included (a scaffolded project knows what it will generate before
+/// its `git init` runs).
 ///
 /// The policy is NOT fixed for the watch's lifetime: any `.gitignore`
 /// change/appearance/deletion, and a mid-session `git init`, recompute it (see
@@ -65,19 +72,16 @@ pub(super) fn is_under_static_ignore_directory(path: &Path, directories: &HashSe
 /// re-filters what it already shows.
 pub(super) enum IgnorePolicy {
     /// The root is a git work tree; ask `git check-ignore` per path (memoized).
-    /// The root `.gitignore`'s own rules answer when git can't (a transient
+    /// The `.gitignore` files' own rules answer when git can't (a transient
     /// failure while an agent works the repo), so an ignored file never slips
     /// into the feed on a git hiccup.
-    Git {
-        root: PathBuf,
-        rules: crate::workspace::gitignore::Rules,
-    },
+    Git { root: PathBuf, rules: NestedRules },
     /// The root is not a git repo; exclude any path whose component names one of
-    /// these tech-inferred directories, or that the root `.gitignore` ignores.
+    /// these tech-inferred directories, or that a `.gitignore` ignores.
     Static {
         root: PathBuf,
         directories: HashSet<String>,
-        rules: crate::workspace::gitignore::Rules,
+        rules: NestedRules,
     },
 }
 
@@ -112,12 +116,35 @@ impl IgnoreRules {
         self.policy.lock().is_ok_and(|guard| guard.is_some())
     }
 
+    /// Whether a change to `path` never reaches the feed at all: git's own
+    /// metadata, or something in a noisy folder that the project's rules do
+    /// ignore. A noisy folder's name alone drops nothing - a tracked `build/`
+    /// file is a change like any other.
+    pub(super) fn drops(&self, path: &Path) -> bool {
+        let is_in_noisy_folder =
+            path_component_matches(path, |name| NOISY_DIRECTORIES.contains(&name));
+        is_git_metadata(path) || (is_in_noisy_folder && self.excludes(path))
+    }
+
+    /// Whether the project has ignore rules for the feed to hide by: a repo
+    /// always can (nested files, `info/exclude`, the global list), any other
+    /// folder once its root has a `.gitignore`.
+    pub(super) fn has_rules(&self) -> bool {
+        let Ok(guard) = self.policy.lock() else {
+            return false;
+        };
+        match guard.as_ref() {
+            None => false,
+            Some(IgnorePolicy::Git { .. }) => true,
+            Some(IgnorePolicy::Static { root, .. }) => root.join(GITIGNORE_FILE_NAME).is_file(),
+        }
+    }
+
     /// Whether the policy excludes `path`. Git mode asks git (memoized per
     /// path); static mode matches the path's component names against the
-    /// tech-inferred ignore set. A poisoned lock or an unset policy resolves to
-    /// "not excluded"; a git failure falls back to the root `.gitignore`. An
-    /// excluded change is only marked, never dropped, so the feed's switch can
-    /// always show it.
+    /// tech-inferred ignore set, then the `.gitignore` files. A poisoned lock or
+    /// an unset policy resolves to "not excluded"; a git failure falls back to
+    /// the `.gitignore` files.
     pub(super) fn excludes(&self, path: &Path) -> bool {
         let git_root = {
             let Ok(guard) = self.policy.lock() else {
@@ -146,8 +173,8 @@ impl IgnoreRules {
     /// Git never looks inside an ignored folder, so once a folder is known to
     /// be ignored, everything under it is answered from memory - a tool
     /// churning hundreds of files there costs one git call, not hundreds.
-    /// Only git's real answers are memoized: when git fails (twice), the root
-    /// `.gitignore` decides this once and the next change asks git again.
+    /// Only git's real answers are memoized: when git fails (twice), the
+    /// `.gitignore` files decide this once and the next change asks git again.
     fn git_excludes(&self, root: &Path, path: &Path) -> bool {
         let unknown_folders = {
             let Ok(cache) = self.git_ignore_cache.lock() else {
@@ -183,12 +210,12 @@ impl IgnoreRules {
             .chain(path_as_folder)
             .collect::<Option<Vec<_>>>();
         let Some(questions) = questions else {
-            return self.root_gitignore_excludes(path);
+            return self.gitignore_files_exclude(path);
         };
         let answer =
             git_ignored_among(root, &questions).or_else(|| git_ignored_among(root, &questions));
         let Some(ignored) = answer else {
-            return self.root_gitignore_excludes(path);
+            return self.gitignore_files_exclude(path);
         };
 
         let is_ignored = questions.iter().any(|question| question.is_in(&ignored));
@@ -201,9 +228,9 @@ impl IgnoreRules {
         is_ignored
     }
 
-    /// Whether the root `.gitignore` alone ignores `path` - git mode's answer
+    /// Whether the `.gitignore` files alone ignore `path` - git mode's answer
     /// while git itself can't give one.
-    fn root_gitignore_excludes(&self, path: &Path) -> bool {
+    fn gitignore_files_exclude(&self, path: &Path) -> bool {
         let Ok(guard) = self.policy.lock() else {
             return false;
         };
@@ -213,10 +240,6 @@ impl IgnoreRules {
         }
     }
 }
-
-/// The ignore-rules file whose edits invalidate the git-check-ignore cache: when
-/// its rules change, any path's ignored state can flip.
-pub(super) const GITIGNORE_FILE_NAME: &str = ".gitignore";
 
 /// Announces that the ignore rules themselves changed (a `.gitignore` touched,
 /// a `git init` flipping the policy). Carries only the affected project's root
@@ -283,12 +306,12 @@ pub(super) fn manifest_ignore_directories(file_name: &str) -> &'static [&'static
     }
 }
 
-/// The set of directory names to exclude in static mode: the [`ALWAYS_IGNORED_DIRECTORIES`] baseline
-/// (so static mode is never weaker than the always-on pre-filter) unioned with the
-/// ignore directories implied by every manifest file sitting directly in `root`.
-/// One cheap one-level directory scan, run once per armed root.
+/// The set of directory names to exclude in static mode: the [`NOISY_DIRECTORIES`]
+/// baseline unioned with the ignore directories implied by every manifest file
+/// sitting directly in `root`. One cheap one-level directory scan, run once per
+/// armed root.
 pub(super) fn static_ignore_directories(root: &Path) -> HashSet<String> {
-    let mut directories: HashSet<String> = ALWAYS_IGNORED_DIRECTORIES
+    let mut directories: HashSet<String> = NOISY_DIRECTORIES
         .iter()
         .map(|&name| name.to_string())
         .collect();
@@ -313,12 +336,11 @@ pub(super) fn is_gitignore_file(path: &Path) -> bool {
 
 /// Determine how to exclude ignored files for the watch `root`: git mode when
 /// the root is a git work tree (defer to git's own ignore rules), else static
-/// mode with a tech-inferred ignore-directory set plus the root `.gitignore`'s
-/// rules when one exists. Runs git once (and, in static mode, one directory
-/// scan + one file read); re-run whenever the rules could have changed.
+/// mode with a tech-inferred ignore-directory set plus the `.gitignore` files'
+/// rules. Runs git once (and, in static mode, one directory scan); re-run
+/// whenever the rules could have changed.
 pub(super) fn compute_ignore_policy(root: &Path) -> IgnorePolicy {
-    let rules = std::fs::read_to_string(root.join(GITIGNORE_FILE_NAME))
-        .map_or_default(|content| crate::workspace::gitignore::Rules::parse(&content));
+    let rules = NestedRules::new(root);
     if is_git_work_tree(root) {
         return IgnorePolicy::Git {
             root: root.to_path_buf(),
@@ -369,11 +391,7 @@ pub(super) fn is_git_work_tree(root: &Path) -> bool {
 /// Whether the static policy's `.gitignore` rules ignore `path` - matched on
 /// its root-relative, `/`-joined spelling. A path outside the root (or one that
 /// isn't valid UTF-8) can't match any rule.
-pub(super) fn gitignore_excludes(
-    root: &Path,
-    rules: &crate::workspace::gitignore::Rules,
-    path: &Path,
-) -> bool {
+pub(super) fn gitignore_excludes(root: &Path, rules: &NestedRules, path: &Path) -> bool {
     let Ok(relative) = path.strip_prefix(root) else {
         return false;
     };

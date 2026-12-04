@@ -4,15 +4,21 @@
 //! is authoritative. But a workspace with no repo yet - a temp workspace the
 //! create flow just scaffolded, a folder before its `git init` - can still hold
 //! a `.gitignore` describing exactly what its tools will generate, and the feed
-//! should honor it there too. This module parses the ROOT `.gitignore` only
-//! (nested files are a git-mode concern; git handles them itself) and matches
-//! the documented core of the syntax: comments and blanks, `!` negation with
+//! should honor it there too. This module reads every `.gitignore` from the root
+//! down to the path, a deeper file overriding a shallower one, and matches the
+//! documented core of the syntax: comments and blanks, `!` negation with
 //! last-match-wins, trailing-`/` directory-only patterns, leading-or-inner-`/`
 //! anchoring, `*`/`?` within a segment, and `**` across segments. A parent
 //! directory that is ignored ignores everything below it - matching git, where
 //! a file can't be re-included under an excluded directory.
 
 use crate::workspace::glob::{segment_matches, segments_match};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+/// The one spelling of the ignore-rules file's name.
+pub(crate) const GITIGNORE_FILE_NAME: &str = ".gitignore";
 
 /// One parsed `.gitignore` pattern.
 struct Pattern {
@@ -27,11 +33,85 @@ struct Pattern {
     is_anchored: bool,
 }
 
-/// The parsed rules of one `.gitignore`, ready to answer [`Rules::is_ignored`].
-/// An empty file (or none at all) parses to rules that ignore nothing.
+/// The parsed rules of one `.gitignore`. An empty file (or none at all) parses
+/// to rules that ignore nothing.
 #[derive(Default)]
 pub(crate) struct Rules {
     patterns: Vec<Pattern>,
+}
+
+/// Every `.gitignore` under one root, each read the first time a path asks
+/// about its folder. Edits are picked up by building a new one.
+pub(crate) struct NestedRules {
+    root: PathBuf,
+    /// Keyed by the folder's root-relative, `/`-joined spelling (`""` is the root).
+    by_folder: Mutex<HashMap<String, Arc<Rules>>>,
+}
+
+impl NestedRules {
+    /// Rules for the tree at `root`; nothing is read yet.
+    #[must_use]
+    pub(crate) fn new(root: &Path) -> Self {
+        Self {
+            root: root.to_path_buf(),
+            by_folder: Mutex::default(),
+        }
+    }
+
+    /// Rules whose root file holds `content`, whatever is on disk.
+    #[cfg(test)]
+    pub(crate) fn with_root_content(root: &Path, content: &str) -> Self {
+        Self {
+            root: root.to_path_buf(),
+            by_folder: Mutex::new(HashMap::from([(
+                String::new(),
+                Arc::new(Rules::parse(content)),
+            )])),
+        }
+    }
+
+    /// Whether the rules ignore the FILE at the root-relative, `/`-joined
+    /// `path`. Walks down from the root: an ignored ancestor ignores the file
+    /// outright (git allows no re-include below an excluded directory, so
+    /// nothing under it is even read); at each step the deepest `.gitignore`
+    /// with a matching pattern decides.
+    #[must_use]
+    pub(crate) fn is_ignored(&self, path: &str) -> bool {
+        let segments: Vec<&str> = path
+            .split('/')
+            .filter(|segment| !segment.is_empty())
+            .collect();
+        let mut applicable: Vec<Arc<Rules>> = Vec::new();
+        for i_segment in 0..segments.len() {
+            applicable.push(self.rules_of(segments.get(..i_segment).unwrap_or_default()));
+            let is_directory = i_segment + 1 < segments.len();
+            let verdict = applicable
+                .iter()
+                .enumerate()
+                .rev()
+                .find_map(|(i_file, rules)| {
+                    rules.last_match(segments.get(i_file..=i_segment)?, is_directory)
+                });
+            let is_ignored_here = verdict == Some(Verdict::Ignored);
+            if is_ignored_here {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// The rules of the `.gitignore` sitting in the folder named by `segments`.
+    fn rules_of(&self, segments: &[&str]) -> Arc<Rules> {
+        let folder = segments.join("/");
+        let read = || {
+            let file = self.root.join(&folder).join(GITIGNORE_FILE_NAME);
+            Arc::new(std::fs::read_to_string(file).map_or_default(|content| Rules::parse(&content)))
+        };
+        let Ok(mut by_folder) = self.by_folder.lock() else {
+            return read();
+        };
+        Arc::clone(by_folder.entry(folder.clone()).or_insert_with(read))
+    }
 }
 
 impl Rules {
@@ -39,29 +119,10 @@ impl Rules {
     /// significance) are simply treated literally - this backs a change feed,
     /// not git itself.
     #[must_use]
-    pub(crate) fn parse(content: &str) -> Self {
+    fn parse(content: &str) -> Self {
         Self {
             patterns: content.lines().filter_map(Pattern::parse).collect(),
         }
-    }
-
-    /// Whether the rules ignore the FILE at the root-relative, `/`-joined
-    /// `path`. Checks every ancestor directory first: an ignored ancestor
-    /// ignores the file outright (git allows no re-include below an excluded
-    /// directory); otherwise the file's own last matching pattern decides.
-    #[must_use]
-    pub(crate) fn is_ignored(&self, path: &str) -> bool {
-        let segments: Vec<&str> = path
-            .split('/')
-            .filter(|segment| !segment.is_empty())
-            .collect();
-        (1..=segments.len()).any(|prefix_length| {
-            let is_directory = prefix_length < segments.len();
-            self.last_match(
-                segments.get(..prefix_length).unwrap_or_default(),
-                is_directory,
-            ) == Some(Verdict::Ignored)
-        })
     }
 
     /// The verdict of the last pattern matching `target`, or `None` when no
@@ -132,11 +193,35 @@ impl Pattern {
 
 #[cfg(test)]
 mod tests {
-    use crate::workspace::gitignore::Rules;
+    use crate::workspace::gitignore::NestedRules;
+    use std::path::Path;
+
+    /// Rules from a root file alone: no folder under this root exists on disk.
+    fn root_rules(content: &str) -> NestedRules {
+        NestedRules::with_root_content(Path::new("no-such-root"), content)
+    }
+
+    #[test]
+    fn a_nested_file_adds_rules_and_overrides_the_ones_above() {
+        let root = std::env::temp_dir().join(format!("pade-nested-rules-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("web/cache")).expect("a scratch tree");
+        std::fs::write(root.join(".gitignore"), "*.log\n").expect("root rules");
+        std::fs::write(root.join("web/.gitignore"), "!keep.log\n/cache/\n").expect("nested rules");
+        let rules = NestedRules::new(&root);
+
+        assert!(rules.is_ignored("debug.log"));
+        assert!(rules.is_ignored("web/debug.log"));
+        assert!(!rules.is_ignored("web/keep.log"));
+        assert!(rules.is_ignored("keep.log"));
+        // Anchored to the folder of the file that says it, not to the root.
+        assert!(rules.is_ignored("web/cache/entry"));
+        assert!(!rules.is_ignored("cache/entry"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn bare_names_match_at_any_depth() {
-        let rules = Rules::parse("dist\n*.log\n");
+        let rules = root_rules("dist\n*.log\n");
         assert!(rules.is_ignored("dist"));
         assert!(rules.is_ignored("packages/app/dist"));
         assert!(rules.is_ignored("deep/nested/debug.log"));
@@ -145,7 +230,7 @@ mod tests {
 
     #[test]
     fn an_ignored_directory_ignores_everything_below_it() {
-        let rules = Rules::parse("build/\n");
+        let rules = root_rules("build/\n");
         assert!(rules.is_ignored("build/output.js"));
         assert!(rules.is_ignored("tools/build/deep/file.rs"));
         // Directory-only: a FILE named build is not matched.
@@ -154,7 +239,7 @@ mod tests {
 
     #[test]
     fn a_slash_anchors_to_the_root() {
-        let rules = Rules::parse("/coverage\ndocs/generated\n");
+        let rules = root_rules("/coverage\ndocs/generated\n");
         assert!(rules.is_ignored("coverage"));
         assert!(!rules.is_ignored("packages/app/coverage"));
         assert!(rules.is_ignored("docs/generated/api.md"));
@@ -163,24 +248,24 @@ mod tests {
 
     #[test]
     fn negation_wins_as_the_last_match() {
-        let rules = Rules::parse("*.env\n!example.env\n");
+        let rules = root_rules("*.env\n!example.env\n");
         assert!(rules.is_ignored("secrets.env"));
         assert!(!rules.is_ignored("example.env"));
         // Order matters: a later ignore beats an earlier re-include.
-        let reversed = Rules::parse("!example.env\n*.env\n");
+        let reversed = root_rules("!example.env\n*.env\n");
         assert!(reversed.is_ignored("example.env"));
     }
 
     #[test]
     fn no_reinclude_below_an_excluded_directory() {
-        let rules = Rules::parse("generated/\n!generated/keep.md\n");
+        let rules = root_rules("generated/\n!generated/keep.md\n");
         // Git's own rule: the excluded parent wins over the child re-include.
         assert!(rules.is_ignored("generated/keep.md"));
     }
 
     #[test]
     fn double_star_spans_directories() {
-        let rules = Rules::parse("**/fixtures/*.snap\napps/**/tmp\n");
+        let rules = root_rules("**/fixtures/*.snap\napps/**/tmp\n");
         assert!(rules.is_ignored("tests/fixtures/a.snap"));
         assert!(rules.is_ignored("fixtures/b.snap"));
         assert!(rules.is_ignored("apps/web/cache/tmp"));
@@ -189,7 +274,7 @@ mod tests {
 
     #[test]
     fn wildcards_step_over_whole_non_ascii_characters() {
-        let rules = Rules::parse("t?st-*.md\nnotes-*é\n");
+        let rules = root_rules("t?st-*.md\nnotes-*é\n");
         assert!(rules.is_ignored("tést-שלום.md"));
         assert!(rules.is_ignored("docs/notes-café"));
         assert!(!rules.is_ignored("tst-a.md"));
@@ -198,7 +283,7 @@ mod tests {
 
     #[test]
     fn comments_and_blanks_ignore_nothing() {
-        let rules = Rules::parse("# a comment\n\n   \n");
+        let rules = root_rules("# a comment\n\n   \n");
         assert!(!rules.is_ignored("anything.txt"));
     }
 }

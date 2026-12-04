@@ -10,7 +10,6 @@ use crate::workspace::watcher::change::summarize;
 use crate::workspace::watcher::change::surfaces;
 use crate::workspace::watcher::change::ChangeEvent;
 use crate::workspace::watcher::change::ChangeKind;
-use crate::workspace::watcher::ignore::is_always_ignored;
 use crate::workspace::watcher::ignore::is_gitignore_file;
 use crate::workspace::watcher::ignore::refresh_ignore_policy;
 use crate::workspace::watcher::languages::report_language_news;
@@ -43,7 +42,7 @@ pub(super) fn handle_event(app: &AppHandle, watch: &ProjectWatch, event: Event) 
     let label = watch.label.as_str();
 
     for path in event.paths {
-        if is_always_ignored(&path) {
+        if watch.ignore_rules.drops(&path) {
             watch.ignored.fetch_add(1, Ordering::Relaxed);
             continue;
         }
@@ -85,10 +84,9 @@ pub(super) fn handle_event(app: &AppHandle, watch: &ProjectWatch, event: Event) 
         // Mark whatever the project itself would ignore: git's own ignore rules in
         // a repo, or the tech-inferred ignore directories when there is no git.
         // It still surfaces, flagged, so the feed's "hide ignored" switch decides
-        // whether it shows. The baseline `ignored` pre-filter above already
-        // dropped the giant dirs, so a repo never shells git for
-        // node_modules/target and each surviving path is git-checked at most
-        // once (memoized).
+        // whether it shows. The pre-filter above already dropped what is ignored
+        // inside the giant dirs, and answers are memoized, so those cost one git
+        // call per folder.
         let is_ignored = watch.ignore_rules.excludes(&path);
         if is_ignored {
             watch.ignored.fetch_add(1, Ordering::Relaxed);

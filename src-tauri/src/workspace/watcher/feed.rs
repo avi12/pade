@@ -8,8 +8,7 @@ use crate::platform::preview::MAXIMUM_IMAGE_BYTES;
 use crate::workspace::watcher::change::authorize_path;
 use crate::workspace::watcher::change::read_authorized_file;
 use crate::workspace::watcher::change::read_preview_text;
-use crate::workspace::watcher::ignore::is_always_ignored;
-use crate::workspace::watcher::ignore::GITIGNORE_FILE_NAME;
+use crate::workspace::watcher::ignore::is_git_metadata;
 use crate::workspace::watcher::registry::owning_project;
 use crate::workspace::watcher::registry::window_watches;
 use crate::workspace::watcher::registry::ProjectWatch;
@@ -36,15 +35,16 @@ pub(crate) struct WatchStatus {
     /// Changes the ignore rules marked as ignored since arming. A climbing count
     /// under an empty feed says the watch is alive and the rules hide everything.
     ignored: u64,
-    /// Whether the watched root has a `.gitignore` - the feed offers its "hide
-    /// ignored" switch only then. Re-read after `feed://ignore-changed`, which
-    /// fires when one is created, edited or deleted.
+    /// Whether the watched root has ignore rules (see `IgnoreRules::has_rules`):
+    /// the feed offers its "hide ignored" switch only then. Re-read after
+    /// `feed://ignore-changed`, which fires when a `.gitignore` is created,
+    /// edited or deleted.
     has_gitignore: bool,
 }
 
 /// The live watch state of `root` in this window (see [`WatchStatus`]); the
 /// default, empty status when the window doesn't watch that root. `async`:
-/// whether the root has a `.gitignore` is a filesystem check, which must not
+/// whether the root has ignore rules can be a filesystem check, which must not
 /// run on the main thread a synchronous command runs on.
 #[tauri::command]
 pub(crate) async fn watch_status(
@@ -62,7 +62,7 @@ pub(crate) async fn watch_status(
         armed_at: Some(watch.armed_at),
         surfaced: watch.surfaced.load(Ordering::Relaxed),
         ignored: watch.ignored.load(Ordering::Relaxed),
-        has_gitignore: watch.root.join(GITIGNORE_FILE_NAME).is_file(),
+        has_gitignore: watch.ignore_rules.has_rules(),
     })
 }
 
@@ -228,7 +228,7 @@ pub(crate) async fn feed_ignored(
         .into_iter()
         .filter(|candidate| {
             let path = Path::new(candidate);
-            is_always_ignored(path)
+            is_git_metadata(path)
                 || owning_project(&projects, path)
                     .is_some_and(|project| project.ignore_rules.excludes(path))
         })

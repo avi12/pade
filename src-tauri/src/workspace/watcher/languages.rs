@@ -2,7 +2,7 @@
 
 use crate::workspace::watcher::change::ChangeKind;
 use crate::workspace::watcher::ignore::compute_ignore_policy;
-use crate::workspace::watcher::ignore::is_always_ignored;
+use crate::workspace::watcher::ignore::is_git_metadata;
 use crate::workspace::watcher::ignore::is_gitignore_file;
 use crate::workspace::watcher::ignore::IgnoreRules;
 use crate::workspace::watcher::registry::prune_closed_windows;
@@ -112,16 +112,22 @@ pub(super) fn language_news(
         return None;
     };
     let relative = path.strip_prefix(watched).ok()?;
-    if is_always_ignored(relative) {
+    // Checked before any rules are computed, so git's own churn costs nothing.
+    if is_git_metadata(relative) {
         return None;
     }
-    let is_rules_change = is_gitignore_file(path);
-    let needs_rules_install = is_rules_change || !ignore_rules.is_installed();
-    if needs_rules_install {
+    if !ignore_rules.is_installed() {
         ignore_rules.install(compute_ignore_policy(watched));
     }
-    let is_ignored_change = !is_rules_change && ignore_rules.excludes(path);
-    if is_ignored_change {
+    // A dependency's own `.gitignore` is noise like the rest of its folder.
+    if ignore_rules.drops(path) {
+        return None;
+    }
+    if is_gitignore_file(path) {
+        ignore_rules.install(compute_ignore_policy(watched));
+        return Some(LanguageNews::WorkingTree);
+    }
+    if ignore_rules.excludes(path) {
         return None;
     }
     Some(LanguageNews::WorkingTree)
