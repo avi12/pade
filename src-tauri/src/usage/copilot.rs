@@ -1,16 +1,19 @@
 //! Copilot usage adapter: the premium-request entitlement read from GitHub's internal endpoint.
 
-use crate::usage::claude::{humanize_key, string_field};
+use crate::pacing::units::Percentage;
+use crate::usage::claude::humanize_key;
+use crate::usage::lenient::{self, Stated};
 use crate::usage::readings::{
     AccountUsage, BillingAccount, NoReadingReason, RequestFailure, UsageWindow, UsageWindowKind,
-    FULL_PERCENTAGE,
 };
 use crate::usage::sign_in::parse_usage_body;
 use crate::usage::transport::{
-    curl_json, is_safe_header_token, CurlRequest, AUTHORIZATION_HEADER, USER_AGENT_HEADER,
+    curl_json, CurlRequest, HeaderToken, AUTHORIZATION_HEADER, USER_AGENT_HEADER,
 };
 use crate::usage::{plan_label, COPILOT_OAUTH_SOURCE, COPILOT_PLAN, USAGE_REQUEST_TIMEOUT_SECONDS};
 use crate::util::{home_directory, read_json};
+use serde::Deserialize;
+use serde_json::{Map, Value};
 
 // ---------------------------------------------------------------------------
 // Copilot usage. GitHub's Copilot CLI signs in with a GitHub OAuth token and
@@ -38,6 +41,39 @@ const COPILOT_EDITOR_VERSION: &str = "vscode/1.99.0";
 /// numbers) is available.
 const COPILOT_LOCAL_SOURCE: &str = "local:github-copilot";
 
+/// The `copilot_internal/user` response.
+#[derive(Deserialize, Default)]
+pub(super) struct CopilotUsage {
+    /// Naming a plan at all marks a usage response.
+    #[serde(default, deserialize_with = "lenient::stated")]
+    copilot_plan: Option<Stated<String>>,
+    #[serde(default, deserialize_with = "lenient::field")]
+    quota_reset_date: Option<String>,
+    /// An open set of bucket names, each read as a [`QuotaSnapshot`].
+    #[serde(default, deserialize_with = "lenient::field")]
+    quota_snapshots: Option<Map<String, Value>>,
+}
+
+#[derive(Deserialize)]
+struct QuotaSnapshot {
+    #[serde(default, deserialize_with = "lenient::field")]
+    unlimited: Option<bool>,
+    #[serde(default, deserialize_with = "lenient::field")]
+    percent_remaining: Option<f64>,
+    #[serde(default, deserialize_with = "lenient::field")]
+    remaining: Option<f64>,
+    #[serde(default, deserialize_with = "lenient::field")]
+    entitlement: Option<f64>,
+}
+
+/// One host's entry of the editor OAuth store. Holds a secret, so it has no
+/// `Debug`.
+#[derive(Deserialize, Default)]
+struct StoredHost {
+    #[serde(default, deserialize_with = "lenient::field")]
+    oauth_token: Option<String>,
+}
+
 /// The Copilot account: live entitlement windows when the endpoint answers,
 /// otherwise a bare plan label confirming a local token exists. With no token
 /// reachable at all (a keychain-only login, no env override, no editor OAuth
@@ -46,6 +82,7 @@ const COPILOT_LOCAL_SOURCE: &str = "local:github-copilot";
 /// sign-in.
 pub(super) fn fetch_copilot_account_usage() -> Result<AccountUsage, NoReadingReason> {
     let token = copilot_token().ok_or(NoReadingReason::NoSource)?;
+    let token = HeaderToken::try_from(token).map_err(|_| RequestFailure::Rejected)?;
     match copilot_live_usage(&token) {
         Ok(account) => Ok(account),
         Err(NoReadingReason::SignInExpired) => Err(NoReadingReason::SignInExpired),
@@ -61,20 +98,19 @@ pub(super) fn fetch_copilot_account_usage() -> Result<AccountUsage, NoReadingRea
 /// Live Copilot entitlement, or why there is none: the endpoint refused the
 /// token, could not be reached, or answered a body that isn't a usage response
 /// (neither `copilot_plan` nor any quota snapshot).
-fn copilot_live_usage(token: &str) -> Result<AccountUsage, NoReadingReason> {
+fn copilot_live_usage(token: &HeaderToken) -> Result<AccountUsage, NoReadingReason> {
     let body = read_copilot_usage_endpoint(token)?;
-    let response = parse_usage_body(&body)?;
+    let response: CopilotUsage = parse_usage_body(&body)?;
 
-    let has_plan = response.get("copilot_plan").is_some();
     let windows = collect_copilot_windows(&response);
-    let has_nothing_to_report = windows.is_empty() && !has_plan;
+    let has_nothing_to_report = windows.is_empty() && response.copilot_plan.is_none();
     if has_nothing_to_report {
         return Err(NoReadingReason::Unreachable);
     }
 
     let tier = response
-        .get("copilot_plan")
-        .and_then(serde_json::Value::as_str)
+        .copilot_plan
+        .and_then(|Stated(plan)| plan)
         .map(|tier| tier.replace('_', " "));
     Ok(AccountUsage {
         windows,
@@ -92,14 +128,18 @@ fn copilot_live_usage(token: &str) -> Result<AccountUsage, NoReadingReason> {
 /// entitlement, not one of the session/weekly time windows), sharing the
 /// account-wide `quota_reset_date`. Nothing is invented - a snapshot with no
 /// derivable percentage falls away.
-pub(super) fn collect_copilot_windows(response: &serde_json::Value) -> Vec<UsageWindow> {
-    let resets_at = string_field(response, "quota_reset_date");
+pub(super) fn collect_copilot_windows(response: &CopilotUsage) -> Vec<UsageWindow> {
     response
-        .get("quota_snapshots")
-        .and_then(serde_json::Value::as_object)
-        .into_iter()
+        .quota_snapshots
+        .iter()
         .flatten()
-        .filter_map(|(name, snapshot)| copilot_window(name, snapshot, resets_at.clone()))
+        .filter_map(|(name, snapshot)| {
+            copilot_window(
+                name,
+                &lenient::object_from(snapshot)?,
+                response.quota_reset_date.clone(),
+            )
+        })
         .collect()
 }
 
@@ -108,14 +148,10 @@ pub(super) fn collect_copilot_windows(response: &serde_json::Value) -> Vec<Usage
 /// own `percent_remaining`; otherwise derives it from `remaining`/`entitlement`.
 fn copilot_window(
     name: &str,
-    snapshot: &serde_json::Value,
+    snapshot: &QuotaSnapshot,
     resets_at: Option<String>,
 ) -> Option<UsageWindow> {
-    let is_unlimited = snapshot
-        .get("unlimited")
-        .and_then(serde_json::Value::as_bool)
-        == Some(true);
-    if is_unlimited {
+    if snapshot.unlimited == Some(true) {
         return None;
     }
     let utilization = copilot_percent_used(snapshot)?;
@@ -131,24 +167,17 @@ fn copilot_window(
 /// The percent *consumed* (0..100) of a Copilot quota snapshot: `100 -
 /// percent_remaining` when the endpoint reports it, else derived from the
 /// `remaining`/`entitlement` counts, else `None`.
-fn copilot_percent_used(snapshot: &serde_json::Value) -> Option<f64> {
-    if let Some(remaining) = snapshot
-        .get("percent_remaining")
-        .and_then(serde_json::Value::as_f64)
-    {
-        return Some(FULL_PERCENTAGE - remaining);
+fn copilot_percent_used(snapshot: &QuotaSnapshot) -> Option<Percentage> {
+    if let Some(remaining) = snapshot.percent_remaining {
+        return Some(Percentage::FULL - Percentage::new(remaining));
     }
-    let remaining = snapshot
-        .get("remaining")
-        .and_then(serde_json::Value::as_f64)?;
-    let entitlement = snapshot
-        .get("entitlement")
-        .and_then(serde_json::Value::as_f64)?;
+    let remaining = snapshot.remaining?;
+    let entitlement = snapshot.entitlement?;
     let is_without_entitlement = entitlement <= 0.0;
     if is_without_entitlement {
         return None;
     }
-    Some((1.0 - remaining / entitlement) * FULL_PERCENTAGE)
+    Some(Percentage::from_ratio(1.0 - remaining / entitlement))
 }
 
 /// The env overrides the Copilot CLI reads its GitHub token from, in its own
@@ -188,22 +217,15 @@ fn copilot_token_from_store() -> Option<String> {
         let json = read_json(&directory.join(file))?;
         json.as_object()?
             .values()
-            .filter_map(|host| host.get("oauth_token").and_then(serde_json::Value::as_str))
+            .filter_map(|host| lenient::document::<StoredHost>(host).oauth_token)
             .find(|token| !token.is_empty())
-            .map(str::to_string)
     })
 }
 
 /// GET the Copilot entitlement endpoint. It uses the `token` (not `Bearer`)
 /// authorization scheme and expects an editor `User-Agent` + `Editor-Version`.
-/// Rejects anything outside the token character set - see
-/// [`is_safe_header_token`].
-fn read_copilot_usage_endpoint(token: &str) -> Result<String, RequestFailure> {
-    if !is_safe_header_token(token) {
-        return Err(RequestFailure::Rejected);
-    }
-
-    let authorization = format!("token {token}");
+fn read_copilot_usage_endpoint(token: &HeaderToken) -> Result<String, RequestFailure> {
+    let authorization = format!("token {}", token.as_str());
     curl_json(&CurlRequest {
         url: COPILOT_USAGE_URL,
         timeout_seconds: USAGE_REQUEST_TIMEOUT_SECONDS,

@@ -1,6 +1,10 @@
 use crate::usage::limit_reset::{
-    is_grant_id, offered_resets, LimitReset, LimitResetOutcome, ResetKind, ResetStatus,
+    offered_resets, GrantId, LimitReset, LimitResetOutcome, ResetKind, ResetStatus,
 };
+
+fn is_grant_id(text: &str) -> bool {
+    GrantId::try_from(text.to_string()).is_ok()
+}
 
 fn status(json: &serde_json::Value) -> ResetStatus {
     serde_json::from_value(json.clone()).expect("a status")

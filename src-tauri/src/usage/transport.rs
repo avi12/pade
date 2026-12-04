@@ -1,6 +1,8 @@
 //! The one curl transport behind every vendor's usage call: the config document, the header-token guard and the status mapping.
 
 use crate::usage::readings::RequestFailure;
+use crate::util::validated::Refusal;
+use serde::Deserialize;
 use std::fmt::Write as _;
 use std::io::Write;
 use std::process::Stdio;
@@ -16,11 +18,35 @@ const LAST_SUCCESS_STATUS: u16 = 299;
 /// (config-file directive injection). We therefore accept only the OAuth-token
 /// character set - non-empty, ASCII alphanumerics plus `.`, `_`, `-` - and
 /// reject everything else.
-pub(crate) fn is_safe_header_token(token: &str) -> bool {
+pub(super) fn is_safe_header_token(token: &str) -> bool {
     !token.is_empty()
         && token
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-'))
+}
+
+/// A token or id that passed [`is_safe_header_token`], so it can be spliced into
+/// a request. Often a secret, so it has no `Debug` and no `Display`.
+#[derive(Deserialize)]
+#[serde(try_from = "String")]
+pub(crate) struct HeaderToken(String);
+
+impl HeaderToken {
+    pub(crate) fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl TryFrom<String> for HeaderToken {
+    type Error = Refusal;
+
+    fn try_from(token: String) -> Result<Self, Refusal> {
+        if is_safe_header_token(&token) {
+            Ok(Self(token))
+        } else {
+            Err(Refusal::ForbiddenCharacter)
+        }
+    }
 }
 
 pub(super) const AUTHORIZATION_HEADER: &str = "Authorization";

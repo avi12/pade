@@ -1,12 +1,14 @@
 //! Codex usage adapter: the `ChatGPT` rate-limit windows read from the Codex CLI's own backend endpoint.
 
+use crate::pacing::units::Percentage;
 use crate::usage::claude::humanize_key;
+use crate::usage::lenient;
 use crate::usage::readings::{
     AccountUsage, BillingAccount, NoReadingReason, RequestFailure, UsageWindow, UsageWindowKind,
 };
 use crate::usage::sign_in::{parse_usage_body, read_sign_in, sign_in_field};
 use crate::usage::transport::{
-    curl_json, is_safe_header_token, CurlRequest, AUTHORIZATION_HEADER, USER_AGENT_HEADER,
+    curl_json, CurlRequest, HeaderToken, AUTHORIZATION_HEADER, USER_AGENT_HEADER,
 };
 use crate::usage::window_time::{
     humanize_window_seconds, unix_seconds_to_iso8601, window_kind_for_duration,
@@ -14,7 +16,7 @@ use crate::usage::window_time::{
 use crate::usage::{
     local_source, plan_label, Usage, CODEX_OAUTH_SOURCE, CODEX_PLAN, USAGE_REQUEST_TIMEOUT_SECONDS,
 };
-use crate::util::read_json;
+use serde::Deserialize;
 use std::path::PathBuf;
 
 // ---------------------------------------------------------------------------
@@ -36,14 +38,29 @@ fn codex_auth_path() -> Option<PathBuf> {
     Some(crate::agents::codex_home()?.join(CODEX_AUTH_FILE))
 }
 
+/// What the Codex CLI keeps in `auth.json`.
+#[derive(Deserialize, Default)]
+struct CodexAuth {
+    #[serde(default, deserialize_with = "lenient::object")]
+    tokens: Option<CodexTokens>,
+}
+
+/// The stored OAuth tokens. Holds a secret, so it has no `Debug`.
+#[derive(Deserialize, Default)]
+struct CodexTokens {
+    #[serde(default, deserialize_with = "lenient::field")]
+    access_token: Option<String>,
+    #[serde(default, deserialize_with = "lenient::field")]
+    account_id: Option<String>,
+}
+
 /// Offline fallback: confirm a local `ChatGPT` auth exists and surface a bare
 /// "Codex" plan label with no numbers. We don't read the plan from the local
 /// id-token - it can be stale (e.g. "free" after an upgrade to Plus) - so we
 /// stay honest and leave the precise figures `None` until the endpoint answers.
 pub(super) fn codex_tier_label_usage() -> Option<Usage> {
-    let json = read_json(&codex_auth_path()?)?;
-    json.pointer("/tokens/access_token")
-        .and_then(serde_json::Value::as_str)?;
+    let auth: CodexAuth = read_sign_in(codex_auth_path()).ok()?;
+    auth.tokens?.access_token?;
 
     Some(Usage {
         used_percentage: None,
@@ -67,21 +84,63 @@ const CODEX_USAGE_URL: &str = "https://chatgpt.com/backend-api/wham/usage";
 const CODEX_USAGE_USER_AGENT: &str = "codex_cli_rs/0.55.0";
 
 /// The `ChatGPT` login Codex stores: the bearer token and the account it acts for.
-struct CodexLogin<'login> {
-    token: &'login str,
-    account_id: &'login str,
+struct CodexLogin {
+    token: HeaderToken,
+    account_id: HeaderToken,
 }
 
 /// The feature name a Codex per-feature limit falls back to when it names none.
 const CODEX_UNNAMED_FEATURE: &str = "codex";
 
-pub(super) fn fetch_codex_account_usage() -> Result<AccountUsage, NoReadingReason> {
-    let json = read_sign_in(codex_auth_path())?;
-    let token = sign_in_field(&json, "/tokens/access_token")?;
-    let account_id = sign_in_field(&json, "/tokens/account_id")?;
+/// The `wham/usage` response.
+#[derive(Deserialize, Default)]
+pub(super) struct CodexUsage {
+    #[serde(default, deserialize_with = "lenient::field")]
+    plan_type: Option<String>,
+    #[serde(default, deserialize_with = "lenient::object")]
+    rate_limit: Option<CodexRateLimit>,
+    #[serde(default, deserialize_with = "lenient::items")]
+    additional_rate_limits: Vec<CodexFeatureLimit>,
+}
 
-    let body = read_codex_usage_endpoint(&CodexLogin { token, account_id })?;
-    let response = parse_usage_body(&body)?;
+/// A per-feature entry of `additional_rate_limits`.
+#[derive(Deserialize)]
+struct CodexFeatureLimit {
+    #[serde(default, deserialize_with = "lenient::field")]
+    limit_name: Option<String>,
+    #[serde(default, deserialize_with = "lenient::object")]
+    rate_limit: Option<CodexRateLimit>,
+}
+
+#[derive(Deserialize)]
+struct CodexRateLimit {
+    #[serde(default, deserialize_with = "lenient::object")]
+    primary_window: Option<CodexWindow>,
+    #[serde(default, deserialize_with = "lenient::object")]
+    secondary_window: Option<CodexWindow>,
+}
+
+#[derive(Deserialize)]
+struct CodexWindow {
+    used_percent: f64,
+    limit_window_seconds: i64,
+    /// A Unix timestamp.
+    #[serde(default, deserialize_with = "lenient::field")]
+    reset_at: Option<i64>,
+}
+
+pub(super) fn fetch_codex_account_usage() -> Result<AccountUsage, NoReadingReason> {
+    let auth: CodexAuth = read_sign_in(codex_auth_path())?;
+    let tokens = auth.tokens.unwrap_or_default();
+    let token = sign_in_field(tokens.access_token)?;
+    let account_id = sign_in_field(tokens.account_id)?;
+    let login = CodexLogin {
+        token: HeaderToken::try_from(token).map_err(|_| RequestFailure::Rejected)?,
+        account_id: HeaderToken::try_from(account_id).map_err(|_| RequestFailure::Rejected)?,
+    };
+
+    let body = read_codex_usage_endpoint(&login)?;
+    let response: CodexUsage = parse_usage_body(&body)?;
 
     let windows = collect_codex_windows(&response);
     // A body that carries no windows isn't a usage response.
@@ -89,12 +148,7 @@ pub(super) fn fetch_codex_account_usage() -> Result<AccountUsage, NoReadingReaso
         return Err(NoReadingReason::Unreachable);
     }
 
-    let plan = plan_label(
-        CODEX_PLAN,
-        response
-            .get("plan_type")
-            .and_then(serde_json::Value::as_str),
-    );
+    let plan = plan_label(CODEX_PLAN, response.plan_type.as_deref());
     Ok(AccountUsage {
         windows,
         plan,
@@ -108,26 +162,18 @@ pub(super) fn fetch_codex_account_usage() -> Result<AccountUsage, NoReadingReaso
 /// `rate_limit` primary/secondary caps (classified by duration into session /
 /// weekly / opaque), then any per-feature `additional_rate_limits`, each surfaced
 /// opaquely under its own feature name. Ordered like the Claude windows.
-pub(super) fn collect_codex_windows(response: &serde_json::Value) -> Vec<UsageWindow> {
+pub(super) fn collect_codex_windows(response: &CodexUsage) -> Vec<UsageWindow> {
     let account_wide = response
-        .get("rate_limit")
-        .into_iter()
+        .rate_limit
+        .iter()
         .flat_map(|rate_limit| codex_rate_limit_windows(rate_limit, None));
-    let per_feature = response
-        .get("additional_rate_limits")
-        .and_then(serde_json::Value::as_array)
-        .into_iter()
-        .flatten()
-        .flat_map(|entry| {
-            let feature = entry
-                .get("limit_name")
-                .and_then(serde_json::Value::as_str)
-                .unwrap_or(CODEX_UNNAMED_FEATURE);
-            entry
-                .get("rate_limit")
-                .into_iter()
-                .flat_map(move |rate_limit| codex_rate_limit_windows(rate_limit, Some(feature)))
-        });
+    let per_feature = response.additional_rate_limits.iter().flat_map(|entry| {
+        let feature = entry.limit_name.as_deref().unwrap_or(CODEX_UNNAMED_FEATURE);
+        entry
+            .rate_limit
+            .iter()
+            .flat_map(move |rate_limit| codex_rate_limit_windows(rate_limit, Some(feature)))
+    });
     let mut windows: Vec<UsageWindow> = account_wide.chain(per_feature).collect();
     windows.sort_by_key(|window| window.kind.order());
     windows
@@ -138,34 +184,19 @@ pub(super) fn collect_codex_windows(response: &serde_json::Value) -> Vec<UsageWi
 /// duration) and `Some(name)` for a named metered feature (surfaced opaquely,
 /// so a 5-hour code-review cap isn't mislabeled the account "Session").
 fn codex_rate_limit_windows<'response>(
-    rate_limit: &'response serde_json::Value,
+    rate_limit: &'response CodexRateLimit,
     feature: Option<&'response str>,
 ) -> impl Iterator<Item = UsageWindow> + 'response {
-    ["primary_window", "secondary_window"]
+    [&rate_limit.primary_window, &rate_limit.secondary_window]
         .into_iter()
-        .filter_map(move |slot| {
-            rate_limit
-                .get(slot)
-                .and_then(|window| codex_window(window, feature))
-        })
+        .flatten()
+        .map(move |window| codex_window(window, feature))
 }
 
-/// One Codex rate-limit window (a `{ used_percent, limit_window_seconds, reset_at }`
-/// object) as a [`UsageWindow`], or `None` when it isn't window-shaped (e.g. a
-/// `null` secondary window). `reset_at` is a Unix timestamp, normalized to the
-/// ISO-8601 string the frontend's countdown parses.
-fn codex_window(value: &serde_json::Value, feature: Option<&str>) -> Option<UsageWindow> {
-    let utilization = value
-        .get("used_percent")
-        .and_then(serde_json::Value::as_f64)?;
-    let seconds = value
-        .get("limit_window_seconds")
-        .and_then(serde_json::Value::as_i64)?;
-    let resets_at = value
-        .get("reset_at")
-        .and_then(serde_json::Value::as_i64)
-        .map(unix_seconds_to_iso8601);
-
+/// One Codex rate-limit window as a [`UsageWindow`]. `reset_at` is a Unix
+/// timestamp, normalized to the ISO-8601 string the frontend's countdown parses.
+fn codex_window(window: &CodexWindow, feature: Option<&str>) -> UsageWindow {
+    let seconds = window.limit_window_seconds;
     let (kind, key, label) = match feature {
         Some(name) => (
             UsageWindowKind::Opaque,
@@ -178,32 +209,25 @@ fn codex_window(value: &serde_json::Value, feature: Option<&str>) -> Option<Usag
             humanize_window_seconds(seconds),
         ),
     };
-    Some(UsageWindow {
+    UsageWindow {
         key,
         kind,
         label,
-        utilization,
-        resets_at,
-    })
+        utilization: Percentage::new(window.used_percent),
+        resets_at: window.reset_at.map(unix_seconds_to_iso8601),
+    }
 }
 
 /// GET the Codex usage endpoint. The token and account id are interpolated into
-/// quoted header directives, so anything outside the token character set is
-/// refused - see [`is_safe_header_token`].
+/// quoted header directives, which is why both are [`HeaderToken`]s.
 fn read_codex_usage_endpoint(login: &CodexLogin) -> Result<String, RequestFailure> {
-    let CodexLogin { token, account_id } = *login;
-    let is_unsafe_request = !is_safe_header_token(token) || !is_safe_header_token(account_id);
-    if is_unsafe_request {
-        return Err(RequestFailure::Rejected);
-    }
-
-    let authorization = format!("Bearer {token}");
+    let authorization = format!("Bearer {}", login.token.as_str());
     curl_json(&CurlRequest {
         url: CODEX_USAGE_URL,
         timeout_seconds: USAGE_REQUEST_TIMEOUT_SECONDS,
         headers: &[
             (AUTHORIZATION_HEADER, &authorization),
-            ("ChatGPT-Account-Id", account_id),
+            ("ChatGPT-Account-Id", login.account_id.as_str()),
             (USER_AGENT_HEADER, CODEX_USAGE_USER_AGENT),
         ],
         json_body: None,

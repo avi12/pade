@@ -1,16 +1,16 @@
 use crate::agents::{ID_CODEX, ID_OPENCODE};
-use crate::usage::claude::{
-    collect_windows, credit_balance, humanize_key, uncapped_credits_spend, ClaudeProfile,
-};
-use crate::usage::codex::collect_codex_windows;
-use crate::usage::copilot::collect_copilot_windows;
-use crate::usage::muse::{muse_account_usage, muse_failure};
+use crate::pacing::units::Percentage;
+use crate::usage::claude::{humanize_key, response, ClaudeProfile, CliVersion};
+use crate::usage::muse::muse_failure;
 use crate::usage::readings::{
-    credits_state, AccountReading, AccountUsage, BillingAccount, CreditsState, NoReadingReason,
+    AccountReading, AccountUsage, BillingAccount, CreditBalance, CreditsState, NoReadingReason,
     RequestFailure, UsageWindow, UsageWindowKind,
 };
-use crate::usage::transport::{curl_config, http_answer, is_safe_header_token, CurlRequest};
+use crate::usage::transport::{
+    curl_config, http_answer, is_safe_header_token, CurlRequest, HeaderToken,
+};
 use crate::usage::window_time::{humanize_window_seconds, unix_seconds_to_iso8601};
+use crate::usage::{codex, copilot, lenient, muse};
 use crate::usage::{
     usage_from_account, AccountReadings, AccountUsageRequest, HeadlineWindow, Usage, UsageAgent,
     LAST_READING_LIMIT, USAGE_CACHE_TTL,
@@ -23,6 +23,39 @@ const LONG_TIMEOUT_SECONDS: u32 = 20;
 const SHORT_TIMEOUT_SECONDS: u32 = 12;
 
 const ONE_SECOND: Duration = Duration::from_secs(1);
+
+/// A payload read the way the adapters read one.
+fn parsed<Payload: serde::de::DeserializeOwned + Default>(json: &serde_json::Value) -> Payload {
+    lenient::document(json)
+}
+
+fn collect_windows(json: &serde_json::Value) -> Vec<UsageWindow> {
+    response::collect_windows(&parsed(json))
+}
+
+fn credits_state(json: &serde_json::Value) -> Option<CreditsState> {
+    response::credits_state(&parsed(json))
+}
+
+fn uncapped_credits_spend(json: &serde_json::Value) -> Option<CreditBalance> {
+    response::uncapped_credits_spend(&parsed(json))
+}
+
+fn credit_balance(json: &serde_json::Value) -> Option<CreditBalance> {
+    response::credit_balance(&parsed(json))
+}
+
+fn collect_codex_windows(json: &serde_json::Value) -> Vec<UsageWindow> {
+    codex::collect_codex_windows(&parsed(json))
+}
+
+fn collect_copilot_windows(json: &serde_json::Value) -> Vec<UsageWindow> {
+    copilot::collect_copilot_windows(&parsed(json))
+}
+
+fn muse_account_usage(json: &serde_json::Value) -> Result<AccountUsage, NoReadingReason> {
+    muse::muse_account_usage(&parsed(json))
+}
 
 fn reading(plan: &str) -> AccountUsage {
     AccountUsage {
@@ -173,7 +206,7 @@ fn muse_usage_maps_the_five_hour_block_and_the_weekly_window() {
     assert_eq!(account.windows.len(), 2);
     assert_eq!(account.windows[0].kind, UsageWindowKind::Session);
     assert_eq!(account.windows[0].label, "5-hour");
-    assert!((account.windows[0].utilization - 42.0).abs() < f64::EPSILON);
+    assert!((account.windows[0].utilization.get() - 42.0).abs() < f64::EPSILON);
     assert_eq!(
         account.windows[0].resets_at.as_deref(),
         Some("2026-07-26T14:01:07Z")
@@ -194,7 +227,7 @@ fn a_muse_window_of_another_length_passes_through_as_opaque() {
     assert_eq!(account.windows[0].kind, UsageWindowKind::Opaque);
     assert_eq!(account.windows[0].label, "3-hour");
     // The server's own figure, even past 100 - never trimmed here.
-    assert!((account.windows[0].utilization - 105.0).abs() < f64::EPSILON);
+    assert!((account.windows[0].utilization.get() - 105.0).abs() < f64::EPSILON);
     assert_eq!(account.plan, "Muse");
 }
 
@@ -339,7 +372,7 @@ fn collect_windows_enumerates_named_then_model_windows() {
     assert_eq!(windows.len(), 3);
     assert_eq!(windows[0].kind, UsageWindowKind::Session);
     assert_eq!(windows[0].key, "five_hour");
-    assert!((windows[0].utilization - 40.0).abs() < f64::EPSILON);
+    assert!((windows[0].utilization.get() - 40.0).abs() < f64::EPSILON);
     assert_eq!(
         windows[0].resets_at.as_deref(),
         Some("2026-01-01T00:00:00Z")
@@ -546,7 +579,7 @@ fn an_unspent_extra_usage_cap_still_shows_as_the_credits_window_at_zero() {
 
     assert_eq!(windows.len(), 2);
     assert_eq!(windows[1].kind, UsageWindowKind::Credits);
-    assert!((windows[1].utilization - 0.0).abs() < f64::EPSILON);
+    assert!((windows[1].utilization.get() - 0.0).abs() < f64::EPSILON);
 }
 
 #[test]
@@ -600,7 +633,7 @@ fn collect_codex_windows_maps_a_weekly_primary_window() {
 
     assert_eq!(windows.len(), 1);
     assert_eq!(windows[0].kind, UsageWindowKind::Weekly);
-    assert!((windows[0].utilization - 5.0).abs() < f64::EPSILON);
+    assert!((windows[0].utilization.get() - 5.0).abs() < f64::EPSILON);
     assert_eq!(windows[0].label, "Weekly");
     // Epoch seconds normalized to the ISO string the frontend countdown parses.
     assert_eq!(
@@ -623,9 +656,9 @@ fn collect_codex_windows_classifies_session_before_weekly() {
     assert_eq!(windows.len(), 2);
     // Session (5-hour) sorts ahead of the weekly cap, matching the Claude order.
     assert_eq!(windows[0].kind, UsageWindowKind::Session);
-    assert!((windows[0].utilization - 20.0).abs() < f64::EPSILON);
+    assert!((windows[0].utilization.get() - 20.0).abs() < f64::EPSILON);
     assert_eq!(windows[1].kind, UsageWindowKind::Weekly);
-    assert!((windows[1].utilization - 60.0).abs() < f64::EPSILON);
+    assert!((windows[1].utilization.get() - 60.0).abs() < f64::EPSILON);
 }
 
 #[test]
@@ -681,25 +714,54 @@ fn humanize_window_seconds_labels_common_durations() {
 }
 
 #[test]
+fn a_wrongly_typed_field_drops_only_itself() {
+    let response = serde_json::json!({
+        "five_hour": { "utilization": 40.0, "resets_at": 7 },
+        "limits": [5, { "percent": "much" }],
+        "extra_usage": { "is_enabled": true, "utilization": "?", "disabled_reason": 3 }
+    });
+
+    let windows = collect_windows(&response);
+
+    assert_eq!(windows.len(), 1);
+    assert_eq!(windows[0].resets_at, None);
+    assert_eq!(credits_state(&response), Some(CreditsState::Available));
+}
+
+#[test]
+fn an_unsafe_organization_or_version_reads_as_none() {
+    let profile: ClaudeProfile = parsed(&serde_json::json!({
+        "oauthAccount": { "organizationUuid": "a\"\nurl = x" },
+        "lastReleaseNotesSeen": "2.1 (beta)"
+    }));
+
+    assert!(profile.organization().is_none());
+    assert!(profile.cli_version().is_none());
+}
+
+#[test]
 fn one_profile_read_answers_both_the_organization_and_the_version() {
-    let profile = ClaudeProfile(serde_json::json!({
+    let profile: ClaudeProfile = parsed(&serde_json::json!({
         "oauthAccount": { "organizationUuid": "ef60a6fb-ea18-46d3-a019-46012137d46e" },
         "lastReleaseNotesSeen": "2.1.227",
         "projects": {}
     }));
 
     assert_eq!(
-        profile.organization(),
+        profile.organization().map(HeaderToken::as_str),
         Some("ef60a6fb-ea18-46d3-a019-46012137d46e")
     );
-    assert_eq!(profile.cli_version(), Some("2.1.227"));
-    assert_eq!(ClaudeProfile(serde_json::json!({})).organization(), None);
+    assert_eq!(
+        profile.cli_version().map(CliVersion::as_str),
+        Some("2.1.227")
+    );
+    assert!(ClaudeProfile::default().organization().is_none());
 }
 
 #[test]
 fn the_wire_names_stay_what_the_frontend_reads() {
     let usage = serde_json::to_value(Usage {
-        used_percentage: Some(SAMPLE_USED_PERCENT),
+        used_percentage: Some(Percentage::new(SAMPLE_USED_PERCENT)),
         label: "Codex".to_string(),
         resets_at: None,
         source: "local:.codex/auth.json".to_string(),
@@ -844,7 +906,7 @@ fn collect_copilot_windows_maps_the_metered_premium_snapshot() {
     assert_eq!(windows[0].key, "copilot_premium_interactions");
     assert_eq!(windows[0].label, "Premium interactions");
     // 70% remaining ⇒ 30% consumed.
-    assert!((windows[0].utilization - 30.0).abs() < f64::EPSILON);
+    assert!((windows[0].utilization.get() - 30.0).abs() < f64::EPSILON);
     assert_eq!(windows[0].resets_at.as_deref(), Some("2026-08-01"));
 }
 
@@ -861,7 +923,7 @@ fn collect_copilot_windows_derives_percent_from_counts_when_absent() {
 
     assert_eq!(windows.len(), 1);
     // 100 of 400 remaining ⇒ 75% consumed.
-    assert!((windows[0].utilization - 75.0).abs() < f64::EPSILON);
+    assert!((windows[0].utilization.get() - 75.0).abs() < f64::EPSILON);
     // No account reset date ⇒ no reset surfaced, never invented.
     assert_eq!(windows[0].resets_at, None);
 }
@@ -891,14 +953,14 @@ fn usage_from_account_prefers_the_weekly_window() {
                 key: "a".to_string(),
                 kind: UsageWindowKind::Opaque,
                 label: "A".to_string(),
-                utilization: 90.0,
+                utilization: Percentage::new(90.0),
                 resets_at: None,
             },
             UsageWindow {
                 key: "b".to_string(),
                 kind: UsageWindowKind::Weekly,
                 label: "B".to_string(),
-                utilization: 40.0,
+                utilization: Percentage::new(40.0),
                 resets_at: Some("2026-08-01".to_string()),
             },
         ],
@@ -907,7 +969,7 @@ fn usage_from_account_prefers_the_weekly_window() {
     let usage = usage_from_account(account, HeadlineWindow::WeeklyOrMostConsumed);
 
     // The weekly cap is the headline even when another window is hotter.
-    assert_eq!(usage.used_percentage, Some(40.0));
+    assert_eq!(usage.used_percentage, Some(Percentage::new(40.0)));
     assert_eq!(usage.resets_at.as_deref(), Some("2026-08-01"));
     assert_eq!(usage.label, "Copilot business");
 }
@@ -926,14 +988,14 @@ fn usage_from_account_falls_back_to_the_most_consumed_window() {
                 key: "a".to_string(),
                 kind: UsageWindowKind::Opaque,
                 label: "A".to_string(),
-                utilization: 12.0,
+                utilization: Percentage::new(12.0),
                 resets_at: None,
             },
             UsageWindow {
                 key: "b".to_string(),
                 kind: UsageWindowKind::Opaque,
                 label: "B".to_string(),
-                utilization: 88.0,
+                utilization: Percentage::new(88.0),
                 resets_at: None,
             },
         ],
@@ -941,7 +1003,7 @@ fn usage_from_account_falls_back_to_the_most_consumed_window() {
 
     assert_eq!(
         usage_from_account(account, HeadlineWindow::WeeklyOrMostConsumed).used_percentage,
-        Some(88.0)
+        Some(Percentage::new(88.0))
     );
 }
 
@@ -960,7 +1022,7 @@ fn weekly_only_ignores_a_non_weekly_window() {
             key: "five_hour".to_string(),
             kind: UsageWindowKind::Session,
             label: "Session".to_string(),
-            utilization: 55.0,
+            utilization: Percentage::new(55.0),
             resets_at: Some("2026-08-01".to_string()),
         }],
     };

@@ -1,6 +1,8 @@
 //! Muse Code usage adapter: the allowance `muse usage --json` prints.
 
 use crate::agents::ID_MUSE;
+use crate::pacing::units::Percentage;
+use crate::usage::lenient;
 use crate::usage::plan_label;
 use crate::usage::readings::{AccountUsage, BillingAccount, NoReadingReason, UsageWindow};
 use crate::usage::sign_in::parse_usage_body;
@@ -8,6 +10,7 @@ use crate::usage::window_time::{
     humanize_window_seconds, unix_seconds_to_iso8601, window_kind_for_duration,
     FIVE_HOUR_WINDOW_SECONDS, SECONDS_PER_MINUTE, WEEKLY_WINDOW_SECONDS,
 };
+use serde::Deserialize;
 use std::time::Duration;
 
 // ---------------------------------------------------------------------------
@@ -45,6 +48,33 @@ const MUSE_FAILURES: [(&str, NoReadingReason); 5] = [
     ("no subscription allowance", NoReadingReason::NoSource),
 ];
 
+/// What `muse usage --json` prints.
+#[derive(Deserialize, Default)]
+pub(super) struct MuseUsage {
+    #[serde(default, deserialize_with = "lenient::object")]
+    allowance: Option<MuseAllowance>,
+}
+
+#[derive(Deserialize)]
+struct MuseAllowance {
+    #[serde(default, deserialize_with = "lenient::field")]
+    tier: Option<String>,
+    #[serde(default, deserialize_with = "lenient::object")]
+    window: Option<MuseWindow>,
+    #[serde(default, deserialize_with = "lenient::object")]
+    weekly: Option<MuseWindow>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct MuseWindow {
+    used_percent: f64,
+    #[serde(default, deserialize_with = "lenient::field")]
+    resets_at_ms: Option<i64>,
+    #[serde(default, deserialize_with = "lenient::field")]
+    window_duration_mins: Option<i64>,
+}
+
 pub(super) fn fetch_muse_account_usage() -> Result<AccountUsage, NoReadingReason> {
     let executable = crate::agents::program(ID_MUSE).ok_or(NoReadingReason::NoSource)?;
     let mut command = crate::util::command(executable);
@@ -72,21 +102,19 @@ pub(super) fn muse_failure(output: &str) -> NoReadingReason {
 /// 5-hour block) and `allowance.weekly`, each `{ usedPercent, resetsAtMs }`,
 /// under the plan's `tier`. An object with no allowance belongs to an account
 /// without a subscription - no usage source.
-pub(super) fn muse_account_usage(
-    response: &serde_json::Value,
-) -> Result<AccountUsage, NoReadingReason> {
+pub(super) fn muse_account_usage(response: &MuseUsage) -> Result<AccountUsage, NoReadingReason> {
     let allowance = response
-        .get("allowance")
-        .filter(|allowance| allowance.is_object())
+        .allowance
+        .as_ref()
         .ok_or(NoReadingReason::NoSource)?;
-    let windows: Vec<UsageWindow> = [MUSE_SESSION_KEY, MUSE_WEEKLY_KEY]
-        .into_iter()
-        .filter_map(|key| muse_window(key, allowance.get(key)?))
-        .collect();
-    let tier = allowance
-        .get("tier")
-        .and_then(serde_json::Value::as_str)
-        .filter(|tier| !tier.is_empty());
+    let windows: Vec<UsageWindow> = [
+        (MUSE_SESSION_KEY, &allowance.window),
+        (MUSE_WEEKLY_KEY, &allowance.weekly),
+    ]
+    .into_iter()
+    .filter_map(|(key, window)| Some(muse_window(key, window.as_ref()?)))
+    .collect();
+    let tier = allowance.tier.as_deref().filter(|tier| !tier.is_empty());
     let has_nothing_to_report = windows.is_empty() && tier.is_none();
     if has_nothing_to_report {
         return Err(NoReadingReason::Unreachable);
@@ -105,27 +133,24 @@ pub(super) fn muse_account_usage(
 /// documented 5-hour block and `weekly` the rolling week, unless the window
 /// states another length (`windowDurationMins`, which `muse serve` reports).
 /// `usedPercent` is the server's own figure and may pass 100.
-fn muse_window(key: &str, value: &serde_json::Value) -> Option<UsageWindow> {
-    let utilization = value.get("usedPercent")?.as_f64()?;
-    let resets_at = value
-        .get("resetsAtMs")
-        .and_then(serde_json::Value::as_i64)
+fn muse_window(key: &str, window: &MuseWindow) -> UsageWindow {
+    let resets_at = window
+        .resets_at_ms
         .map(|milliseconds| unix_seconds_to_iso8601(milliseconds / MILLISECONDS_PER_SECOND));
-    let minutes = value
-        .get("windowDurationMins")
-        .and_then(serde_json::Value::as_i64);
     let is_weekly_key = key == MUSE_WEEKLY_KEY;
     let documented_seconds = if is_weekly_key {
         WEEKLY_WINDOW_SECONDS
     } else {
         FIVE_HOUR_WINDOW_SECONDS
     };
-    let seconds = minutes.map_or(documented_seconds, |minutes| minutes * SECONDS_PER_MINUTE);
-    Some(UsageWindow {
+    let seconds = window
+        .window_duration_mins
+        .map_or(documented_seconds, |minutes| minutes * SECONDS_PER_MINUTE);
+    UsageWindow {
         key: format!("muse_{key}"),
         kind: window_kind_for_duration(seconds),
         label: humanize_window_seconds(seconds),
-        utilization,
+        utilization: Percentage::new(window.used_percent),
         resets_at,
-    })
+    }
 }

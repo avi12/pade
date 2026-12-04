@@ -3,7 +3,7 @@
 
 use serde_json::Value;
 
-use crate::pacing::units::{EpochMilliseconds, SpanMilliseconds};
+use crate::pacing::units::{EpochMilliseconds, Percentage, SpanMilliseconds};
 use crate::usage::{AccountUsage, UsageWindow, UsageWindowKind};
 
 const MILLISECONDS_PER_SECOND: f64 = 1_000.0;
@@ -37,7 +37,7 @@ fn window(
         key: key.to_string(),
         kind,
         label: key.to_string(),
-        utilization,
+        utilization: Percentage::new(utilization),
         resets_at: Some(iso(NOW + resets_in)),
     }
 }

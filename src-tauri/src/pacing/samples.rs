@@ -50,7 +50,7 @@ impl SampleBook {
             history.retain(|sample| sample.time >= now - RATE_HISTORY_MS);
             history.push(UsageSample {
                 time: now,
-                utilization: crate::pacing::usage_pace::utilization_of(window),
+                utilization: window.utilization,
                 resets_at: window.resets_at.clone(),
             });
         }

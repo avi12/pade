@@ -90,7 +90,7 @@ const STOP_REMAINING: Percentage = Percentage::new(2.0);
 /// until there is room rather than resting.
 #[must_use]
 pub fn is_nearly_spent(window: &UsageWindow) -> bool {
-    Percentage::FULL - utilization_of(window) <= STOP_REMAINING
+    Percentage::FULL - window.utilization <= STOP_REMAINING
 }
 /// Halvings that find when a paused session is back on pace - a week down to
 /// well under a second.
@@ -143,12 +143,6 @@ impl PacedWindowKind {
 /// The pace each window's account is measured at, or `None` while it isn't
 /// measured yet.
 pub type RateOf<'a> = &'a dyn Fn(&UsageWindow) -> Option<BurnRate>;
-
-/// A window's spent share, as the formula reads it.
-#[must_use]
-pub fn utilization_of(window: &UsageWindow) -> Percentage {
-    Percentage::new(window.utilization)
-}
 
 /// A window's reset, or `None` while the vendor states none (or states one that
 /// can't be read).
@@ -382,9 +376,7 @@ impl PaceCheck<'_> {
             return Fraction::new(f64::INFINITY);
         }
 
-        let may_spend = self
-            .paced
-            .may_spend_at(utilization_of(self.window), self.now);
+        let may_spend = self.paced.may_spend_at(self.window.utilization, self.now);
         Fraction::new(may_spend / self.rate)
     }
 
@@ -392,7 +384,7 @@ impl PaceCheck<'_> {
     /// agents stopped now - its even spend climbing back toward what is used.
     /// Its free time when that never comes first.
     fn ready_time(self) -> EpochMilliseconds {
-        let used = utilization_of(self.window);
+        let used = self.window.utilization;
         let is_ready_at = |moment| self.paced.may_spend_at(used, moment) >= self.rate;
         if is_ready_at(self.now) {
             return self.now;

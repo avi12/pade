@@ -1,5 +1,7 @@
 //! The usage wire types: windows, credits, account readings and why a reading is missing.
 
+use crate::pacing::facts::AccountKey;
+use crate::pacing::units::Percentage;
 use serde::Deserialize;
 use serde::Serialize;
 
@@ -63,16 +65,13 @@ pub struct UsageWindow {
     pub(crate) key: String,
     pub(crate) kind: UsageWindowKind,
     pub(crate) label: String,
-    pub(crate) utilization: f64,
+    pub(crate) utilization: Percentage,
     pub(crate) resets_at: Option<String>,
 }
 
 /// The top-level key under which Claude's account response describes its
 /// pay-as-you-go usage credits ("extra usage").
 pub(super) const CREDITS_KEY: &str = "extra_usage";
-/// A window or cap consumed this far has nothing left - also the scale every
-/// `utilization` is on.
-pub(super) const FULL_PERCENTAGE: f64 = 100.0;
 
 /// The state of pay-as-you-go usage credits ("extra usage"). The auto-resume
 /// scheduler reads it to continue a limit-stopped session the moment credits can
@@ -87,36 +86,6 @@ pub(super) enum CreditsState {
     /// Turned on, but unable to carry work now: the monthly cap is spent, or the
     /// account names a reason they're held back.
     Unavailable,
-}
-
-/// The credits state an account response describes, or `None` when it carries no
-/// credits object at all (every adapter but Claude's, or a Claude response that
-/// omits it).
-pub(super) fn credits_state(response: &serde_json::Value) -> Option<CreditsState> {
-    let credits = response.get(CREDITS_KEY)?;
-    let is_enabled = credits
-        .get("is_enabled")
-        .and_then(serde_json::Value::as_bool)?;
-    if !is_enabled {
-        return Some(CreditsState::Off);
-    }
-
-    let is_cap_spent = credits
-        .get("utilization")
-        .and_then(serde_json::Value::as_f64)
-        .is_some_and(|utilization| utilization >= FULL_PERCENTAGE);
-    let is_spend_limit_reached = credits
-        .get("spend_limit_reached")
-        .and_then(serde_json::Value::as_bool)
-        .unwrap_or(false);
-    let is_held_back = credits
-        .get("disabled_reason")
-        .is_some_and(serde_json::Value::is_string);
-    let is_blocked = is_cap_spent || is_spend_limit_reached || is_held_back;
-    if is_blocked {
-        return Some(CreditsState::Unavailable);
-    }
-    Some(CreditsState::Available)
 }
 
 /// An amount of usage credits - a prepaid balance, or a month's spend - ready
@@ -229,9 +198,9 @@ impl AccountUsage {
     /// The billing account's identity as the wire names it (`anthropic`), or
     /// `None` when the adapter can't name the account - the key pacing shares an
     /// account's burn by.
-    pub(crate) fn billing_identity(&self) -> Option<String> {
+    pub(crate) fn billing_identity(&self) -> Option<AccountKey> {
         let identity = serde_json::to_value(self.account?).ok()?;
-        identity.as_str().map(ToString::to_string)
+        AccountKey::deserialize(identity).ok()
     }
 }
 

@@ -236,13 +236,13 @@ fn current_time() -> EpochMilliseconds {
 async fn read_accounts(agents: &BTreeSet<AgentId>) -> BTreeMap<AgentId, AccountReading> {
     let mut accounts = BTreeMap::new();
     for agent in agents {
-        let usage = usage_account_agent(agent.as_str().to_string(), false)
+        let usage = usage_account_agent(agent.clone(), false)
             .await
             .into_account();
         let key = usage
             .as_ref()
             .and_then(AccountUsage::billing_identity)
-            .map_or_else(|| AccountKey::new(agent.as_str()), AccountKey::new);
+            .unwrap_or_else(|| AccountKey::new(agent.as_str()));
         accounts.insert(agent.clone(), AccountReading { key, usage });
     }
 

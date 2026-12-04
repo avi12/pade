@@ -15,14 +15,16 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::Instant;
 
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Serialize};
 
 use crate::usage::claude::{
     claude_access_token, claude_usage_url, curl_claude_oauth, ClaudeOauthRequest, ClaudeProfile,
     CLAUDE_API,
 };
-use crate::usage::transport::is_safe_header_token;
+use crate::usage::lenient;
+use crate::usage::transport::HeaderToken;
 use crate::usage::USAGE_CACHE_TTL;
+use crate::util::validated::Refusal;
 
 /// The reset program's name, both as the usage query flag and in the claim.
 const RESET_PROGRAM: &str = "cedar_ember";
@@ -95,7 +97,7 @@ struct Grant {
     #[serde(rename = "usable_now")]
     is_usable_now: bool,
     /// The kind the server names, when it names one this knows.
-    #[serde(rename = "type", default, deserialize_with = "known_kind")]
+    #[serde(rename = "type", default, deserialize_with = "lenient::field")]
     declared_kind: Option<ResetKind>,
     /// Spending it also takes the week's included-model use off the weekly
     /// limit - which makes it a Fable reset, whatever its `type`.
@@ -106,11 +108,39 @@ struct Grant {
     percent_used: HashMap<String, u32>,
 }
 
-/// A `type` this build doesn't know reads as none, as Claude Code reads it,
-/// rather than failing the whole status block.
-fn known_kind<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<ResetKind>, D::Error> {
-    let value = serde_json::Value::deserialize(deserializer)?;
-    Ok(ResetKind::deserialize(value).ok())
+/// The usage response, as far as the reset offer reads it.
+#[derive(Deserialize, Default)]
+struct OfferResponse {
+    /// Named by [`RESET_PROGRAM`].
+    #[serde(default, deserialize_with = "lenient::object")]
+    cedar_ember: Option<ResetStatus>,
+}
+
+/// A grant id in the shape Claude Code itself accepts - also what keeps it safe
+/// inside the request body.
+#[derive(Deserialize, Debug)]
+#[serde(try_from = "String")]
+pub(crate) struct GrantId(String);
+
+impl TryFrom<String> for GrantId {
+    type Error = Refusal;
+
+    fn try_from(grant_id: String) -> Result<Self, Refusal> {
+        if grant_id.is_empty() {
+            return Err(Refusal::Empty);
+        }
+        if grant_id.len() > MAXIMUM_GRANT_ID_LENGTH {
+            return Err(Refusal::TooLong);
+        }
+        let is_grant_id = grant_id.bytes().all(|byte| {
+            byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_' || byte == b'-'
+        });
+        if is_grant_id {
+            Ok(Self(grant_id))
+        } else {
+            Err(Refusal::ForbiddenCharacter)
+        }
+    }
 }
 
 /// The resets the account can spend now, one per kind - empty when it has
@@ -124,7 +154,7 @@ pub(crate) async fn limit_reset_offers() -> Vec<LimitReset> {
 
 /// Spend `grant_id` to reset the account's usage limits.
 #[tauri::command]
-pub(crate) async fn limit_reset_claim(grant_id: String) -> Result<LimitResetOutcome, String> {
+pub(crate) async fn limit_reset_claim(grant_id: GrantId) -> Result<LimitResetOutcome, String> {
     tauri::async_runtime::spawn_blocking(move || claim(&grant_id))
         .await
         .map_err(|error| error.to_string())?
@@ -174,7 +204,9 @@ fn request_offers() -> Result<Vec<LimitReset>, OfferUnanswered> {
     let url = format!("{}?{RESET_PROGRAM}=1&skip_spend=1", claude_usage_url());
     let body = curl_claude_oauth(&ClaudeOauthRequest {
         url: &url,
-        token: &claude_access_token().ok_or(OfferUnanswered)?,
+        token: &claude_access_token()
+            .and_then(|token| HeaderToken::try_from(token).ok())
+            .ok_or(OfferUnanswered)?,
         user_agent: &ClaudeProfile::read()
             .as_ref()
             .and_then(claude_cli_user_agent)
@@ -185,26 +217,18 @@ fn request_offers() -> Result<Vec<LimitReset>, OfferUnanswered> {
     })
     .map_err(|_| OfferUnanswered)?;
     let response: serde_json::Value = serde_json::from_str(&body).map_err(|_| OfferUnanswered)?;
-    Ok(response
-        .get(RESET_PROGRAM)
-        .and_then(|status| ResetStatus::deserialize(status).ok())
+    Ok(lenient::document::<OfferResponse>(&response)
+        .cedar_ember
         .map_or_default(offered_resets))
 }
 
-fn claim(grant_id: &str) -> Result<LimitResetOutcome, String> {
-    if !is_grant_id(grant_id) {
-        return Err(format!("not a reset grant id: {grant_id}"));
-    }
-
+fn claim(GrantId(grant_id): &GrantId) -> Result<LimitResetOutcome, String> {
     let token = claude_access_token().ok_or("Claude is not signed in")?;
-    if !is_safe_header_token(&token) {
-        return Err("unsafe request".to_string());
-    }
+    let token = HeaderToken::try_from(token).map_err(|_| "unsafe request")?;
     let profile = ClaudeProfile::read();
     let organization = profile
         .as_ref()
         .and_then(ClaudeProfile::organization)
-        .filter(|organization| is_safe_header_token(organization))
         .ok_or("no Claude organization")?;
     let user_agent = profile
         .as_ref()
@@ -217,7 +241,10 @@ fn claim(grant_id: &str) -> Result<LimitResetOutcome, String> {
         "request_id": request_id,
     })
     .to_string();
-    let url = format!("{CLAUDE_API}/organizations/{organization}/reset_rate_limits");
+    let url = format!(
+        "{CLAUDE_API}/organizations/{}/reset_rate_limits",
+        organization.as_str()
+    );
     let response = curl_claude_oauth(&ClaudeOauthRequest {
         url: &url,
         token: &token,
@@ -330,24 +357,10 @@ fn offer_for_kind(
     })
 }
 
-/// The shape Claude Code itself accepts for a grant id - also what keeps it
-/// safe inside the request body.
-fn is_grant_id(grant_id: &str) -> bool {
-    let has_valid_length = (1..=MAXIMUM_GRANT_ID_LENGTH).contains(&grant_id.len());
-    has_valid_length
-        && grant_id.bytes().all(|byte| {
-            byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_' || byte == b'-'
-        })
-}
-
 /// How Claude Code names itself, with the installed version.
 fn claude_cli_user_agent(profile: &ClaudeProfile) -> Option<String> {
-    let version = profile.cli_version()?;
-    let is_version = !version.is_empty()
-        && version
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || byte == b'.');
-    is_version.then(|| format!("claude-cli/{version} (external, cli)"))
+    let version = profile.cli_version()?.as_str();
+    Some(format!("claude-cli/{version} (external, cli)"))
 }
 #[cfg(test)]
 mod tests;

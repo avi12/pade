@@ -24,6 +24,7 @@ mod claude;
 mod codex;
 mod copilot;
 mod cursor;
+mod lenient;
 pub(crate) mod limit_reset;
 mod muse;
 mod readings;
@@ -45,6 +46,8 @@ pub(crate) use self::readings::{
 use crate::agents::{
     ID_ANTIGRAVITY, ID_CLAUDE, ID_CODEX, ID_COPILOT, ID_CURSOR, ID_MUSE, ID_OPENCODE,
 };
+use crate::pacing::facts::AgentId;
+use crate::pacing::units::Percentage;
 use serde::Serialize;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
@@ -150,7 +153,7 @@ impl UsageAgent {
 pub(crate) struct Usage {
     /// Percent of quota consumed, 0..100, when a precise number is known.
     #[serde(rename = "usedPct")]
-    pub used_percentage: Option<f64>,
+    pub used_percentage: Option<Percentage>,
     /// Short human label for the meter (e.g. a plan/tier name or a summary).
     pub label: String,
     /// When the quota window resets, as an ISO-8601 string, when known.
@@ -167,8 +170,8 @@ pub(crate) struct Usage {
 // stop the window pumping messages ("Not Responding"). The blocking pool keeps
 // even several concurrent per-agent fetches off the async workers too.
 #[tauri::command]
-pub(crate) async fn usage_get(agent: String) -> Option<Usage> {
-    tauri::async_runtime::spawn_blocking(move || usage_for(&agent))
+pub(crate) async fn usage_get(agent: AgentId) -> Option<Usage> {
+    tauri::async_runtime::spawn_blocking(move || usage_for(agent.as_str()))
         .await
         .ok()
         .flatten()
@@ -207,10 +210,11 @@ pub(super) fn usage_from_account(account: AccountUsage, headline: HeadlineWindow
         .find(|window| window.kind == UsageWindowKind::Weekly)
         .or_else(|| match headline {
             HeadlineWindow::WeeklyOnly => None,
-            HeadlineWindow::WeeklyOrMostConsumed => account
-                .windows
-                .iter()
-                .max_by(|first, second| first.utilization.total_cmp(&second.utilization)),
+            HeadlineWindow::WeeklyOrMostConsumed => {
+                account.windows.iter().max_by(|first, second| {
+                    first.utilization.get().total_cmp(&second.utilization.get())
+                })
+            }
         });
     let (used_percentage, resets_at) = chosen.map_or((None, None), |window| {
         (Some(window.utilization), window.resets_at.clone())
@@ -285,11 +289,11 @@ impl AccountUsageRequest {
 // is a bounded-but-slow curl request that must never run on the UI thread.
 #[tauri::command]
 pub(crate) async fn usage_account_agent(
-    agent: String,
+    agent: AgentId,
     should_force_refresh: bool,
 ) -> AccountReading {
     tauri::async_runtime::spawn_blocking(move || {
-        let Some(agent) = UsageAgent::from_id(&agent) else {
+        let Some(agent) = UsageAgent::from_id(agent.as_str()) else {
             return AccountReading::no_source();
         };
         let request = if should_force_refresh {

@@ -1,18 +1,26 @@
 //! Claude usage adapter: the stored OAuth login, the account's windows, credits and prepaid balance, and the claude.ai OAuth request every Claude endpoint shares.
 
+pub(super) mod response;
+
+use crate::usage::claude::response::{
+    collect_windows, credit_balance, credits_state, uncapped_credits_spend, ClaudeUsage,
+    PrepaidCredits,
+};
+use crate::usage::lenient;
 use crate::usage::readings::{
-    credits_state, AccountUsage, BillingAccount, CreditBalance, CreditsState, NoReadingReason,
-    RequestFailure, UsageWindow, UsageWindowKind, CREDITS_KEY,
+    AccountUsage, BillingAccount, CreditBalance, CreditsState, NoReadingReason, RequestFailure,
 };
 use crate::usage::sign_in::{parse_usage_body, read_sign_in, sign_in_field};
 use crate::usage::transport::{
-    curl_json, is_safe_header_token, CurlRequest, AUTHORIZATION_HEADER, USER_AGENT_HEADER,
+    curl_json, CurlRequest, HeaderToken, AUTHORIZATION_HEADER, USER_AGENT_HEADER,
 };
 use crate::usage::{
     local_source, plan_label, Usage, CLAUDE_OAUTH_SOURCE, CLAUDE_PLAN,
     USAGE_REQUEST_TIMEOUT_SECONDS,
 };
+use crate::util::validated::Refusal;
 use crate::util::{home_directory, now_milliseconds, read_json};
+use serde::Deserialize;
 use std::path::PathBuf;
 
 /// The local Claude Code credentials file, `~/.claude/.credentials.json`.
@@ -22,17 +30,36 @@ fn claude_credentials_path() -> Option<PathBuf> {
     Some(home_directory()?.join(CLAUDE_CREDENTIALS_RELATIVE_PATH))
 }
 
+/// What Claude Code keeps in its credentials file.
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct ClaudeCredentials {
+    #[serde(default, deserialize_with = "lenient::object")]
+    claude_ai_oauth: Option<ClaudeOauth>,
+}
+
+/// The stored OAuth login. Holds a secret, so it has no `Debug`.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ClaudeOauth {
+    #[serde(default, deserialize_with = "lenient::field")]
+    access_token: Option<String>,
+    /// Milliseconds since the Unix epoch.
+    #[serde(default, deserialize_with = "lenient::field")]
+    expires_at: Option<u64>,
+    #[serde(default, deserialize_with = "lenient::field")]
+    subscription_type: Option<String>,
+}
+
 /// Offline fallback: just the subscription tier from the local credentials, with
 /// the precise numbers left `None`.
 pub(super) fn claude_tier_label_usage() -> Option<Usage> {
-    let json = read_json(&claude_credentials_path()?)?;
-    let tier = json
-        .pointer("/claudeAiOauth/subscriptionType")
-        .and_then(serde_json::Value::as_str)?;
+    let credentials: ClaudeCredentials = read_sign_in(claude_credentials_path()).ok()?;
+    let tier = credentials.claude_ai_oauth?.subscription_type?;
 
     Some(Usage {
         used_percentage: None,
-        label: plan_label(CLAUDE_PLAN, Some(tier)),
+        label: plan_label(CLAUDE_PLAN, Some(&tier)),
         resets_at: None,
         source: local_source(CLAUDE_CREDENTIALS_RELATIVE_PATH),
     })
@@ -59,15 +86,14 @@ pub(crate) fn claude_usage_url() -> String {
 
 /// Claude Code's stored OAuth login, while its token has not expired - a
 /// request on a token already known to be stale is wasted.
-fn live_claude_oauth() -> Result<serde_json::Value, NoReadingReason> {
-    let mut json = read_sign_in(claude_credentials_path())?;
-    let oauth = json
-        .get_mut("claudeAiOauth")
-        .ok_or(NoReadingReason::SignedOut)?
-        .take();
-    let expires_at_milliseconds = oauth.get("expiresAt").and_then(serde_json::Value::as_u64);
-    let has_expired =
-        expires_at_milliseconds.is_some_and(|expires_at| expires_at <= now_milliseconds());
+fn live_claude_oauth() -> Result<ClaudeOauth, NoReadingReason> {
+    let credentials: ClaudeCredentials = read_sign_in(claude_credentials_path())?;
+    let oauth = credentials
+        .claude_ai_oauth
+        .ok_or(NoReadingReason::SignedOut)?;
+    let has_expired = oauth
+        .expires_at
+        .is_some_and(|expires_at| expires_at <= now_milliseconds());
     if has_expired {
         return Err(NoReadingReason::SignInExpired);
     }
@@ -77,30 +103,22 @@ fn live_claude_oauth() -> Result<serde_json::Value, NoReadingReason> {
 
 /// Claude Code's OAuth access token, while it is still live.
 pub(crate) fn claude_access_token() -> Option<String> {
-    live_claude_oauth()
-        .ok()?
-        .get("accessToken")
-        .and_then(serde_json::Value::as_str)
-        .map(str::to_string)
+    live_claude_oauth().ok()?.access_token
 }
 
 pub(super) fn fetch_claude_account_usage() -> Result<AccountUsage, NoReadingReason> {
     let oauth = live_claude_oauth()?;
-    let token = sign_in_field(&oauth, "/accessToken")?;
+    let token = sign_in_field(oauth.access_token)?;
+    let token = HeaderToken::try_from(token).map_err(|_| RequestFailure::Rejected)?;
 
-    let plan = plan_label(
-        CLAUDE_PLAN,
-        oauth
-            .get("subscriptionType")
-            .and_then(serde_json::Value::as_str),
-    );
+    let plan = plan_label(CLAUDE_PLAN, oauth.subscription_type.as_deref());
 
     let body = read_claude_usage_endpoint(&ClaudeUsageRead {
         url: &claude_usage_url(),
-        token,
+        token: &token,
         organization: None,
     })?;
-    let response = parse_usage_body(&body)?;
+    let response: ClaudeUsage = parse_usage_body(&body)?;
 
     let windows = collect_windows(&response);
     // A body that carries no windows isn't a usage response.
@@ -111,7 +129,7 @@ pub(super) fn fetch_claude_account_usage() -> Result<AccountUsage, NoReadingReas
     let credits = credits_state(&response);
     let is_credits_on = credits.is_some_and(|state| state != CreditsState::Off);
     let credit_balance = is_credits_on
-        .then(|| claude_credit_balance(token))
+        .then(|| claude_credit_balance(&token))
         .flatten();
 
     Ok(AccountUsage {
@@ -129,179 +147,91 @@ pub(super) fn fetch_claude_account_usage() -> Result<AccountUsage, NoReadingReas
 /// organization.
 const CLAUDE_PROFILE_RELATIVE_PATH: &str = ".claude.json";
 
+/// The installed Claude Code's version, digits and dots only, so it is safe to
+/// name in a `User-Agent`.
+#[derive(Deserialize)]
+#[serde(try_from = "String")]
+pub(crate) struct CliVersion(String);
+
+impl CliVersion {
+    pub(crate) fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl TryFrom<String> for CliVersion {
+    type Error = Refusal;
+
+    fn try_from(version: String) -> Result<Self, Refusal> {
+        if version.is_empty() {
+            return Err(Refusal::Empty);
+        }
+        let is_version = version
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || byte == b'.');
+        if is_version {
+            Ok(Self(version))
+        } else {
+            Err(Refusal::ForbiddenCharacter)
+        }
+    }
+}
+
 /// Claude Code's profile, parsed once. The file also carries every project's
 /// history and grows large, so a caller needing several fields reads it once
 /// and asks this rather than re-reading per field.
-pub(crate) struct ClaudeProfile(pub(super) serde_json::Value);
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ClaudeProfile {
+    #[serde(default, deserialize_with = "lenient::object")]
+    oauth_account: Option<OauthAccount>,
+    #[serde(default, deserialize_with = "lenient::field")]
+    last_release_notes_seen: Option<CliVersion>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct OauthAccount {
+    #[serde(default, deserialize_with = "lenient::field")]
+    organization_uuid: Option<HeaderToken>,
+}
 
 impl ClaudeProfile {
     /// The profile on disk, or `None` when Claude Code has not written one.
     pub(crate) fn read() -> Option<Self> {
-        read_json(&home_directory()?.join(CLAUDE_PROFILE_RELATIVE_PATH)).map(Self)
-    }
-
-    fn field(&self, pointer: &str) -> Option<&str> {
-        self.0.pointer(pointer).and_then(serde_json::Value::as_str)
+        read_json(&home_directory()?.join(CLAUDE_PROFILE_RELATIVE_PATH))
+            .map(|json| lenient::document(&json))
     }
 
     /// The signed-in Claude account's organization uuid.
-    pub(crate) fn organization(&self) -> Option<&str> {
-        self.field("/oauthAccount/organizationUuid")
+    pub(crate) fn organization(&self) -> Option<&HeaderToken> {
+        self.oauth_account.as_ref()?.organization_uuid.as_ref()
     }
 
     /// The installed Claude Code's version, as the profile last recorded it (the
     /// release notes it last showed, which it shows on every update).
-    pub(crate) fn cli_version(&self) -> Option<&str> {
-        self.field("/lastReleaseNotesSeen")
+    pub(crate) fn cli_version(&self) -> Option<&CliVersion> {
+        self.last_release_notes_seen.as_ref()
     }
 }
 
 /// The organization's prepaid usage-credits balance, from the endpoint Claude
 /// Code's `/usage-credits` reads. Only asked for while credits are on.
-fn claude_credit_balance(token: &str) -> Option<CreditBalance> {
+fn claude_credit_balance(token: &HeaderToken) -> Option<CreditBalance> {
     let profile = ClaudeProfile::read()?;
     let organization = profile.organization()?;
-    let url =
-        format!("{CLAUDE_API}{CLAUDE_OAUTH_PATH}/organizations/{organization}/prepaid/credits");
+    let url = format!(
+        "{CLAUDE_API}{CLAUDE_OAUTH_PATH}/organizations/{}/prepaid/credits",
+        organization.as_str()
+    );
     let body = read_claude_usage_endpoint(&ClaudeUsageRead {
         url: &url,
         token,
         organization: Some(organization),
     })
     .ok()?;
-    credit_balance(&serde_json::from_str(&body).ok()?)
-}
-
-/// Where a prepaid balance response states its amount - in money, or in credits.
-const BALANCE_KINDS: [&str; 2] = ["money", "credits"];
-
-/// The prepaid balance a `prepaid/credits` response describes: its minor-unit
-/// amount scaled by its own exponent, in its currency. `None` for any other shape.
-pub(super) fn credit_balance(response: &serde_json::Value) -> Option<CreditBalance> {
-    let currency = response
-        .get("currency")
-        .and_then(serde_json::Value::as_str)?
-        .to_string();
-    let balance = response.get("balance")?;
-    let amount = BALANCE_KINDS.iter().find_map(|kind| {
-        let entry = balance.get(kind).filter(|entry| !entry.is_null())?;
-        let minor_units = i32::try_from(entry.get("amount_minor")?.as_i64()?).ok()?;
-        let exponent = i32::try_from(entry.get("exponent")?.as_u64()?).ok()?;
-        Some(major_units(f64::from(minor_units), exponent))
-    })?;
-    Some(CreditBalance { amount, currency })
-}
-
-/// An amount in minor units (cents) as major units (dollars), scaled by the
-/// currency's own `exponent` of ten.
-fn major_units(minor_units: f64, exponent: i32) -> f64 {
-    const DECIMAL_BASE: f64 = 10.0;
-    minor_units / DECIMAL_BASE.powi(exponent)
-}
-
-/// A string field of a JSON object, owned.
-pub(super) fn string_field(value: &serde_json::Value, key: &str) -> Option<String> {
-    value
-        .get(key)
-        .and_then(serde_json::Value::as_str)
-        .map(str::to_string)
-}
-
-/// What usage credits have cost this month, when they are on with no monthly
-/// cap: `used_credits` in minor units, scaled by the response's own
-/// `decimal_places`. `None` while a cap is set - its percentage says it - and
-/// for any other shape.
-pub(super) fn uncapped_credits_spend(response: &serde_json::Value) -> Option<CreditBalance> {
-    let credits = response.get(CREDITS_KEY)?;
-    let is_enabled = credits.get("is_enabled")?.as_bool()?;
-    let has_cap = !credits.get("monthly_limit")?.is_null();
-    let is_nothing_to_check = !is_enabled || has_cap;
-    if is_nothing_to_check {
-        return None;
-    }
-
-    // Sent as a float ("29025.0"), though it counts whole minor units.
-    let minor_units = credits.get("used_credits")?.as_f64()?;
-    let exponent = i32::try_from(credits.get("decimal_places")?.as_u64()?).ok()?;
-    let currency = credits.get("currency")?.as_str()?.to_string();
-    Some(CreditBalance {
-        amount: major_units(minor_units, exponent),
-        currency,
-    })
-}
-
-/// Every rate-limit window the account response carries, in a stable order: the
-/// named top-level windows (`five_hour`, `seven_day`, and any others the endpoint
-/// adds) followed by the per-model caps under `limits[]`. Whatever the API returns
-/// - nothing is invented.
-pub(super) fn collect_windows(response: &serde_json::Value) -> Vec<UsageWindow> {
-    let mut windows: Vec<UsageWindow> = response
-        .as_object()
-        .into_iter()
-        .flatten()
-        .filter_map(|(key, value)| named_window(key, value))
-        .chain(model_windows(response))
-        .collect();
-    windows.sort_by_key(|window| window.kind.order());
-    windows
-}
-
-/// An extra-usage cap nothing has been spent against: the endpoint sends
-/// `utilization: null` until the first charge, but the cap is real and the
-/// meter should show it at 0%. A cap-less (uncapped) account is shown by its
-/// spend instead (`uncapped_credits_spend`).
-fn unspent_credits_cap(key: &str, value: &serde_json::Value) -> Option<f64> {
-    let is_credits = key == CREDITS_KEY;
-    let is_enabled = value.get("is_enabled")?.as_bool()?;
-    let has_cap = !value.get("monthly_limit")?.is_null();
-    (is_credits && is_enabled && has_cap).then_some(0.0)
-}
-
-/// A top-level entry as a window when it is window-shaped - an object carrying a
-/// numeric `utilization`. Non-window fields (`limits`, the plan, an error blob)
-/// have no `utilization`, so they fall away here.
-fn named_window(key: &str, value: &serde_json::Value) -> Option<UsageWindow> {
-    let utilization = value
-        .get("utilization")
-        .and_then(serde_json::Value::as_f64)
-        .or_else(|| unspent_credits_cap(key, value))?;
-    Some(UsageWindow {
-        key: key.to_string(),
-        kind: UsageWindowKind::from_window_key(key),
-        label: humanize_key(key),
-        utilization,
-        resets_at: string_field(value, "resets_at"),
-    })
-}
-
-/// The per-model caps under `limits[]` - each row scoped to a named model
-/// (`scope.model.display_name`), which both identifies it as a per-model window
-/// and skips the unscoped session/weekly rows the array may also carry. Every
-/// window is surfaced as-is - the frontend (`usage-groups.ts`) shows them all,
-/// including any still at 0%.
-fn model_windows(response: &serde_json::Value) -> Vec<UsageWindow> {
-    response
-        .get("limits")
-        .and_then(serde_json::Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(model_window)
-        .collect()
-}
-
-/// One `limits[]` row as a per-model window, when it is scoped to a named model.
-fn model_window(row: &serde_json::Value) -> Option<UsageWindow> {
-    let utilization = row.get("percent").and_then(serde_json::Value::as_f64)?;
-    let name = row
-        .pointer("/scope/model/display_name")
-        .and_then(serde_json::Value::as_str)?;
-    Some(UsageWindow {
-        key: name.to_string(),
-        kind: UsageWindowKind::Model,
-        label: name.to_string(),
-        utilization,
-        resets_at: string_field(row, "resets_at"),
-    })
+    let response: PrepaidCredits = parse_usage_body(&body).ok()?;
+    credit_balance(&response)
 }
 
 /// A human label for a named window, sentence-cased from its `snake_case` key
@@ -324,17 +254,16 @@ const CLAUDE_OAUTH_BETA: &str = "oauth-2025-04-20";
 /// `json_body` turns it into a POST.
 pub(crate) struct ClaudeOauthRequest<'request> {
     pub(crate) url: &'request str,
-    pub(crate) token: &'request str,
+    pub(crate) token: &'request HeaderToken,
     pub(crate) user_agent: &'request str,
-    pub(crate) organization: Option<&'request str>,
+    pub(crate) organization: Option<&'request HeaderToken>,
     pub(crate) json_body: Option<&'request str>,
     pub(crate) timeout_seconds: u32,
 }
 
 /// Call a claude.ai OAuth endpoint via `curl`. The token and organization uuid
-/// are interpolated into quoted config directives, so anything outside the
-/// OAuth-token character set is refused (as a rejected sign-in) - see
-/// [`is_safe_header_token`].
+/// are interpolated into quoted config directives, which is why both arrive as
+/// a [`HeaderToken`].
 pub(crate) fn curl_claude_oauth(request: &ClaudeOauthRequest) -> Result<String, RequestFailure> {
     let ClaudeOauthRequest {
         url,
@@ -344,13 +273,8 @@ pub(crate) fn curl_claude_oauth(request: &ClaudeOauthRequest) -> Result<String, 
         json_body,
         timeout_seconds,
     } = *request;
-    let is_organization_safe = organization.is_none_or(is_safe_header_token);
-    let is_unsafe_request = !is_safe_header_token(token) || !is_organization_safe;
-    if is_unsafe_request {
-        return Err(RequestFailure::Rejected);
-    }
 
-    let authorization = format!("Bearer {token}");
+    let authorization = format!("Bearer {}", token.as_str());
     let mut headers = vec![
         (AUTHORIZATION_HEADER, authorization.as_str()),
         ("anthropic-beta", CLAUDE_OAUTH_BETA),
@@ -358,7 +282,7 @@ pub(crate) fn curl_claude_oauth(request: &ClaudeOauthRequest) -> Result<String, 
         ("Content-Type", "application/json"),
     ];
     if let Some(organization) = organization {
-        headers.push(("x-organization-uuid", organization));
+        headers.push(("x-organization-uuid", organization.as_str()));
     }
     curl_json(&CurlRequest {
         url,
@@ -371,8 +295,8 @@ pub(crate) fn curl_claude_oauth(request: &ClaudeOauthRequest) -> Result<String, 
 /// One read of a claude.ai usage endpoint, as Claude Code's `/usage` makes it.
 struct ClaudeUsageRead<'request> {
     url: &'request str,
-    token: &'request str,
-    organization: Option<&'request str>,
+    token: &'request HeaderToken,
+    organization: Option<&'request HeaderToken>,
 }
 
 fn read_claude_usage_endpoint(read: &ClaudeUsageRead) -> Result<String, RequestFailure> {

@@ -228,7 +228,7 @@ fn has_room(windows: Vec<UsageWindow>, rate: Option<BurnRate>) -> bool {
 /// What a window lets its account spend now, in percent per hour.
 fn may_spend_per_hour(window: &UsageWindow) -> f64 {
     let paced = paced_window(window, NOW).expect("a paced window");
-    paced.may_spend_at(utilization_of(window), NOW).get() * HOUR.get()
+    paced.may_spend_at(window.utilization, NOW).get() * HOUR.get()
 }
 
 #[test]
@@ -312,7 +312,7 @@ fn a_paused_session_is_ready_once_the_window_lets_it_spend_at_its_pace() {
     let pace = assess(vec![window.clone()], Some(rate), true).expect("held");
     assert!(pace.ready_at > NOW && pace.ready_at <= pace.continue_at);
     let paced = paced_window(&window, NOW).expect("a paced window");
-    let at_ready = paced.may_spend_at(utilization_of(&window), pace.ready_at);
+    let at_ready = paced.may_spend_at(window.utilization, pace.ready_at);
     assert!((at_ready / rate - 1.0).abs() < 1e-6);
 }
 

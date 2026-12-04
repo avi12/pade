@@ -1,8 +1,11 @@
 //! Cursor usage adapter (tier label only): confirms a local `cursor-agent` login.
 
+use crate::usage::lenient::{self, Stated};
 use crate::usage::readings::{AccountUsage, BillingAccount, NoReadingReason};
 use crate::usage::CURSOR_PLAN;
 use crate::util::{home_directory, read_json};
+use serde::de::IgnoredAny;
+use serde::Deserialize;
 
 // ---------------------------------------------------------------------------
 // Cursor usage (tier-label only). The Cursor CLI (`cursor-agent`) stores a JWT
@@ -58,16 +61,28 @@ fn is_cursor_login_present() -> bool {
         .any(|relative_path| auth_file_has_login(&home.join(relative_path)))
 }
 
+/// What `cursor-agent`'s auth files hold, whichever version wrote them. Holds a
+/// secret, so it has no `Debug`.
+#[derive(Deserialize, Default)]
+struct CursorAuth {
+    #[serde(default, rename = "accessToken", deserialize_with = "lenient::field")]
+    camel_case_token: Option<String>,
+    #[serde(default, rename = "access_token", deserialize_with = "lenient::field")]
+    snake_case_token: Option<String>,
+    #[serde(default, rename = "authInfo", deserialize_with = "lenient::stated")]
+    auth_information: Option<Stated<IgnoredAny>>,
+}
+
 /// Whether an auth file names a stored login - a non-empty `accessToken`/
 /// `access_token` JWT, or the `authInfo` block the CLI writes once signed in.
 fn auth_file_has_login(path: &std::path::Path) -> bool {
     let Some(json) = read_json(path) else {
         return false;
     };
-    let has_named_token = ["accessToken", "access_token"].iter().any(|key| {
-        json.get(key)
-            .and_then(serde_json::Value::as_str)
-            .is_some_and(|token| !token.is_empty())
-    });
-    has_named_token || json.get("authInfo").is_some()
+    let auth: CursorAuth = lenient::document(&json);
+    let has_named_token = [auth.camel_case_token, auth.snake_case_token]
+        .iter()
+        .flatten()
+        .any(|token| !token.is_empty());
+    has_named_token || auth.auth_information.is_some()
 }

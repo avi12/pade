@@ -6,8 +6,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::pacing::units::{EpochMilliseconds, Fraction, Percentage};
 use crate::pacing::usage_pace::{
-    paced_window, reset_time_of, utilization_of, PaceCheck, PacedWindowKind, RateOf,
-    MINIMUM_RATE_SPAN_MS, SLOW_DOWN_KEEP, WEEKLY_WINDOW_MS,
+    paced_window, reset_time_of, PaceCheck, PacedWindowKind, RateOf, MINIMUM_RATE_SPAN_MS,
+    SLOW_DOWN_KEEP, WEEKLY_WINDOW_MS,
 };
 use crate::usage::{AccountUsage, UsageWindow};
 
@@ -129,7 +129,7 @@ fn forecast_of(parameters: ForecastParams<'_>) -> PaceForecast {
     let run_out_rate = match kind {
         PacedWindowKind::Weekly => daily_rate_of(window).or_else(|| {
             let elapsed = (now - (reset_at - WEEKLY_WINDOW_MS)).longer(MINIMUM_RATE_SPAN_MS);
-            Some(utilization_of(window) / elapsed)
+            Some(window.utilization / elapsed)
         }),
         PacedWindowKind::Session => rate,
     };
@@ -147,7 +147,7 @@ fn forecast_of(parameters: ForecastParams<'_>) -> PaceForecast {
         reset_at,
         run_out_at: run_out_rate
             .filter(|rate| rate.is_positive())
-            .map(|rate| now + (Percentage::FULL - utilization_of(window)) / rate),
+            .map(|rate| now + (Percentage::FULL - window.utilization) / rate),
         is_measured: rate.is_some(),
         keep,
     }
