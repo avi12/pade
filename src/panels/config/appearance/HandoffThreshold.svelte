@@ -1,14 +1,13 @@
 <script lang="ts">
   import { effective, updatePrefs } from "@/lib/settings/prefs.svelte";
+  import PercentSlider from "@/lib/ui/controls/PercentSlider.svelte";
   import { MAXIMUM_HANDOFF_PERCENTAGE, MINIMUM_HANDOFF_PERCENTAGE } from "@/lib/usage/context-level";
   import { HandoffPercent, parseInput } from "@/lib/validate";
 
-  // The context fill that hands a session off to a fresh agent: a slider and a
-  // number box over the one pref.
+  // The context fill that hands a session off to a fresh agent, over the one
+  // pref.
 
-  // Slider and number box both funnel through the input schema - the slider
-  // can only emit in-band values, but the free-typed number is a trust
-  // boundary like any other field.
+  // The free-typed number is a trust boundary like any other field.
   async function applyHandoffPercentage(raw: string) {
     const percent = parseInput({
       schema: HandoffPercent,
@@ -27,74 +26,11 @@
     <span class="field-label">Auto-handoff at</span>
     <span class="field-hint">Context fill that cycles the agent to a fresh one</span>
   </span>
-  <div class="handoff-control">
-    <input
-      class="handoff-slider"
-      aria-label="Auto-handoff threshold"
-      max={MAXIMUM_HANDOFF_PERCENTAGE}
-      min={MINIMUM_HANDOFF_PERCENTAGE}
-      oninput={e => applyHandoffPercentage(e.currentTarget.value)}
-      type="range"
-      value={effective.handoffPercentage}
-    />
-    <span class="handoff-value">
-      <input
-        class="handoff-number text-field"
-        aria-label="Auto-handoff threshold percent"
-        max={MAXIMUM_HANDOFF_PERCENTAGE}
-        min={MINIMUM_HANDOFF_PERCENTAGE}
-        onchange={e => {
-          applyHandoffPercentage(e.currentTarget.value);
-          // A rejected entry (out of band, not a number) snaps the box
-          // back to the persisted value instead of lying at rest.
-          e.currentTarget.value = String(effective.handoffPercentage);
-        }}
-        type="number"
-        value={effective.handoffPercentage}
-      />
-    </span>
-  </div>
+  <PercentSlider
+    label="Auto-handoff threshold"
+    maximum={MAXIMUM_HANDOFF_PERCENTAGE}
+    minimum={MINIMUM_HANDOFF_PERCENTAGE}
+    onchoose={applyHandoffPercentage}
+    value={effective.handoffPercentage}
+  />
 </div>
-
-<style>
-  .handoff-control {
-    display: inline-flex;
-    flex: none;
-    gap: 10px;
-    align-items: center;
-
-    .handoff-slider {
-      inline-size: 110px;
-      accent-color: var(--primary);
-    }
-
-    /* The percent sign lives visually inside the box, after the digits. */
-    .handoff-value {
-      position: relative;
-      display: inline-flex;
-      align-items: center;
-
-      &::after {
-        content: "%";
-        position: absolute;
-        inset-inline-end: 8px;
-        color: var(--on-surface-variant);
-        font-weight: 700;
-        font-size: 0.75rem;
-        pointer-events: none;
-      }
-    }
-
-    .handoff-number {
-      appearance: textfield;
-
-      /* Two digits plus the inset % suffix; ch tracks the real digit width so
-         a zoomed UI can never clip "30" down to a lone digit. The shared
-         field look, with its end padding making room for the suffix. */
-      inline-size: calc(3ch + 2.5rem);
-      padding-inline-end: 1.375rem;
-      font-weight: 700;
-      text-align: end;
-    }
-  }
-</style>

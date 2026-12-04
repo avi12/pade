@@ -297,3 +297,45 @@ describe("pacingResume", () => {
     });
   });
 });
+
+describe("pacingPreview under a weekly target", () => {
+  function weeklyPreview({ utilization, runsOutIn }: { utilization: number; runsOutIn: number }) {
+    return pacingPreview({
+      forecast: {
+        window: {
+          key: "seven_day",
+          kind: UsageWindowKind.enum.weekly,
+          label: "Weekly",
+          utilization,
+          budget: 90
+        },
+        resetAt: NOW + DAY_MS,
+        runOutAt: NOW + runsOutIn,
+        isMeasured: true,
+        keep: 0.5
+      },
+      slowedCount: 6,
+      now: NOW
+    });
+  }
+
+  it("speaks of the target rather than of the whole week", () => {
+    // 13% left lasts 3 days, so the 3% up to the target lasts well under one.
+    const preview = weeklyPreview({
+      utilization: 87,
+      runsOutIn: 3 * DAY_MS
+    });
+
+    expect(preview?.pace).toMatch(/^At this pace: passes 90% /v);
+    expect(preview?.action).toBe("Slowing 6 sessions to keep within 90%");
+  });
+
+  it("says so once usage is past the target", () => {
+    expect(
+      weeklyPreview({
+        utilization: 93,
+        runsOutIn: DAY_MS
+      })?.pace
+    ).toBe("Already past your 90% target");
+  });
+});

@@ -16,7 +16,10 @@ import type { UsageWindowKind } from "@/lib/types/usage";
 import { resetCountdown } from "@/lib/usage/groups/reset-time";
 import { isForecastOverPace, windowName } from "@/lib/usage/pacing/engine/usage-pace";
 import type { PaceForecast } from "@/lib/usage/pacing/engine/usage-pace";
+import { DEFAULT_WEEKLY_TARGET_PERCENTAGE } from "@/lib/usage/pacing/target/weekly-target";
 import { formatCount, formatPercent } from "@/lib/util/format";
+
+const FULL_PERCENTAGE = 100;
 
 /** Every step, in the order pacing climbs them. */
 export const PACING_STEP_ORDER = [
@@ -198,9 +201,54 @@ export function pacingPreview({
 
 const LASTS_UNTIL_RESET_TEXT = "At this pace: lasts until the reset";
 
+/** The share of a weekly window its target stops short of 100%, or null where
+ *  the whole window is there to spend. */
+function targetOf({ window }: PaceForecast) {
+  if (window.kind !== "weekly") {
+    return null;
+  }
+
+  const target = window.budget ?? DEFAULT_WEEKLY_TARGET_PERCENTAGE;
+  return target < FULL_PERCENTAGE ? target : null;
+}
+
+/** The weekly line speaks about the target, which is what pacing spreads to -
+ *  not about the 100% it never means to reach. */
+function targetText({ forecast, target, now }: { forecast: PaceForecast; target: number; now: number }) {
+  const { runOutAt, window, resetAt } = forecast;
+  const goal = formatPercent(target);
+  if (window.utilization >= target) {
+    return `Already past your ${goal} target`;
+  }
+
+  const staysWithin = `At this pace: stays within ${goal} until the reset`;
+  if (runOutAt === null) {
+    return staysWithin;
+  }
+
+  const share = (target - window.utilization) / (FULL_PERCENTAGE - window.utilization);
+  const passesAt = now + (runOutAt - now) * share;
+  const isPastReset = passesAt >= resetAt;
+  return isPastReset
+    ? staysWithin
+    : `At this pace: passes ${goal} ${spokenTime({
+        time: passesAt,
+        now
+      })}`;
+}
+
 function paceText({ forecast, now }: { forecast: PaceForecast; now: number }) {
   if (!forecast.isMeasured) {
     return "Measuring the pace";
+  }
+
+  const target = targetOf(forecast);
+  if (target !== null) {
+    return targetText({
+      forecast,
+      target,
+      now
+    });
   }
 
   const { runOutAt } = forecast;
@@ -222,7 +270,9 @@ function paceText({ forecast, now }: { forecast: PaceForecast; now: number }) {
 function actionText({ forecast, slowedCount }: { forecast: PaceForecast; slowedCount: number }) {
   if (slowedCount > 0) {
     const sessions = slowedCount === 1 ? "1 session" : `${formatCount(slowedCount)} sessions`;
-    return `Slowing ${sessions} so it lasts`;
+    const target = targetOf(forecast);
+    const goal = target === null ? "so it lasts" : `to keep within ${formatPercent(target)}`;
+    return `Slowing ${sessions} ${goal}`;
   }
 
   return isForecastOverPace(forecast) ? "Slowing down the next working session" : "On pace - nothing to slow";
