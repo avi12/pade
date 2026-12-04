@@ -6,7 +6,6 @@ use crate::usage::claude::response::{
     collect_windows, credit_balance, credits_state, uncapped_credits_spend, ClaudeUsage,
     PrepaidCredits,
 };
-use crate::usage::lenient;
 use crate::usage::readings::{
     AccountUsage, BillingAccount, CreditBalance, CreditsState, NoReadingReason, RequestFailure,
 };
@@ -18,6 +17,7 @@ use crate::usage::{
     local_source, plan_label, Usage, CLAUDE_OAUTH_SOURCE, CLAUDE_PLAN,
     USAGE_REQUEST_TIMEOUT_SECONDS,
 };
+use crate::util::lenient;
 use crate::util::validated::Refusal;
 use crate::util::{home_directory, now_milliseconds, read_json};
 use serde::Deserialize;
@@ -42,12 +42,12 @@ struct ClaudeCredentials {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct ClaudeOauth {
-    #[serde(default, deserialize_with = "lenient::field")]
+    #[serde(default, deserialize_with = "lenient::known_or_none")]
     access_token: Option<String>,
     /// Milliseconds since the Unix epoch.
-    #[serde(default, deserialize_with = "lenient::field")]
+    #[serde(default, deserialize_with = "lenient::known_or_none")]
     expires_at: Option<u64>,
-    #[serde(default, deserialize_with = "lenient::field")]
+    #[serde(default, deserialize_with = "lenient::known_or_none")]
     subscription_type: Option<String>,
 }
 
@@ -185,14 +185,14 @@ impl TryFrom<String> for CliVersion {
 pub(crate) struct ClaudeProfile {
     #[serde(default, deserialize_with = "lenient::object")]
     oauth_account: Option<OauthAccount>,
-    #[serde(default, deserialize_with = "lenient::field")]
+    #[serde(default, deserialize_with = "lenient::known_or_none")]
     last_release_notes_seen: Option<CliVersion>,
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct OauthAccount {
-    #[serde(default, deserialize_with = "lenient::field")]
+    #[serde(default, deserialize_with = "lenient::known_or_none")]
     organization_uuid: Option<HeaderToken>,
 }
 
@@ -200,7 +200,7 @@ impl ClaudeProfile {
     /// The profile on disk, or `None` when Claude Code has not written one.
     pub(crate) fn read() -> Option<Self> {
         read_json(&home_directory()?.join(CLAUDE_PROFILE_RELATIVE_PATH))
-            .map(|json| lenient::document(&json))
+            .map(|json| lenient::object_or_default(&json))
     }
 
     /// The signed-in Claude account's organization uuid.

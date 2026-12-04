@@ -1,7 +1,7 @@
 //! The member include/exclude patterns a root declares in its workspace-defining files (pnpm, npm, Cargo, uv, Go).
 
+use crate::util::lenient::Lenient;
 use crate::workspace::glob::segments_match;
-use crate::workspace::lenient::Lenient;
 use crate::workspace::members::toml_text::strip_quotes;
 use crate::workspace::members::toml_text::toml_string_array;
 use serde::Deserialize;

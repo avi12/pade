@@ -8,7 +8,7 @@
 //! keeps the per-file baseline and diffs it. The config-file paths themselves
 //! live in `config.rs` (the one registry of known agent files).
 
-use crate::workspace::lenient::LenientMap;
+use crate::util::lenient::LenientMap;
 use serde::de::IgnoredAny;
 use std::collections::BTreeSet;
 use std::path::Path;

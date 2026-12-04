@@ -38,7 +38,7 @@ use crate::agents::conversations::TRANSCRIPT_EXTENSION;
 use crate::agents::running_model::pacing_control::EpochMilliseconds;
 use crate::agents::running_model::{modified_milliseconds, timestamp_milliseconds};
 use crate::agents::session_context::{claude_session_log, LogLine, TokenUsage, SYNTHETIC_MODEL};
-use crate::agents::vendor_json::{lenient, read_as};
+use crate::util::lenient::{known_or_none, read_as};
 use crate::util::validated::Identifier;
 
 /// The folder beside a transcript (named by its conversation) that holds its
@@ -231,9 +231,9 @@ fn subagent_description(transcript: &Path) -> Option<String> {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct SubagentMeta {
-    #[serde(default, deserialize_with = "lenient")]
+    #[serde(default, deserialize_with = "known_or_none")]
     description: Option<String>,
-    #[serde(default, deserialize_with = "lenient")]
+    #[serde(default, deserialize_with = "known_or_none")]
     agent_type: Option<String>,
 }
 

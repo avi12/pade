@@ -30,8 +30,8 @@ use crate::agents::resume::{
     first_line, rollout_files, InteractiveSession, CODEX_SESSIONS_DIRECTORY,
 };
 use crate::agents::running_model::{copilot_session_root, session_resume_arguments};
-use crate::agents::vendor_json::Lenient;
 use crate::agents::{claude_projects_directory, codex_home, ID_CLAUDE, ID_CODEX, ID_COPILOT};
+use crate::util::lenient::Lenient;
 use crate::util::validated::PathText;
 use crate::util::{encode_project, milliseconds_since_unix_epoch, same_path};
 use records::{MessageContent, ThreadNameRecord, TranscriptRecord};

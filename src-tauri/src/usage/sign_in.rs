@@ -1,7 +1,7 @@
 //! Reading an adapter's stored sign-in: the credentials file and the fields a usable login must carry.
 
-use crate::usage::lenient;
 use crate::usage::readings::NoReadingReason;
+use crate::util::lenient;
 use crate::util::read_json;
 use serde::de::DeserializeOwned;
 use std::path::PathBuf;
@@ -14,7 +14,7 @@ pub(super) fn read_sign_in<SignIn: DeserializeOwned + Default>(
 ) -> Result<SignIn, NoReadingReason> {
     path.as_deref()
         .and_then(read_json)
-        .map(|json| lenient::document(&json))
+        .map(|json| lenient::object_or_default(&json))
         .ok_or(NoReadingReason::SignedOut)
 }
 
@@ -32,6 +32,6 @@ pub(super) fn parse_usage_body<Body: DeserializeOwned + Default>(
     body: &str,
 ) -> Result<Body, NoReadingReason> {
     serde_json::from_str(body)
-        .map(|json| lenient::document(&json))
+        .map(|json| lenient::object_or_default(&json))
         .map_err(|_| NoReadingReason::Unreachable)
 }

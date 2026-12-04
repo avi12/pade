@@ -4,18 +4,18 @@
 use serde::Deserialize;
 use std::collections::HashMap;
 
-use crate::agents::vendor_json::{lenient, Lenient};
+use crate::util::lenient::{known_or_none, Lenient};
 
 /// What `~/.claude/settings.json` says about models and effort. Read only:
 /// restoring a default rewrites the whole file, unknown keys and all.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub(super) struct ClaudeSettings {
-    #[serde(deserialize_with = "lenient")]
+    #[serde(deserialize_with = "known_or_none")]
     pub(super) model: Option<String>,
-    #[serde(deserialize_with = "lenient")]
+    #[serde(deserialize_with = "known_or_none")]
     pub(super) model_settings: Option<HashMap<String, Lenient<ModelSettings>>>,
-    #[serde(deserialize_with = "lenient")]
+    #[serde(deserialize_with = "known_or_none")]
     pub(super) effort_level: Option<String>,
 }
 
@@ -23,7 +23,7 @@ pub(super) struct ClaudeSettings {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct ModelSettings {
-    #[serde(default, deserialize_with = "lenient")]
+    #[serde(default, deserialize_with = "known_or_none")]
     pub(super) effort_level: Option<String>,
 }
 

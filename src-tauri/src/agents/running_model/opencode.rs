@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 use crate::agents::running_model::{
     pacing_control, read_session_state, state_file, EffortOption, ModelOption, RunningModel,
 };
-use crate::agents::vendor_json::{lenient, lenient_list, read_as, Lenient};
+use crate::util::lenient::{known_items, known_or_none, read_as, Lenient};
 
 const CONFIG_CONTENT_VARIABLE: &str = "OPENCODE_CONFIG_CONTENT";
 const STATE_FILE_VARIABLE: &str = "PADE_MODEL_STATE_FILE";
@@ -230,9 +230,9 @@ struct UserConfig {
 /// The picker state `OpenCode` saves.
 #[derive(Debug, Deserialize)]
 struct PickerState {
-    #[serde(default, deserialize_with = "lenient_list")]
+    #[serde(default, deserialize_with = "known_items")]
     favorite: Vec<PickedModel>,
-    #[serde(default, deserialize_with = "lenient_list")]
+    #[serde(default, deserialize_with = "known_items")]
     recent: Vec<PickedModel>,
 }
 
@@ -249,23 +249,23 @@ type Catalog = HashMap<String, Lenient<CatalogProvider>>;
 
 #[derive(Debug, Deserialize)]
 struct CatalogProvider {
-    #[serde(default, deserialize_with = "lenient")]
+    #[serde(default, deserialize_with = "known_or_none")]
     models: Option<HashMap<String, Lenient<CatalogModel>>>,
 }
 
 #[derive(Debug, Deserialize)]
 struct CatalogModel {
-    #[serde(default, deserialize_with = "lenient")]
+    #[serde(default, deserialize_with = "known_or_none")]
     name: Option<String>,
-    #[serde(default, deserialize_with = "lenient_list")]
+    #[serde(default, deserialize_with = "known_items")]
     reasoning_options: Vec<ReasoningOption>,
 }
 
 #[derive(Debug, Deserialize)]
 struct ReasoningOption {
-    #[serde(rename = "type", default, deserialize_with = "lenient")]
+    #[serde(rename = "type", default, deserialize_with = "known_or_none")]
     kind: Option<String>,
-    #[serde(default, deserialize_with = "lenient_list")]
+    #[serde(default, deserialize_with = "known_items")]
     values: Vec<String>,
 }
 

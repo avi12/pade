@@ -11,7 +11,7 @@ use serde::Deserialize;
 use std::path::{Path, PathBuf};
 
 use crate::agents::running_model::{EffortOption, ModelOption, RunningModel};
-use crate::agents::vendor_json::lenient;
+use crate::util::lenient::known_or_none;
 
 const EVENT_LOG: &str = "events.jsonl";
 const MODEL_CHANGE: &str = "session.model_change";
@@ -97,11 +97,11 @@ struct Event {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct EventData {
-    #[serde(default, deserialize_with = "lenient")]
+    #[serde(default, deserialize_with = "known_or_none")]
     new_model: Option<String>,
-    #[serde(default, deserialize_with = "lenient")]
+    #[serde(default, deserialize_with = "known_or_none")]
     reasoning_effort: Option<String>,
-    #[serde(default, deserialize_with = "lenient")]
+    #[serde(default, deserialize_with = "known_or_none")]
     selected_model: Option<String>,
 }
 

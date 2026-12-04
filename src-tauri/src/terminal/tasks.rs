@@ -16,23 +16,11 @@ mod package_managers;
 
 use std::path::{Path, PathBuf};
 
-use serde::de::DeserializeOwned;
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::Serialize;
 
 use self::manifests::MANIFESTS;
 use crate::util::is_noise_directory;
 use crate::util::validated::PathText;
-
-/// A manifest field that falls back to its default when it holds another shape,
-/// so one odd value costs only itself instead of the whole manifest.
-fn lenient<'de, D, T>(deserializer: D) -> Result<T, D::Error>
-where
-    D: Deserializer<'de>,
-    T: DeserializeOwned + Default,
-{
-    let value = serde_json::Value::deserialize(deserializer)?;
-    Ok(serde_json::from_value(value).unwrap_or_default())
-}
 
 /// One runnable task: a display `name` and the shell `command` that runs it.
 #[derive(Serialize)]

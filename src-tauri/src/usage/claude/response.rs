@@ -2,10 +2,10 @@
 
 use crate::pacing::units::Percentage;
 use crate::usage::claude::humanize_key;
-use crate::usage::lenient::{self, Stated};
 use crate::usage::readings::{
     CreditBalance, CreditsState, UsageWindow, UsageWindowKind, CREDITS_KEY,
 };
+use crate::util::lenient::{self, Stated};
 use serde::de::IgnoredAny;
 use serde::Deserialize;
 use serde_json::{Map, Value};
@@ -28,31 +28,31 @@ impl ClaudeUsage {
 /// A top-level entry that is window-shaped.
 #[derive(Deserialize)]
 struct NamedWindow {
-    #[serde(default, deserialize_with = "lenient::field")]
+    #[serde(default, deserialize_with = "lenient::known_or_none")]
     utilization: Option<f64>,
-    #[serde(default, deserialize_with = "lenient::field")]
+    #[serde(default, deserialize_with = "lenient::known_or_none")]
     resets_at: Option<String>,
 }
 
 /// The pay-as-you-go usage credits ("extra usage") block.
 #[derive(Deserialize)]
 struct ExtraUsage {
-    #[serde(default, deserialize_with = "lenient::field")]
+    #[serde(default, deserialize_with = "lenient::known_or_none")]
     is_enabled: Option<bool>,
     /// Named and null means uncapped; named with a value means capped.
     #[serde(default, deserialize_with = "lenient::stated")]
     monthly_limit: Option<Stated<IgnoredAny>>,
-    #[serde(default, deserialize_with = "lenient::field")]
+    #[serde(default, deserialize_with = "lenient::known_or_none")]
     utilization: Option<f64>,
-    #[serde(default, deserialize_with = "lenient::field")]
+    #[serde(default, deserialize_with = "lenient::known_or_none")]
     spend_limit_reached: Option<bool>,
-    #[serde(default, deserialize_with = "lenient::field")]
+    #[serde(default, deserialize_with = "lenient::known_or_none")]
     disabled_reason: Option<String>,
-    #[serde(default, deserialize_with = "lenient::field")]
+    #[serde(default, deserialize_with = "lenient::known_or_none")]
     used_credits: Option<f64>,
-    #[serde(default, deserialize_with = "lenient::field")]
+    #[serde(default, deserialize_with = "lenient::known_or_none")]
     decimal_places: Option<u32>,
-    #[serde(default, deserialize_with = "lenient::field")]
+    #[serde(default, deserialize_with = "lenient::known_or_none")]
     currency: Option<String>,
 }
 
@@ -68,11 +68,11 @@ impl ExtraUsage {
 /// One `limits[]` row.
 #[derive(Deserialize)]
 struct LimitRow {
-    #[serde(default, deserialize_with = "lenient::field")]
+    #[serde(default, deserialize_with = "lenient::known_or_none")]
     percent: Option<f64>,
     #[serde(default, deserialize_with = "lenient::object")]
     scope: Option<LimitScope>,
-    #[serde(default, deserialize_with = "lenient::field")]
+    #[serde(default, deserialize_with = "lenient::known_or_none")]
     resets_at: Option<String>,
 }
 
@@ -84,7 +84,7 @@ struct LimitScope {
 
 #[derive(Deserialize)]
 struct ScopedModel {
-    #[serde(default, deserialize_with = "lenient::field")]
+    #[serde(default, deserialize_with = "lenient::known_or_none")]
     display_name: Option<String>,
 }
 
@@ -111,7 +111,7 @@ pub(in crate::usage) fn credits_state(response: &ClaudeUsage) -> Option<CreditsS
 /// The `prepaid/credits` response.
 #[derive(Deserialize, Default)]
 pub(in crate::usage) struct PrepaidCredits {
-    #[serde(default, deserialize_with = "lenient::field")]
+    #[serde(default, deserialize_with = "lenient::known_or_none")]
     currency: Option<String>,
     #[serde(default, deserialize_with = "lenient::object")]
     balance: Option<PrepaidBalance>,

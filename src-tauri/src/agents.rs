@@ -24,7 +24,6 @@ pub(crate) mod session_context;
 pub(crate) mod storage;
 pub(crate) mod summary;
 pub(crate) mod token_burn;
-mod vendor_json;
 
 use std::path::PathBuf;
 

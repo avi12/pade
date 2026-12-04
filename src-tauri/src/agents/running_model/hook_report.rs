@@ -3,29 +3,29 @@
 
 use serde::Deserialize;
 
-use crate::agents::vendor_json::lenient;
+use crate::util::lenient::known_or_none;
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub(super) struct HookReport {
-    #[serde(deserialize_with = "lenient")]
+    #[serde(deserialize_with = "known_or_none")]
     pub(super) hook_event_name: Option<String>,
     /// The agent's own id for the session.
-    #[serde(deserialize_with = "lenient")]
+    #[serde(deserialize_with = "known_or_none")]
     pub(super) session_id: Option<String>,
-    #[serde(deserialize_with = "lenient")]
+    #[serde(deserialize_with = "known_or_none")]
     pub(super) model: Option<String>,
     /// The new model, on a model switch.
-    #[serde(deserialize_with = "lenient")]
+    #[serde(deserialize_with = "known_or_none")]
     pub(super) to_model: Option<String>,
-    #[serde(deserialize_with = "lenient")]
+    #[serde(deserialize_with = "known_or_none")]
     pub(super) effort: Option<ReportedEffort>,
-    #[serde(deserialize_with = "lenient")]
+    #[serde(deserialize_with = "known_or_none")]
     pub(super) transcript_path: Option<String>,
     /// The subagent calling a tool, absent for the main thread.
-    #[serde(deserialize_with = "lenient")]
+    #[serde(deserialize_with = "known_or_none")]
     pub(super) agent_id: Option<String>,
-    #[serde(deserialize_with = "lenient")]
+    #[serde(deserialize_with = "known_or_none")]
     pub(super) tool_name: Option<String>,
     /// The tool's own arguments, whose shape is the tool's.
     pub(super) tool_input: Option<serde_json::Value>,
@@ -33,6 +33,6 @@ pub(super) struct HookReport {
 
 #[derive(Debug, Deserialize)]
 pub(super) struct ReportedEffort {
-    #[serde(default, deserialize_with = "lenient")]
+    #[serde(default, deserialize_with = "known_or_none")]
     pub(super) level: Option<String>,
 }

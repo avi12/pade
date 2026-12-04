@@ -4,7 +4,7 @@
 use serde::Deserialize;
 
 use crate::agents::running_model::claude::{settings_directory, EffortOption, ModelOption};
-use crate::agents::vendor_json::{lenient, lenient_list, read_as};
+use crate::util::lenient::{known_items, known_or_none, read_as};
 
 /// The catalog surface Claude Code's own `/model` picker reads.
 const CATALOG_SURFACE_SUFFIX: &str = "-cc.json";
@@ -15,19 +15,19 @@ const RECOMMENDED_BADGE: &str = "Recommended";
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub(super) struct Catalog {
-    #[serde(deserialize_with = "lenient")]
+    #[serde(deserialize_with = "known_or_none")]
     catalog: Option<CatalogBody>,
 }
 
 #[derive(Debug, Deserialize)]
 struct CatalogBody {
-    #[serde(default, deserialize_with = "lenient")]
+    #[serde(default, deserialize_with = "known_or_none")]
     config: Option<CatalogConfig>,
 }
 
 #[derive(Debug, Deserialize)]
 struct CatalogConfig {
-    #[serde(default, deserialize_with = "lenient_list")]
+    #[serde(default, deserialize_with = "known_items")]
     models: Vec<CatalogModel>,
 }
 
@@ -35,39 +35,39 @@ struct CatalogConfig {
 #[derive(Debug, Deserialize)]
 pub(super) struct CatalogModel {
     id: String,
-    #[serde(default, deserialize_with = "lenient")]
+    #[serde(default, deserialize_with = "known_or_none")]
     name: Option<String>,
-    #[serde(default, deserialize_with = "lenient")]
+    #[serde(default, deserialize_with = "known_or_none")]
     thinking: Option<Thinking>,
-    #[serde(default, deserialize_with = "lenient")]
+    #[serde(default, deserialize_with = "known_or_none")]
     runtime: Option<Runtime>,
 }
 
 #[derive(Debug, Deserialize)]
 struct Thinking {
-    #[serde(default, deserialize_with = "lenient_list")]
+    #[serde(default, deserialize_with = "known_items")]
     effort_options: Vec<CatalogEffort>,
 }
 
 #[derive(Debug, Deserialize)]
 struct CatalogEffort {
-    #[serde(default, deserialize_with = "lenient")]
+    #[serde(default, deserialize_with = "known_or_none")]
     id: Option<String>,
-    #[serde(default, deserialize_with = "lenient")]
+    #[serde(default, deserialize_with = "known_or_none")]
     name: Option<String>,
-    #[serde(default, deserialize_with = "lenient")]
+    #[serde(default, deserialize_with = "known_or_none")]
     badge: Option<Badge>,
 }
 
 #[derive(Debug, Deserialize)]
 struct Badge {
-    #[serde(default, deserialize_with = "lenient")]
+    #[serde(default, deserialize_with = "known_or_none")]
     message: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
 struct Runtime {
-    #[serde(default, deserialize_with = "lenient")]
+    #[serde(default, deserialize_with = "known_or_none")]
     default_effort: Option<String>,
 }
 

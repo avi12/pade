@@ -22,7 +22,7 @@ use crate::agents::running_model::{
     hook_command, modified_milliseconds, newer, read_session_state, timestamp_milliseconds,
     EffortOption, HookShell, ModelOption, RunningModel, Saved,
 };
-use crate::agents::vendor_json::{lenient, lenient_list, read_as};
+use crate::util::lenient::{known_items, known_or_none, read_as};
 
 const CONFIG_FLAG: &str = "-c";
 const SETTINGS_FILE: &str = "config.toml";
@@ -205,30 +205,30 @@ fn newest_turn_in(lines: &str) -> Option<Turn> {
 struct RolloutLine {
     #[serde(rename = "type")]
     kind: String,
-    #[serde(default, deserialize_with = "lenient")]
+    #[serde(default, deserialize_with = "known_or_none")]
     timestamp: Option<String>,
-    #[serde(default, deserialize_with = "lenient")]
+    #[serde(default, deserialize_with = "known_or_none")]
     payload: Option<TurnContext>,
 }
 
 #[derive(Debug, Deserialize)]
 struct TurnContext {
     model: String,
-    #[serde(default, deserialize_with = "lenient")]
+    #[serde(default, deserialize_with = "known_or_none")]
     effort: Option<String>,
-    #[serde(default, deserialize_with = "lenient")]
+    #[serde(default, deserialize_with = "known_or_none")]
     collaboration_mode: Option<CollaborationMode>,
 }
 
 #[derive(Debug, Deserialize)]
 struct CollaborationMode {
-    #[serde(default, deserialize_with = "lenient")]
+    #[serde(default, deserialize_with = "known_or_none")]
     settings: Option<CollaborationSettings>,
 }
 
 #[derive(Debug, Deserialize)]
 struct CollaborationSettings {
-    #[serde(default, deserialize_with = "lenient")]
+    #[serde(default, deserialize_with = "known_or_none")]
     reasoning_effort: Option<String>,
 }
 
@@ -277,9 +277,9 @@ fn saved_settings() -> SavedSettings {
 /// What PADE reads of `config.toml`.
 #[derive(Debug, Deserialize)]
 struct CodexConfig {
-    #[serde(default, deserialize_with = "lenient")]
+    #[serde(default, deserialize_with = "known_or_none")]
     model: Option<String>,
-    #[serde(default, deserialize_with = "lenient")]
+    #[serde(default, deserialize_with = "known_or_none")]
     model_reasoning_effort: Option<String>,
 }
 
@@ -290,20 +290,20 @@ fn read_config(path: &Path) -> Option<CodexConfig> {
 /// Codex's cached catalog file.
 #[derive(Debug, Deserialize)]
 struct ModelsCache {
-    #[serde(default, deserialize_with = "lenient_list")]
+    #[serde(default, deserialize_with = "known_items")]
     models: Vec<CachedModel>,
 }
 
 #[derive(Debug, Deserialize)]
 struct CachedModel {
-    #[serde(default, deserialize_with = "lenient")]
+    #[serde(default, deserialize_with = "known_or_none")]
     visibility: Option<String>,
     slug: String,
-    #[serde(default, deserialize_with = "lenient")]
+    #[serde(default, deserialize_with = "known_or_none")]
     display_name: Option<String>,
-    #[serde(default, deserialize_with = "lenient")]
+    #[serde(default, deserialize_with = "known_or_none")]
     default_reasoning_level: Option<String>,
-    #[serde(default, deserialize_with = "lenient_list")]
+    #[serde(default, deserialize_with = "known_items")]
     supported_reasoning_levels: Vec<ReasoningLevel>,
 }
 

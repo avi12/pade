@@ -1,8 +1,8 @@
 //! Cursor usage adapter (tier label only): confirms a local `cursor-agent` login.
 
-use crate::usage::lenient::{self, Stated};
 use crate::usage::readings::{AccountUsage, BillingAccount, NoReadingReason};
 use crate::usage::CURSOR_PLAN;
+use crate::util::lenient::{self, Stated};
 use crate::util::{home_directory, read_json};
 use serde::de::IgnoredAny;
 use serde::Deserialize;
@@ -65,9 +65,17 @@ fn is_cursor_login_present() -> bool {
 /// secret, so it has no `Debug`.
 #[derive(Deserialize, Default)]
 struct CursorAuth {
-    #[serde(default, rename = "accessToken", deserialize_with = "lenient::field")]
+    #[serde(
+        default,
+        rename = "accessToken",
+        deserialize_with = "lenient::known_or_none"
+    )]
     camel_case_token: Option<String>,
-    #[serde(default, rename = "access_token", deserialize_with = "lenient::field")]
+    #[serde(
+        default,
+        rename = "access_token",
+        deserialize_with = "lenient::known_or_none"
+    )]
     snake_case_token: Option<String>,
     #[serde(default, rename = "authInfo", deserialize_with = "lenient::stated")]
     auth_information: Option<Stated<IgnoredAny>>,
@@ -79,7 +87,7 @@ fn auth_file_has_login(path: &std::path::Path) -> bool {
     let Some(json) = read_json(path) else {
         return false;
     };
-    let auth: CursorAuth = lenient::document(&json);
+    let auth: CursorAuth = lenient::object_or_default(&json);
     let has_named_token = [auth.camel_case_token, auth.snake_case_token]
         .iter()
         .flatten()

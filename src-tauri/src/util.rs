@@ -8,6 +8,7 @@ mod executables;
 mod files;
 mod ipc;
 mod json;
+pub(crate) mod lenient;
 mod paths;
 mod process;
 mod project_encoding;

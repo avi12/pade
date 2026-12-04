@@ -5,7 +5,8 @@ use std::path::Path;
 
 use serde::Deserialize;
 
-use crate::terminal::tasks::{lenient, quoted_file_name, task, Task};
+use crate::terminal::tasks::{quoted_file_name, task, Task};
+use crate::util::lenient::or_default;
 use crate::util::validated::Refusal;
 use crate::util::{is_on_path, read_jsonc};
 
@@ -128,18 +129,18 @@ pub(super) fn cmake_preset_tasks(path: &Path) -> Vec<Task> {
 /// The preset lists of a `CMake` presets file.
 #[derive(Deserialize)]
 struct CmakePresets {
-    #[serde(default, rename = "configurePresets", deserialize_with = "lenient")]
+    #[serde(default, rename = "configurePresets", deserialize_with = "or_default")]
     configure: Vec<serde_json::Value>,
-    #[serde(default, rename = "buildPresets", deserialize_with = "lenient")]
+    #[serde(default, rename = "buildPresets", deserialize_with = "or_default")]
     build: Vec<serde_json::Value>,
-    #[serde(default, rename = "testPresets", deserialize_with = "lenient")]
+    #[serde(default, rename = "testPresets", deserialize_with = "or_default")]
     test: Vec<serde_json::Value>,
 }
 
 #[derive(Deserialize)]
 struct CmakePreset {
     name: PresetName,
-    #[serde(default, rename = "hidden", deserialize_with = "lenient")]
+    #[serde(default, rename = "hidden", deserialize_with = "or_default")]
     is_hidden: bool,
 }
 

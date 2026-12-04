@@ -24,7 +24,6 @@ mod claude;
 mod codex;
 mod copilot;
 mod cursor;
-mod lenient;
 pub(crate) mod limit_reset;
 mod muse;
 mod readings;

@@ -2,7 +2,6 @@
 
 use crate::agents::ID_MUSE;
 use crate::pacing::units::Percentage;
-use crate::usage::lenient;
 use crate::usage::plan_label;
 use crate::usage::readings::{AccountUsage, BillingAccount, NoReadingReason, UsageWindow};
 use crate::usage::sign_in::parse_usage_body;
@@ -10,6 +9,7 @@ use crate::usage::window_time::{
     humanize_window_seconds, unix_seconds_to_iso8601, window_kind_for_duration,
     FIVE_HOUR_WINDOW_SECONDS, SECONDS_PER_MINUTE, WEEKLY_WINDOW_SECONDS,
 };
+use crate::util::lenient;
 use serde::Deserialize;
 use std::time::Duration;
 
@@ -57,7 +57,7 @@ pub(super) struct MuseUsage {
 
 #[derive(Deserialize)]
 struct MuseAllowance {
-    #[serde(default, deserialize_with = "lenient::field")]
+    #[serde(default, deserialize_with = "lenient::known_or_none")]
     tier: Option<String>,
     #[serde(default, deserialize_with = "lenient::object")]
     window: Option<MuseWindow>,
@@ -69,9 +69,9 @@ struct MuseAllowance {
 #[serde(rename_all = "camelCase")]
 struct MuseWindow {
     used_percent: f64,
-    #[serde(default, deserialize_with = "lenient::field")]
+    #[serde(default, deserialize_with = "lenient::known_or_none")]
     resets_at_ms: Option<i64>,
-    #[serde(default, deserialize_with = "lenient::field")]
+    #[serde(default, deserialize_with = "lenient::known_or_none")]
     window_duration_mins: Option<i64>,
 }
 

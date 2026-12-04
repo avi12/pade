@@ -24,8 +24,8 @@ mod patterns;
 mod tests;
 mod toml_text;
 
+use crate::util::lenient::Lenient;
 use crate::util::validated::PathText;
-use crate::workspace::lenient::Lenient;
 use patterns::{collect_patterns, glob_match, MemberPatterns};
 use serde::Serialize;
 use std::collections::BTreeMap;

@@ -10,11 +10,12 @@ use crate::usage::transport::{
     curl_config, http_answer, is_safe_header_token, CurlRequest, HeaderToken,
 };
 use crate::usage::window_time::{humanize_window_seconds, unix_seconds_to_iso8601};
-use crate::usage::{codex, copilot, lenient, muse};
+use crate::usage::{codex, copilot, muse};
 use crate::usage::{
     usage_from_account, AccountReadings, AccountUsageRequest, HeadlineWindow, Usage, UsageAgent,
     LAST_READING_LIMIT, USAGE_CACHE_TTL,
 };
+use crate::util::lenient;
 use std::time::Duration;
 use std::time::Instant;
 
@@ -26,7 +27,7 @@ const ONE_SECOND: Duration = Duration::from_secs(1);
 
 /// A payload read the way the adapters read one.
 fn parsed<Payload: serde::de::DeserializeOwned + Default>(json: &serde_json::Value) -> Payload {
-    lenient::document(json)
+    lenient::object_or_default(json)
 }
 
 fn collect_windows(json: &serde_json::Value) -> Vec<UsageWindow> {

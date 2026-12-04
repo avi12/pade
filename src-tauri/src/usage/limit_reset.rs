@@ -21,9 +21,9 @@ use crate::usage::claude::{
     claude_access_token, claude_usage_url, curl_claude_oauth, ClaudeOauthRequest, ClaudeProfile,
     CLAUDE_API,
 };
-use crate::usage::lenient;
 use crate::usage::transport::HeaderToken;
 use crate::usage::USAGE_CACHE_TTL;
+use crate::util::lenient;
 use crate::util::validated::Refusal;
 
 /// The reset program's name, both as the usage query flag and in the claim.
@@ -97,7 +97,7 @@ struct Grant {
     #[serde(rename = "usable_now")]
     is_usable_now: bool,
     /// The kind the server names, when it names one this knows.
-    #[serde(rename = "type", default, deserialize_with = "lenient::field")]
+    #[serde(rename = "type", default, deserialize_with = "lenient::known_or_none")]
     declared_kind: Option<ResetKind>,
     /// Spending it also takes the week's included-model use off the weekly
     /// limit - which makes it a Fable reset, whatever its `type`.
@@ -217,7 +217,7 @@ fn request_offers() -> Result<Vec<LimitReset>, OfferUnanswered> {
     })
     .map_err(|_| OfferUnanswered)?;
     let response: serde_json::Value = serde_json::from_str(&body).map_err(|_| OfferUnanswered)?;
-    Ok(lenient::document::<OfferResponse>(&response)
+    Ok(lenient::object_or_default::<OfferResponse>(&response)
         .cedar_ember
         .map_or_default(offered_resets))
 }

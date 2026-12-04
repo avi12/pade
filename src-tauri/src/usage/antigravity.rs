@@ -1,10 +1,10 @@
 //! Antigravity usage adapter (tier label only): confirms the local Google login.
 
-use crate::usage::lenient;
 use crate::usage::readings::{AccountUsage, BillingAccount, NoReadingReason};
 use crate::usage::sign_in::{read_sign_in, sign_in_field};
 use crate::usage::{local_source, ANTIGRAVITY_PLAN};
 use crate::util::home_directory;
+use crate::util::lenient;
 use serde::Deserialize;
 
 // ---------------------------------------------------------------------------
@@ -30,7 +30,7 @@ struct AntigravityLogin {
 /// Holds a secret, so it has no `Debug`.
 #[derive(Deserialize)]
 struct AntigravityToken {
-    #[serde(default, deserialize_with = "lenient::field")]
+    #[serde(default, deserialize_with = "lenient::known_or_none")]
     access_token: Option<String>,
 }
 

@@ -2,7 +2,6 @@
 
 use crate::pacing::units::Percentage;
 use crate::usage::claude::humanize_key;
-use crate::usage::lenient::{self, Stated};
 use crate::usage::readings::{
     AccountUsage, BillingAccount, NoReadingReason, RequestFailure, UsageWindow, UsageWindowKind,
 };
@@ -11,6 +10,7 @@ use crate::usage::transport::{
     curl_json, CurlRequest, HeaderToken, AUTHORIZATION_HEADER, USER_AGENT_HEADER,
 };
 use crate::usage::{plan_label, COPILOT_OAUTH_SOURCE, COPILOT_PLAN, USAGE_REQUEST_TIMEOUT_SECONDS};
+use crate::util::lenient::{self, Stated};
 use crate::util::{home_directory, read_json};
 use serde::Deserialize;
 use serde_json::{Map, Value};
@@ -47,22 +47,22 @@ pub(super) struct CopilotUsage {
     /// Naming a plan at all marks a usage response.
     #[serde(default, deserialize_with = "lenient::stated")]
     copilot_plan: Option<Stated<String>>,
-    #[serde(default, deserialize_with = "lenient::field")]
+    #[serde(default, deserialize_with = "lenient::known_or_none")]
     quota_reset_date: Option<String>,
     /// An open set of bucket names, each read as a [`QuotaSnapshot`].
-    #[serde(default, deserialize_with = "lenient::field")]
+    #[serde(default, deserialize_with = "lenient::known_or_none")]
     quota_snapshots: Option<Map<String, Value>>,
 }
 
 #[derive(Deserialize)]
 struct QuotaSnapshot {
-    #[serde(default, deserialize_with = "lenient::field")]
+    #[serde(default, deserialize_with = "lenient::known_or_none")]
     unlimited: Option<bool>,
-    #[serde(default, deserialize_with = "lenient::field")]
+    #[serde(default, deserialize_with = "lenient::known_or_none")]
     percent_remaining: Option<f64>,
-    #[serde(default, deserialize_with = "lenient::field")]
+    #[serde(default, deserialize_with = "lenient::known_or_none")]
     remaining: Option<f64>,
-    #[serde(default, deserialize_with = "lenient::field")]
+    #[serde(default, deserialize_with = "lenient::known_or_none")]
     entitlement: Option<f64>,
 }
 
@@ -70,7 +70,7 @@ struct QuotaSnapshot {
 /// `Debug`.
 #[derive(Deserialize, Default)]
 struct StoredHost {
-    #[serde(default, deserialize_with = "lenient::field")]
+    #[serde(default, deserialize_with = "lenient::known_or_none")]
     oauth_token: Option<String>,
 }
 
@@ -217,7 +217,7 @@ fn copilot_token_from_store() -> Option<String> {
         let json = read_json(&directory.join(file))?;
         json.as_object()?
             .values()
-            .filter_map(|host| lenient::document::<StoredHost>(host).oauth_token)
+            .filter_map(|host| lenient::object_or_default::<StoredHost>(host).oauth_token)
             .find(|token| !token.is_empty())
     })
 }

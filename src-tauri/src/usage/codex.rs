@@ -2,7 +2,6 @@
 
 use crate::pacing::units::Percentage;
 use crate::usage::claude::humanize_key;
-use crate::usage::lenient;
 use crate::usage::readings::{
     AccountUsage, BillingAccount, NoReadingReason, RequestFailure, UsageWindow, UsageWindowKind,
 };
@@ -16,6 +15,7 @@ use crate::usage::window_time::{
 use crate::usage::{
     local_source, plan_label, Usage, CODEX_OAUTH_SOURCE, CODEX_PLAN, USAGE_REQUEST_TIMEOUT_SECONDS,
 };
+use crate::util::lenient;
 use serde::Deserialize;
 use std::path::PathBuf;
 
@@ -48,9 +48,9 @@ struct CodexAuth {
 /// The stored OAuth tokens. Holds a secret, so it has no `Debug`.
 #[derive(Deserialize, Default)]
 struct CodexTokens {
-    #[serde(default, deserialize_with = "lenient::field")]
+    #[serde(default, deserialize_with = "lenient::known_or_none")]
     access_token: Option<String>,
-    #[serde(default, deserialize_with = "lenient::field")]
+    #[serde(default, deserialize_with = "lenient::known_or_none")]
     account_id: Option<String>,
 }
 
@@ -95,18 +95,18 @@ const CODEX_UNNAMED_FEATURE: &str = "codex";
 /// The `wham/usage` response.
 #[derive(Deserialize, Default)]
 pub(super) struct CodexUsage {
-    #[serde(default, deserialize_with = "lenient::field")]
+    #[serde(default, deserialize_with = "lenient::known_or_none")]
     plan_type: Option<String>,
     #[serde(default, deserialize_with = "lenient::object")]
     rate_limit: Option<CodexRateLimit>,
-    #[serde(default, deserialize_with = "lenient::items")]
+    #[serde(default, deserialize_with = "lenient::object_items")]
     additional_rate_limits: Vec<CodexFeatureLimit>,
 }
 
 /// A per-feature entry of `additional_rate_limits`.
 #[derive(Deserialize)]
 struct CodexFeatureLimit {
-    #[serde(default, deserialize_with = "lenient::field")]
+    #[serde(default, deserialize_with = "lenient::known_or_none")]
     limit_name: Option<String>,
     #[serde(default, deserialize_with = "lenient::object")]
     rate_limit: Option<CodexRateLimit>,
@@ -125,7 +125,7 @@ struct CodexWindow {
     used_percent: f64,
     limit_window_seconds: i64,
     /// A Unix timestamp.
-    #[serde(default, deserialize_with = "lenient::field")]
+    #[serde(default, deserialize_with = "lenient::known_or_none")]
     reset_at: Option<i64>,
 }
 

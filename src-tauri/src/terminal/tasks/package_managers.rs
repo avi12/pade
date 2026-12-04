@@ -4,12 +4,13 @@ use std::path::Path;
 
 use serde::Deserialize;
 
-use crate::terminal::tasks::{lenient, task, Task};
+use crate::terminal::tasks::{task, Task};
+use crate::util::lenient::or_default;
 
 /// What PADE reads of a `package.json`: the script names.
 #[derive(Deserialize)]
 struct PackageManifest {
-    #[serde(default, deserialize_with = "lenient")]
+    #[serde(default, deserialize_with = "or_default")]
     scripts: serde_json::Map<String, serde_json::Value>,
 }
 

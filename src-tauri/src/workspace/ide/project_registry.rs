@@ -1,8 +1,8 @@
 //! The project-kind and language catalogs: the markers that prove a kind and the extensions that name a language.
 
+use crate::util::lenient::{Lenient, LenientMap};
 use crate::workspace::ide::declarations::has_extension;
 use crate::workspace::ide::editor_registry::ProjectKind;
-use crate::workspace::lenient::{Lenient, LenientMap};
 use serde::de::IgnoredAny;
 
 /// A project-kind marker - something in the project root that signals the kind,

@@ -30,7 +30,7 @@ use crate::agents::running_model::{
     SessionState,
 };
 
-use crate::agents::vendor_json::read_as;
+use crate::util::lenient::read_as;
 pub(super) use catalog::options;
 use catalog::{newest_catalog, Catalog};
 use files::{AttachmentEntry, ClaudeSettings, OutputEntry};
