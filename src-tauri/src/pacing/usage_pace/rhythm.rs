@@ -8,10 +8,10 @@ use crate::pacing::units::{EpochMilliseconds, Fraction, SpanMilliseconds};
 
 /// The shortest rest a slowed session takes - a rest of seconds is all
 /// interruption and no saving.
-const MINIMUM_REST_MS: SpanMilliseconds = SpanMilliseconds::from_minutes(5.0);
+const MINIMUM_REST_MS: SpanMilliseconds = SpanMilliseconds::from_minutes(2.0);
 /// The shortest stretch a slowed session works between two rests - long enough
 /// to get something done, so rests come as short, regular breaks.
-const MINIMUM_WORK_STRETCH_MS: SpanMilliseconds = SpanMilliseconds::from_minutes(15.0);
+const MINIMUM_WORK_STRETCH_MS: SpanMilliseconds = SpanMilliseconds::from_minutes(5.0);
 /// The longest a slowed session rests before it works a stretch again, so the
 /// pace is measured afresh rather than trusted for days.
 const MAXIMUM_REST_MS: SpanMilliseconds = SpanMilliseconds::from_hours(2.0);

@@ -25,9 +25,10 @@ const FAST_HOURLY_PERCENT: f64 = 10.0;
 const LONG_HOURS: f64 = 40.0;
 const DAILY_HOURLY_PERCENT: f64 = 0.41;
 const QUARTER_DUTY: f64 = 0.25;
-const QUARTER_REST_MINUTES: f64 = 45.0;
+const QUARTER_REST_MINUTES: f64 = 15.0;
+const MOSTLY_ON_STRETCH_MINUTES: f64 = 18.0;
 const MOSTLY_ON_DUTY: f64 = 0.9;
-const SHORT_REST_MINUTES: f64 = 5.0;
+const SHORT_REST_MINUTES: f64 = 2.0;
 const TINY_DUTY: f64 = 0.02;
 const LONGEST_REST_MINUTES: f64 = 120.0;
 const NEGATIVE_DUTY_SIZE: f64 = 0.2;
@@ -520,10 +521,10 @@ fn reported_kinds_offer_every_paced_window_while_there_is_no_reading() {
 #[test]
 fn works_the_shortest_stretch_and_rests_what_keeps_the_keep_share() {
     let half = work_rhythm(Fraction::new(RISE_PER_READING));
-    assert_eq!(half.stretch, MINUTE * 15.0);
-    assert_eq!(half.rest, MINUTE * 15.0);
+    assert_eq!(half.stretch, MINUTE * 5.0);
+    assert_eq!(half.rest, MINUTE * 5.0);
     let quarter = work_rhythm(Fraction::new(QUARTER_DUTY));
-    assert_eq!(quarter.stretch, MINUTE * 15.0);
+    assert_eq!(quarter.stretch, MINUTE * 5.0);
     assert_close(quarter.rest / MINUTE, QUARTER_REST_MINUTES);
 }
 
@@ -531,13 +532,13 @@ fn works_the_shortest_stretch_and_rests_what_keeps_the_keep_share() {
 fn works_longer_not_rests_less_when_the_keep_share_is_high() {
     let rhythm = work_rhythm(Fraction::new(MOSTLY_ON_DUTY));
     assert_close(rhythm.rest / MINUTE, SHORT_REST_MINUTES);
-    assert_close(rhythm.stretch / MINUTE, QUARTER_REST_MINUTES);
+    assert_close(rhythm.stretch / MINUTE, MOSTLY_ON_STRETCH_MINUTES);
 }
 
 #[test]
 fn rests_the_minimum_on_pace_and_at_most_two_hours_with_nothing_to_keep() {
-    assert_eq!(work_rhythm(Fraction::WHOLE).rest, MINUTE * 5.0);
-    assert_eq!(work_rhythm(Fraction::new(1.4)).rest, MINUTE * 5.0);
+    assert_eq!(work_rhythm(Fraction::WHOLE).rest, MINUTE * 2.0);
+    assert_eq!(work_rhythm(Fraction::new(1.4)).rest, MINUTE * 2.0);
     assert_close(
         work_rhythm(Fraction::new(TINY_DUTY)).rest / MINUTE,
         LONGEST_REST_MINUTES,
@@ -571,7 +572,7 @@ fn rest_until(keep: f64, ready_at: EpochMilliseconds) -> EpochMilliseconds {
 
 #[test]
 fn ends_the_rest_where_the_rhythm_says_never_past_ready() {
-    assert_eq!(rest_until(0.5, NOW + HOUR * 12.0), NOW + MINUTE * 15.0);
-    assert_eq!(rest_until(0.5, NOW + MINUTE * 8.0), NOW + MINUTE * 8.0);
+    assert_eq!(rest_until(0.5, NOW + HOUR * 12.0), NOW + MINUTE * 5.0);
+    assert_eq!(rest_until(0.5, NOW + MINUTE * 3.0), NOW + MINUTE * 3.0);
     assert_eq!(rest_until(0.0, NOW + HOUR * 12.0), NOW + HOUR * 2.0);
 }

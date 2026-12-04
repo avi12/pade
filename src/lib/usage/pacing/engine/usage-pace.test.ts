@@ -686,14 +686,14 @@ describe("projectedRate", () => {
 });
 
 describe("workRhythm", () => {
-  it("works a quarter hour and rests what keeps the account to its keep share", () => {
+  it("works five minutes and rests what keeps the account to its keep share", () => {
     expect(workRhythm(0.5)).toEqual({
-      stretch: 15 * MINUTE_MS,
-      rest: 15 * MINUTE_MS
+      stretch: 5 * MINUTE_MS,
+      rest: 5 * MINUTE_MS
     });
     expect(workRhythm(0.25)).toEqual({
-      stretch: 15 * MINUTE_MS,
-      rest: 45 * MINUTE_MS
+      stretch: 5 * MINUTE_MS,
+      rest: 15 * MINUTE_MS
     });
   });
 
@@ -706,7 +706,7 @@ describe("workRhythm", () => {
 
   it("rests two hours at most, so a slow keep share still measures the pace again", () => {
     expect(workRhythm(0.02)).toEqual({
-      stretch: 15 * MINUTE_MS,
+      stretch: 5 * MINUTE_MS,
       rest: 120 * MINUTE_MS
     });
     expect(workRhythm(0).rest).toBe(120 * MINUTE_MS);
@@ -714,14 +714,14 @@ describe("workRhythm", () => {
 
   it("works longer, not rests less, when the keep share is high", () => {
     const { stretch, rest } = workRhythm(0.9);
-    expect(rest).toBeCloseTo(5 * MINUTE_MS);
-    expect(stretch).toBeCloseTo(45 * MINUTE_MS);
+    expect(rest).toBeCloseTo(2 * MINUTE_MS);
+    expect(stretch).toBeCloseTo(18 * MINUTE_MS);
   });
 
   it("rests the minimum when the account keeps all its spend", () => {
     expect(workRhythm(1.4)).toEqual({
-      stretch: 15 * MINUTE_MS,
-      rest: 5 * MINUTE_MS
+      stretch: 5 * MINUTE_MS,
+      rest: 2 * MINUTE_MS
     });
   });
 });
@@ -734,16 +734,16 @@ describe("slowRestUntil", () => {
         readyAt: NOW + 12 * HOUR_MS,
         now: NOW
       })
-    ).toBe(NOW + 15 * MINUTE_MS);
+    ).toBe(NOW + 5 * MINUTE_MS);
   });
 
   it("never rests past when the session would be back on pace anyway", () => {
     expect(
       slowRestUntil({
         keep: 0.5,
-        readyAt: NOW + 8 * MINUTE_MS,
+        readyAt: NOW + 3 * MINUTE_MS,
         now: NOW
       })
-    ).toBe(NOW + 8 * MINUTE_MS);
+    ).toBe(NOW + 3 * MINUTE_MS);
   });
 });

@@ -417,7 +417,7 @@ writes.
   **rests between work** (sized so work and rest average out to the keep
   share: a cycle of work then rest = work × (1 / keep − 1) does the same total
   work whatever its length, so the shortest waits come from the shortest
-  useful work stretch, 15 minutes; a rest under 5 minutes is all interruption,
+  useful work stretch, 5 minutes; a rest under 2 minutes is all interruption,
   so a high keep share lengthens the stretch instead; no rest runs past 2
   hours, so a slow keep share still works a stretch that measures the pace
   again; after a rest it works a full stretch before the next, so a "continue"

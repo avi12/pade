@@ -65,10 +65,10 @@ const ZERO_EVIDENCE_SPAN_MS = 2 * 60 * 60_000;
 const SLOWEST_MEASURABLE_RATE = UTILIZATION_STEP / ZERO_EVIDENCE_SPAN_MS;
 /** The shortest rest a slowed session takes - a rest of seconds is all
  *  interruption and no saving. */
-const MINIMUM_REST_MS = 5 * 60_000;
+const MINIMUM_REST_MS = 2 * 60_000;
 /** The shortest stretch a slowed session works between two rests - long enough
  *  to get something done, so rests come as short, regular breaks. */
-const MINIMUM_WORK_STRETCH_MS = 15 * 60_000;
+const MINIMUM_WORK_STRETCH_MS = 5 * 60_000;
 /** A window's daily readings reach back this far… */
 const DAILY_SPAN_MS = 24 * 60 * 60_000;
 /** …one kept per this much time, the newest always current… */
