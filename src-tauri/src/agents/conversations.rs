@@ -33,7 +33,7 @@ use crate::agents::running_model::{copilot_session_root, session_resume_argument
 use crate::agents::{claude_projects_directory, codex_home, ID_CLAUDE, ID_CODEX, ID_COPILOT};
 use crate::util::lenient::Lenient;
 use crate::util::validated::PathText;
-use crate::util::{encode_project, milliseconds_since_unix_epoch, same_path};
+use crate::util::{encode_project, joined, milliseconds_since_unix_epoch, same_path};
 use records::{MessageContent, ThreadNameRecord, TranscriptRecord};
 
 mod records;
@@ -126,9 +126,14 @@ pub(crate) async fn agent_conversations(project: PathText) -> Vec<RecordedConver
 }
 
 fn project_conversations(project: &str) -> Vec<RecordedConversation> {
-    let mut conversations = claude_conversations(project);
-    conversations.extend(codex_conversations(project));
-    conversations.extend(copilot_conversations(project));
+    let mut conversations = std::thread::scope(|scope| {
+        let codex = scope.spawn(|| codex_conversations(project));
+        let copilot = scope.spawn(|| copilot_conversations(project));
+        let mut conversations = claude_conversations(project);
+        conversations.extend(joined(codex));
+        conversations.extend(joined(copilot));
+        conversations
+    });
     conversations.sort_by_key(|conversation| std::cmp::Reverse(conversation.updated_at));
     conversations.truncate(MAXIMUM_CONVERSATIONS);
     conversations
