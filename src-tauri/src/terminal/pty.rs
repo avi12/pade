@@ -15,14 +15,13 @@ use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 use crate::agents::running_model::ModelChoice;
 use crate::terminal::pty_host::client::{HostClient, HostError};
 use crate::terminal::requests::{
-    check_pty_input, CommandLine, ConversationId, PathOrBlank, PtyInput, SpawnArguments,
-    TerminalDimension,
+    check_pty_input, CommandLine, ConversationId, PtyInput, SpawnArguments, TerminalDimension,
 };
 use crate::terminal::session::launch::SessionLaunch;
 use crate::terminal::session::output::HistorySnapshot;
 use crate::terminal::session::registry::EXIT_TEARDOWN_TIMEOUT;
 use crate::terminal::theming::Scheme;
-use crate::util::validated::{Identifier, PathText};
+use crate::util::validated::{Identifier, OptionalText, PathText};
 
 /// How long the app's exit waits for the host to end every session: the host's
 /// own teardown bound, plus the round trip.
@@ -84,7 +83,7 @@ pub(crate) async fn pty_spawn(
     host: State<'_, HostClient>,
     id: Identifier,
     command: Option<PathText>,
-    cwd: Option<PathOrBlank>,
+    cwd: Option<OptionalText>,
     cols: TerminalDimension,
     rows: TerminalDimension,
     // Extra arguments for `command` (e.g. the project path for a terminal

@@ -3,7 +3,7 @@
 
 use serde::Deserialize;
 
-use crate::util::MAXIMUM_PATH_BYTES;
+use crate::util::validated::{check_optional_text, check_text};
 
 /// The executable a session runs, by name or path, as detection reported it.
 /// Empty when a window has no active session to name one.
@@ -21,10 +21,7 @@ impl TryFrom<String> for AgentCommand {
     type Error = &'static str;
 
     fn try_from(value: String) -> Result<Self, Self::Error> {
-        let is_unusable = value.len() > MAXIMUM_PATH_BYTES || value.contains('\0');
-        if is_unusable {
-            return Err("that agent command isn't valid");
-        }
+        check_optional_text(&value).map_err(|_| "that agent command isn't valid")?;
         Ok(Self(value))
     }
 }
@@ -45,11 +42,7 @@ impl TryFrom<String> for ModelId {
     type Error = &'static str;
 
     fn try_from(value: String) -> Result<Self, Self::Error> {
-        let is_unusable =
-            value.trim().is_empty() || value.len() > MAXIMUM_PATH_BYTES || value.contains('\0');
-        if is_unusable {
-            return Err("that model id isn't valid");
-        }
+        check_text(&value).map_err(|_| "that model id isn't valid")?;
         Ok(Self(value))
     }
 }

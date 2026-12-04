@@ -19,8 +19,7 @@ use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 use crate::platform::window::label::WindowLabel;
 use crate::terminal::pty::transfer_sessions;
 use crate::terminal::pty_host::client::HostClient;
-use crate::terminal::requests::{check_length, checked_text};
-use crate::util::validated::{Identifier, Refusal};
+use crate::util::validated::{check_length, checked_text, Identifier, Refusal};
 
 /// The event a receiving window takes its parked hand-offs on.
 const HANDOFF_EVENT: &str = "window://handoff";
@@ -36,7 +35,7 @@ fn check_handoff_payload(payload: &str) -> Result<(), Refusal> {
 
 checked_text!(
     /// The webview's own description of what it hands off, opaque here.
-    #[derive(Default)]
+    #[derive(Debug, Clone, Default)]
     HandoffPayload,
     check_handoff_payload
 );

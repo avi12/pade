@@ -16,8 +16,7 @@ pub(crate) mod theme;
 use self::order::order_key;
 use self::theme::surface_for;
 use crate::platform::window_handoff::{session_ids, HandoffPayload};
-use crate::terminal::requests::PathOrBlank;
-use crate::util::validated::{Identifier, PathText};
+use crate::util::validated::{Identifier, OptionalText, PathText};
 use crate::util::{comparable_path, same_path};
 use serde::Deserialize;
 use std::collections::HashMap;
@@ -205,7 +204,7 @@ fn bring_to_front(window: &WebviewWindow) -> bool {
 pub(crate) fn window_register_project(
     window: WebviewWindow,
     state: tauri::State<WindowProjects>,
-    path: PathOrBlank,
+    path: OptionalText,
 ) {
     let path = String::from(path);
     let previous = state.projects.lock().ok().and_then(|mut projects| {

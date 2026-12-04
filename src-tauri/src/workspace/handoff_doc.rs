@@ -1,7 +1,7 @@
 //! Deleting a handoff document a project kept for a continued session.
 
+use crate::util::validated::checked_text;
 use crate::util::validated::PathText;
-use crate::workspace::arguments::checked_text;
 use std::path::Path;
 
 /// The name prefix and extension of every doc auto-handoff writes.

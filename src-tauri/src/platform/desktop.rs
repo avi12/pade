@@ -1,9 +1,8 @@
 //! OS integrations - reveal a project in the system file manager or a terminal,
 //! open a URL in the default browser, or restart PADE.
 
-use crate::terminal::requests::checked_text;
 use crate::util;
-use crate::util::validated::{PathText, Refusal};
+use crate::util::validated::{checked_text, PathText, Refusal};
 use std::path::Path;
 use std::process::Command;
 use tauri::AppHandle;
@@ -45,6 +44,7 @@ fn check_web_url(url: &str) -> Result<(), Refusal> {
 
 checked_text!(
     /// An http(s) URL, passed on exactly as written.
+    #[derive(Debug, Clone)]
     WebUrl,
     check_web_url
 );

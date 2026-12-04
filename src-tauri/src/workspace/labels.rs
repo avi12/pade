@@ -1,7 +1,7 @@
 //! Workspace labels: the manual and automatic names a project row shows.
 
+use crate::util::validated::OptionalText;
 use crate::util::validated::PathText;
-use crate::workspace::arguments::OptionalText;
 use crate::workspace::store::update_settings;
 use crate::workspace::store::Settings;
 use crate::workspace::temp::require_ade_owned;

@@ -23,8 +23,8 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 
-use crate::terminal::requests::{CommandLine, PathOrBlank};
-use crate::util::validated::Identifier;
+use crate::terminal::requests::CommandLine;
+use crate::util::validated::{Identifier, OptionalText};
 use crate::util::{now_milliseconds, owner_access, shell_command, OwnerAccess};
 
 const MAXIMUM_RUNNERS_PER_WINDOW: usize = 32;
@@ -230,7 +230,7 @@ pub(crate) async fn runner_start(
     state: State<'_, RunnerState>,
     id: Identifier,
     command: CommandLine,
-    cwd: Option<PathOrBlank>,
+    cwd: Option<OptionalText>,
 ) -> Result<(), String> {
     let owner = window.label().to_string();
     let id = String::from(id);

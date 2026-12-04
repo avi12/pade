@@ -1,7 +1,7 @@
 //! Opening a project or a file in an editor: the launcher arguments and the detached spawn.
 
+use crate::util::validated::OptionalText;
 use crate::util::validated::PathText;
-use crate::workspace::arguments::OptionalText;
 use crate::workspace::ide::editor_registry::OpenStyle;
 use crate::workspace::ide::editor_registry::REGISTRY;
 use crate::workspace::ide::editors::editor_family;

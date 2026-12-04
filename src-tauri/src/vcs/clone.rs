@@ -5,7 +5,7 @@
 //! the saved remote.
 
 use crate::util::validated::PathText;
-use crate::workspace::arguments::{check_optional_text, check_text, checked_text};
+use crate::util::validated::{check_optional_text, check_text, checked_text};
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -150,7 +150,7 @@ fn check_secret(secret: &str) -> Result<(), &'static str> {
     if secret.is_empty() {
         return Err("the value is empty");
     }
-    check_optional_text(secret)
+    Ok(check_optional_text(secret)?)
 }
 
 /// Clone transports accepted at the native boundary. Plain HTTP and `git://`

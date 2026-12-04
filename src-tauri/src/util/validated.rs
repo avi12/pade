@@ -9,7 +9,6 @@
 )]
 
 use crate::util::{MAXIMUM_PATH_BYTES, MAXIMUM_SESSION_ID_BYTES};
-use serde::{Deserialize, Serialize};
 use std::path::{Component, Path};
 
 /// Mirrors `MAXIMUM_PROJECT_NAME_LENGTH` in `lib/validate.ts`.
@@ -28,36 +27,40 @@ pub(crate) enum Refusal {
     EscapesItsFolder,
 }
 
-impl std::fmt::Display for Refusal {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str(match self {
-            Self::Empty => "the value is empty",
-            Self::TooLong => "the value is too long",
-            Self::ForbiddenCharacter => "the value holds a character it can't",
-            Self::EscapesItsFolder => "the path leaves its folder",
-        })
+/// For the checks whose own refusals are fixed sentences, so `?` mixes the two.
+impl From<Refusal> for &'static str {
+    fn from(refusal: Refusal) -> Self {
+        match refusal {
+            Refusal::Empty => "the value is empty",
+            Refusal::TooLong => "the value is too long",
+            Refusal::ForbiddenCharacter => "the value holds a character it can't",
+            Refusal::EscapesItsFolder => "the path leaves its folder",
+        }
     }
 }
 
-/// A string type that only its check can build.
-macro_rules! validated_text {
-    ($(#[$meta:meta])* $name:ident, $check:ident) => {
-        $(#[$meta])*
-        #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-        #[serde(try_from = "String", into = "String")]
-        pub(crate) struct $name(String);
+impl std::fmt::Display for Refusal {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str((*self).into())
+    }
+}
 
-        impl $name {
-            pub(crate) fn as_str(&self) -> &str {
-                &self.0
-            }
-        }
+/// A string type that only its check can build, any refusal reading as the
+/// check's own words. The plain form is an argument that only comes in, read as a
+/// `str`; `@shared` is a value that also goes back out and keys collections.
+/// Further derives are the caller's, so a secret opts out of `Debug`.
+macro_rules! checked_text {
+    (@newtype $(#[$meta:meta])* $visibility:vis $name:ident, $check:expr) => {
+        $(#[$meta])*
+        #[derive(serde::Deserialize)]
+        #[serde(try_from = "String")]
+        $visibility struct $name(String);
 
         impl TryFrom<String> for $name {
-            type Error = Refusal;
+            type Error = String;
 
-            fn try_from(value: String) -> Result<Self, Refusal> {
-                $check(&value)?;
+            fn try_from(value: String) -> Result<Self, String> {
+                $check(value.as_str()).map_err(|refusal| refusal.to_string())?;
                 Ok(Self(value))
             }
         }
@@ -67,6 +70,27 @@ macro_rules! validated_text {
                 value.0
             }
         }
+    };
+    (@shared $(#[$meta:meta])* $visibility:vis $name:ident, $check:expr) => {
+        $crate::util::validated::checked_text!(
+            @newtype
+            $(#[$meta])*
+            #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+            $visibility $name, $check
+        );
+
+        impl $name {
+            #[must_use]
+            $visibility fn as_str(&self) -> &str {
+                &self.0
+            }
+        }
+
+        impl serde::Serialize for $name {
+            fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+                serializer.serialize_str(&self.0)
+            }
+        }
 
         impl std::fmt::Display for $name {
             fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -74,27 +98,63 @@ macro_rules! validated_text {
             }
         }
     };
-}
+    ($(#[$meta:meta])* $name:ident, $check:expr) => {
+        $crate::util::validated::checked_text!(@newtype $(#[$meta])* pub(crate) $name, $check);
 
-fn check_text(value: &str, maximum_bytes: usize) -> Result<(), Refusal> {
-    if value.trim().is_empty() {
-        return Err(Refusal::Empty);
-    }
+        impl AsRef<str> for $name {
+            fn as_ref(&self) -> &str {
+                &self.0
+            }
+        }
+
+        impl std::ops::Deref for $name {
+            type Target = str;
+
+            fn deref(&self) -> &str {
+                &self.0
+            }
+        }
+    };
+}
+pub(crate) use checked_text;
+
+/// Refuse `value` when it is longer than `maximum_bytes`.
+pub(crate) fn check_length(value: &str, maximum_bytes: usize) -> Result<(), Refusal> {
     if value.len() > maximum_bytes {
         return Err(Refusal::TooLong);
     }
+    Ok(())
+}
+
+/// Text of at most `maximum_bytes` that may be empty but never holds a NUL.
+fn check_bounded_optional_text(value: &str, maximum_bytes: usize) -> Result<(), Refusal> {
+    check_length(value, maximum_bytes)?;
     if value.contains('\0') {
         return Err(Refusal::ForbiddenCharacter);
     }
     Ok(())
 }
 
-fn check_path(value: &str) -> Result<(), Refusal> {
-    check_text(value, MAXIMUM_PATH_BYTES)
+/// Text of at most `maximum_bytes` that says something.
+pub(crate) fn check_bounded_text(value: &str, maximum_bytes: usize) -> Result<(), Refusal> {
+    if value.trim().is_empty() {
+        return Err(Refusal::Empty);
+    }
+    check_bounded_optional_text(value, maximum_bytes)
+}
+
+/// Path-sized text that may be empty.
+pub(crate) fn check_optional_text(value: &str) -> Result<(), Refusal> {
+    check_bounded_optional_text(value, MAXIMUM_PATH_BYTES)
+}
+
+/// Path-sized text that says something.
+pub(crate) fn check_text(value: &str) -> Result<(), Refusal> {
+    check_bounded_text(value, MAXIMUM_PATH_BYTES)
 }
 
 fn check_relative_path(value: &str) -> Result<(), Refusal> {
-    check_path(value)?;
+    check_text(value)?;
     let stays_inside = Path::new(value)
         .components()
         .all(|component| matches!(component, Component::Normal(_) | Component::CurDir));
@@ -106,8 +166,8 @@ fn check_relative_path(value: &str) -> Result<(), Refusal> {
 }
 
 /// An id that is safe as a registry key and as a file stem.
-fn check_identifier(value: &str) -> Result<(), Refusal> {
-    check_text(value, MAXIMUM_SESSION_ID_BYTES)?;
+pub(crate) fn check_identifier(value: &str) -> Result<(), Refusal> {
+    check_bounded_text(value, MAXIMUM_SESSION_ID_BYTES)?;
     let has_forbidden_character = value
         .chars()
         .any(|character| character.is_control() || PATH_CHARACTERS.contains(&character));
@@ -128,7 +188,7 @@ fn check_commit_sha(value: &str) -> Result<(), Refusal> {
 }
 
 fn check_project_name(value: &str) -> Result<(), Refusal> {
-    check_text(value, MAXIMUM_PATH_BYTES)?;
+    check_text(value)?;
     if value.chars().count() > MAXIMUM_PROJECT_NAME_CHARACTERS {
         return Err(Refusal::TooLong);
     }
@@ -142,30 +202,41 @@ fn check_project_name(value: &str) -> Result<(), Refusal> {
     Ok(())
 }
 
-validated_text!(
+checked_text!(
+    @shared
     /// A path, or a program given by path or name: not blank, bounded, no NUL.
-    PathText,
-    check_path
+    pub(crate) PathText,
+    check_text
 );
-validated_text!(
+checked_text!(
+    @shared
     /// A path that stays inside whatever folder it is joined to.
-    RelativePath,
+    pub(crate) RelativePath,
     check_relative_path
 );
-validated_text!(
+checked_text!(
+    @shared
     /// A PADE session or agent conversation id.
-    Identifier,
+    pub(crate) Identifier,
     check_identifier
 );
-validated_text!(
+checked_text!(
+    @shared
     /// A commit's hexadecimal name.
-    CommitSha,
+    pub(crate) CommitSha,
     check_commit_sha
 );
-validated_text!(
+checked_text!(
+    @shared
     /// A new project or workspace folder's name.
-    ProjectName,
+    pub(crate) ProjectName,
     check_project_name
+);
+checked_text!(
+    /// Text a field may leave empty, which means none in particular.
+    #[derive(Debug, Clone)]
+    OptionalText,
+    check_optional_text
 );
 
 impl AsRef<Path> for PathText {
@@ -182,7 +253,9 @@ impl AsRef<Path> for RelativePath {
 
 #[cfg(test)]
 mod tests {
-    use crate::util::validated::{CommitSha, Identifier, PathText, ProjectName, RelativePath};
+    use crate::util::validated::{
+        CommitSha, Identifier, OptionalText, PathText, ProjectName, RelativePath,
+    };
 
     fn parsed<Value: serde::de::DeserializeOwned>(text: &str) -> Option<Value> {
         serde_json::from_value(serde_json::Value::String(text.to_string())).ok()
@@ -200,6 +273,12 @@ mod tests {
         assert!(parsed::<RelativePath>("src/main.rs").is_some());
         assert!(parsed::<RelativePath>("../secret").is_none());
         assert!(parsed::<RelativePath>(r"C:\secret").is_none());
+    }
+
+    #[test]
+    fn optional_text_may_be_empty_but_never_holds_a_nul() {
+        assert!(parsed::<OptionalText>("").is_some());
+        assert!(parsed::<OptionalText>("a\0b").is_none());
     }
 
     #[test]

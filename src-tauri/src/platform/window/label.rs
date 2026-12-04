@@ -1,7 +1,6 @@
 //! A window's label, as the webview names another window.
 
-use crate::terminal::requests::{check_length, checked_text};
-use crate::util::validated::Refusal;
+use crate::util::validated::{check_length, checked_text, Refusal};
 
 /// Longer than any label PADE gives a window.
 const MAXIMUM_LABEL_BYTES: usize = 128;
@@ -23,6 +22,7 @@ fn check_window_label(value: &str) -> Result<(), Refusal> {
 
 checked_text!(
     /// A window label in Tauri's own alphabet - not necessarily an open window.
+    #[derive(Debug, Clone)]
     WindowLabel,
     check_window_label
 );

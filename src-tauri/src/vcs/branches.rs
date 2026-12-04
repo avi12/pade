@@ -2,7 +2,7 @@
 //! only a remote has yet, and the switch between them.
 
 use crate::util::validated::PathText;
-use crate::workspace::arguments::{check_text, checked_text};
+use crate::util::validated::{check_text, checked_text};
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::util::map_concurrently;

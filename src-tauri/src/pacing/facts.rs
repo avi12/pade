@@ -12,44 +12,20 @@ use crate::pacing::account_round::{SubagentReport, ThrottledSession};
 use crate::pacing::load_shedding::Load;
 use crate::pacing::units::{BurnRate, EpochMilliseconds, Fraction};
 use crate::pacing::usage_pace::PacedWindowKind;
-use crate::util::validated::{Identifier, PathText};
+use crate::util::validated::{check_identifier, checked_text, PathText};
 
 /// A string identity of its own, so a session id, an agent id and a window label
 /// can never be handed to one another's parameter. Only a value that passes
-/// [`Identifier`]'s check builds one.
+/// `Identifier`'s check builds one.
 macro_rules! identifier {
     ($(#[$meta:meta])* $name:ident) => {
-        $(#[$meta])*
-        #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-        #[serde(try_from = "String", into = "String")]
-        pub struct $name(String);
+        checked_text!(@shared $(#[$meta])* pub $name, check_identifier);
 
+        #[cfg(test)]
         impl $name {
-            #[must_use]
-            pub fn as_str(&self) -> &str {
-                &self.0
-            }
-
             /// A test's identity, which has to pass the check too.
-            #[cfg(test)]
             pub fn new(identity: impl Into<String>) -> Self {
                 Self::try_from(identity.into()).expect("a valid identifier")
-            }
-        }
-
-        impl TryFrom<String> for $name {
-            type Error = String;
-
-            fn try_from(identity: String) -> Result<Self, String> {
-                Identifier::try_from(identity)
-                    .map(|checked| Self(checked.into()))
-                    .map_err(|refusal| refusal.to_string())
-            }
-        }
-
-        impl From<$name> for String {
-            fn from(identity: $name) -> Self {
-                identity.0
             }
         }
 

@@ -17,8 +17,7 @@ use std::thread;
 use serde_json::{json, Value};
 use tauri::State;
 
-use crate::terminal::requests::{check_length, checked_text};
-use crate::util::validated::Refusal;
+use crate::util::validated::{check_length, checked_text, Refusal};
 use crate::util::{now_milliseconds, since_unix_epoch};
 
 /// PADE's **public** Discord application (client) id - the VS-Code-extension model:
@@ -477,6 +476,7 @@ fn check_activity_text(text: &str) -> Result<(), Refusal> {
 
 checked_text!(
     /// One line or art-asset key of the rich presence.
+    #[derive(Debug, Clone)]
     ActivityText,
     check_activity_text
 );

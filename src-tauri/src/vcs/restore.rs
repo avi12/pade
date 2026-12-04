@@ -1,8 +1,8 @@
 //! Restore a version - natural-language query → ranked commits → checkout.
 
+use crate::util::validated::OptionalText;
 use crate::util::validated::{CommitSha, PathText};
 use crate::vcs::log::CommitLimit;
-use crate::workspace::arguments::OptionalText;
 use serde::Serialize;
 
 use crate::util::since_unix_epoch;

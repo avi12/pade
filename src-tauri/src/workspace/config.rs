@@ -11,7 +11,7 @@ use crate::agents::{
     ID_AIDER, ID_ANTIGRAVITY, ID_CLAUDE, ID_CODEX, ID_COPILOT, ID_CURSOR, ID_MUSE, ID_OPENCODE,
     ID_QWEN,
 };
-use crate::workspace::arguments::OptionalText;
+use crate::util::validated::OptionalText;
 
 /// What a surfaced config file holds, in the wire strings the frontend's
 /// `ConfigFile` schema reads.

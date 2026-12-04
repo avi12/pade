@@ -4,7 +4,7 @@
 
 use serde::Deserialize;
 
-use crate::util::validated::Refusal;
+use crate::util::validated::{check_bounded_text, check_length, checked_text, Refusal};
 use crate::util::MAXIMUM_PATH_BYTES;
 
 const MAXIMUM_PTY_DIMENSION: u16 = 1_000;
@@ -12,48 +12,6 @@ const MAXIMUM_PTY_INPUT_BYTES: usize = 1024 * 1024;
 const MAXIMUM_SPAWN_ARGUMENTS: usize = 64;
 const MAXIMUM_CONVERSATION_ID_BYTES: usize = 256;
 const MAXIMUM_COMMAND_LINE_BYTES: usize = 16 * 1024;
-
-/// A string type that only its check can build.
-macro_rules! checked_text {
-    ($(#[$meta:meta])* $name:ident, $check:expr) => {
-        $(#[$meta])*
-        #[derive(Debug, Clone, serde::Deserialize)]
-        #[serde(try_from = "String")]
-        pub(crate) struct $name(String);
-
-        impl TryFrom<String> for $name {
-            type Error = crate::util::validated::Refusal;
-
-            fn try_from(value: String) -> Result<Self, Self::Error> {
-                $check(value.as_str())?;
-                Ok(Self(value))
-            }
-        }
-
-        impl std::ops::Deref for $name {
-            type Target = str;
-
-            fn deref(&self) -> &str {
-                &self.0
-            }
-        }
-
-        impl From<$name> for String {
-            fn from(value: $name) -> Self {
-                value.0
-            }
-        }
-    };
-}
-pub(crate) use checked_text;
-
-/// Refuse `value` when it is longer than `maximum_bytes`.
-pub(crate) fn check_length(value: &str, maximum_bytes: usize) -> Result<(), Refusal> {
-    if value.len() > maximum_bytes {
-        return Err(Refusal::TooLong);
-    }
-    Ok(())
-}
 
 /// The one size limit every PTY input passes, whoever types it.
 pub(crate) fn check_pty_input(data: &str) -> Result<(), Refusal> {
@@ -65,43 +23,27 @@ fn check_conversation_id(value: &str) -> Result<(), Refusal> {
 }
 
 fn check_command_line(value: &str) -> Result<(), Refusal> {
-    if value.trim().is_empty() {
-        return Err(Refusal::Empty);
-    }
-    if value.contains('\0') {
-        return Err(Refusal::ForbiddenCharacter);
-    }
-    check_length(value, MAXIMUM_COMMAND_LINE_BYTES)
-}
-
-fn check_path_or_blank(value: &str) -> Result<(), Refusal> {
-    if value.contains('\0') {
-        return Err(Refusal::ForbiddenCharacter);
-    }
-    check_length(value, MAXIMUM_PATH_BYTES)
+    check_bounded_text(value, MAXIMUM_COMMAND_LINE_BYTES)
 }
 
 checked_text!(
     /// What is typed into a PTY: any bytes, bounded.
+    #[derive(Debug, Clone)]
     PtyInput,
     check_pty_input
 );
 checked_text!(
     /// An agent's conversation id, as a spawn pins or resumes it.
+    #[derive(Debug, Clone)]
     ConversationId,
     check_conversation_id
 );
 checked_text!(
     /// A task's shell command line.
+    #[derive(Debug, Clone)]
     CommandLine,
     check_command_line
 );
-checked_text!(
-    /// A directory that may be left blank, which means none in particular.
-    PathOrBlank,
-    check_path_or_blank
-);
-
 /// A terminal's columns or rows, within what a PTY can be opened or resized to.
 #[derive(Debug, Clone, Copy, Deserialize)]
 #[serde(try_from = "u16")]

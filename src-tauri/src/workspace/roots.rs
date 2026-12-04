@@ -1,7 +1,7 @@
 //! Project roots: adding and removing them, scanning for projects, path probing and creating a project.
 
 use crate::util::validated::PathText;
-use crate::workspace::arguments::{check_optional_text, checked_text, OptionalText};
+use crate::util::validated::{check_optional_text, checked_text, OptionalText};
 use crate::workspace::recents::open_project;
 use crate::workspace::store::is_project;
 use crate::workspace::store::update_settings;
