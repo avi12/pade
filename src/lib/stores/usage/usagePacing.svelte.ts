@@ -520,10 +520,19 @@ export function pacingNote({
   now
 }: {
   agent: string;
-  state: Pick<PaceState, "phase" | "windowKind" | "utilization" | "pausedAt" | "readyAt" | "restUntil" | "restMs">;
+  state: Pick<PaceState, "phase" | "windowKind" | "utilization" | "pausedAt" | "readyAt" | "restUntil" | "restMs"> &
+    Partial<Pick<PaceState, "isHeld" | "continueAt">>;
   now: number;
 }) {
   const usage = `${windowName(state.windowKind)} usage (${formatPercent(state.utilization)})`;
+  if (state.isHeld === true) {
+    const until = spokenTime({
+      time: state.restUntil ?? state.continueAt ?? state.readyAt,
+      now
+    });
+    return `${agent} and its subagents are held until ${until} to slow its ${usage}. They use nothing, though its screen still shows it working`;
+  }
+
   if (state.restUntil !== null) {
     return restNote({
       agent,
@@ -661,6 +670,8 @@ export function pacingStatus(id: string) {
     throttle,
     verdict: liveVerdict(id),
     isStopped: state !== undefined,
+    /** Waiting at the agent's hook, which its own screen shows as working. */
+    isHeld: state?.isHeld === true,
     /** When a paused session continues on its own. */
     continuesAt: state === undefined ? null : continueTime(state),
     restUntil: hasRestEnd ? state.restUntil : null,

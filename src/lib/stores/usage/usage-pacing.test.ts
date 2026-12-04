@@ -43,6 +43,23 @@ describe("pacingNote", () => {
     ).toBe(`Claude is resting until ${clock.format(restUntil)} to slow its session usage (72%)`);
   });
 
+  it("says a held agent uses nothing, whatever its own screen shows", () => {
+    const restUntil = NOW + 15 * MINUTE_MS;
+    expect(
+      pacingNote({
+        agent: "Claude",
+        state: {
+          ...paused,
+          restUntil,
+          isHeld: true
+        },
+        now: NOW
+      })
+    ).toBe(
+      `Claude and its subagents are held until ${clock.format(restUntil)} to slow its session usage (72%). They use nothing, though its screen still shows it working`
+    );
+  });
+
   it("names only the earliest rest end while the agent still finishes its step, which can outlast the rest", () => {
     expect(
       pacingNote({

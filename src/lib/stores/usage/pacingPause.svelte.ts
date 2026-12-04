@@ -6,6 +6,7 @@ import { pacingStatus } from "@/lib/stores/usage/usagePacing.svelte";
 import { spokenTime } from "@/lib/usage/pacing/engine/pacing-policy";
 
 const PAUSED_NOTE = "Paused by usage pacing";
+const HELD_NOTE = "Held by usage pacing, using nothing";
 const STEP_FINISHING_NOTE = "finishing its step first";
 
 /** A session pacing paused: when it continues on its own, spoken (empty while
@@ -24,7 +25,8 @@ export function pacingPause(id: string) {
           time: status.continuesAt,
           now: Date.now()
         });
-  const note = until === "" ? `${PAUSED_NOTE} - ${STEP_FINISHING_NOTE}` : `${PAUSED_NOTE} - continues around ${until}`;
+  const paused = status.isHeld ? HELD_NOTE : PAUSED_NOTE;
+  const note = until === "" ? `${PAUSED_NOTE} - ${STEP_FINISHING_NOTE}` : `${paused} - continues around ${until}`;
   return {
     until,
     note
