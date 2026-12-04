@@ -738,8 +738,10 @@ export function createUsagePacing(host: PacingHost) {
    *  round hands back after the scan that judged it. */
   const assessed = new SvelteMap<string, WorkingAssessment>();
   /** What each session spends now and would spend unthrottled. */
+  /** Sessions whose subagents work while their own turn waits, as of this scan. */
+  const delegating = new SvelteSet<string>();
   const loads = createPacingLoads({
-    isWorking,
+    isWorking: isSpending,
     restingSince
   });
   /** The sessions whose control says they are being stopped. */
@@ -800,7 +802,7 @@ export function createUsagePacing(host: PacingHost) {
   function accountLoad(accountKey: string) {
     let load = 0;
     for (const session of host.sessions()) {
-      const isWorkingOnAccount = accountKeys.get(session.id) === accountKey && isWorking(session.id);
+      const isWorkingOnAccount = accountKeys.get(session.id) === accountKey && isSpending(session.id);
       if (isWorkingOnAccount) {
         load += loads.loadOf(session);
       }
@@ -937,6 +939,23 @@ export function createUsagePacing(host: PacingHost) {
 
   // Anything a pause would have to stop: its turn, or work it delegated -
   // subagents found on screen or by their transcripts.
+  // A main agent waiting on its subagents is quiet on screen while they spend,
+  // so pacing judges the session by `isSpending`, not by its turn alone.
+  function isSpending(id: string) {
+    return isWorking(id) || delegating.has(id);
+  }
+
+  async function noteDelegating(sessions: readonly AgentSession[]) {
+    for (const session of sessions) {
+      const isDelegating = !isWorking(session.id) && (await isRunningWork(session));
+      if (isDelegating) {
+        delegating.add(session.id);
+      } else {
+        delegating.delete(session.id);
+      }
+    }
+  }
+
   async function isRunningWork(session: AgentSession) {
     return (
       isWorking(session.id) ||
@@ -1897,7 +1916,7 @@ export function createUsagePacing(host: PacingHost) {
   function ownedFactsOf(session: AgentSession) {
     const id = session.id;
     return {
-      isWorking: isWorking(id),
+      isWorking: isSpending(id),
       isSkipped: isSkipped(id),
       isContinuedRun: continuedAnyway.has(id),
       isShielded: shieldedUntil.has(id),
@@ -1932,7 +1951,7 @@ export function createUsagePacing(host: PacingHost) {
     markJudged(id);
     const state = paced.get(id);
     if (state === undefined) {
-      return isWorking(id)
+      return isSpending(id)
         ? assessWorking({
             session,
             account,
@@ -1965,7 +1984,7 @@ export function createUsagePacing(host: PacingHost) {
     sampled: Set<string>;
     now: number;
   }) {
-    const shouldSample = account !== null && isWorking(session.id) && !sampled.has(accountKey);
+    const shouldSample = account !== null && isSpending(session.id) && !sampled.has(accountKey);
     if (!shouldSample) {
       return;
     }
@@ -2075,6 +2094,7 @@ export function createUsagePacing(host: PacingHost) {
   async function scan() {
     const sessions = host.sessions();
     const now = Date.now();
+    await noteDelegating(host.isOn() ? sessions : []);
     trackSessions(sessions);
     await carryOnAfterSpawnRefusals({
       sessions,
@@ -2082,7 +2102,7 @@ export function createUsagePacing(host: PacingHost) {
       isPaused: id => paced.has(id)
     });
     await loads.measure({
-      sessions: host.isOn() ? sessions.filter(session => isWorking(session.id)) : [],
+      sessions: host.isOn() ? sessions.filter(session => isSpending(session.id)) : [],
       now
     });
     await adapter.restore({
@@ -2096,7 +2116,7 @@ export function createUsagePacing(host: PacingHost) {
     rolledOver.clear();
     for (const session of sessions) {
       adapter.dropOutrun(session);
-      const isWorthALook = paced.has(session.id) || isWorking(session.id) || adapter.isSteppedDown(session.id);
+      const isWorthALook = paced.has(session.id) || isSpending(session.id) || adapter.isSteppedDown(session.id);
       const assessment = isWorthALook
         ? await lookAt({
             session,
