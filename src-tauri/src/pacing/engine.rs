@@ -37,9 +37,6 @@ use crate::usage::AccountUsage;
 /// next - long enough for its usage to show what the first one spends.
 const RELEASE_SPACING: SpanMilliseconds = MINIMUM_RATE_SPAN_MS;
 
-/// The one engine plays the part of the round's leader.
-const ROUND_LEADER: &str = "engine";
-
 /// What the engine has read of an agent's account: whose it is, and its windows.
 #[derive(Debug, Clone)]
 pub struct AccountReading {
@@ -52,7 +49,7 @@ pub struct AccountReading {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct EngineMemory {
     pub subagent_steps: SubagentSteps,
-    pub stepped_at: HashMap<String, EpochMilliseconds>,
+    pub stepped_at: HashMap<SessionId, EpochMilliseconds>,
     pub last_release_at: HashMap<AccountKey, EpochMilliseconds>,
 }
 
@@ -88,7 +85,7 @@ fn account_of<'a>(inputs: &'a EngineInputs<'_>, agent: &AgentId) -> AccountView<
             usage: reading.usage.as_ref(),
         },
         None => AccountView {
-            key: AccountKey::new(agent.as_str()),
+            key: AccountKey::from(agent),
             usage: None,
         },
     }
@@ -208,12 +205,7 @@ pub fn decide<'a>(inputs: &'a EngineInputs<'a>) -> EngineOutcome {
     EngineOutcome {
         decisions: pass.decisions,
         memory,
-        stepped_accounts: round
-            .plan
-            .stepped_accounts
-            .iter()
-            .map(AccountKey::new)
-            .collect(),
+        stepped_accounts: round.plan.stepped_accounts,
     }
 }
 

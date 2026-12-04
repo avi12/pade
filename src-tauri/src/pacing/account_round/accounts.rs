@@ -5,6 +5,7 @@
 use std::collections::HashMap;
 
 use crate::pacing::account_round::{subagent_key, SessionReport, SubagentKeyParts, SubagentSteps};
+use crate::pacing::facts::SessionId;
 use crate::pacing::load_shedding::{
     lightest_to_restore, plan_shedding, Load, PlanSheddingParams, RestoreCandidate, ShedCandidate,
 };
@@ -17,7 +18,7 @@ use crate::pacing::units::{EpochMilliseconds, Fraction};
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum ShedTarget {
     /// A session, by its id.
-    Session(String),
+    Session(SessionId),
     /// A subagent, by its round key.
     Subagent(String),
 }
@@ -43,8 +44,8 @@ fn subagents_of(sessions: &[&SessionReport]) -> Vec<RunningSubagent> {
         .flat_map(|session| {
             session.subagents.iter().map(|subagent| RunningSubagent {
                 key: subagent_key(SubagentKeyParts {
-                    session_id: &session.id,
-                    subagent_id: &subagent.id,
+                    session_id: session.id.as_str(),
+                    subagent_id: subagent.id.as_str(),
                 }),
                 load: subagent.load,
                 fan_out: fan_out_of(session),
@@ -70,8 +71,8 @@ fn account_shed(sessions: &[&SessionReport]) -> Option<Fraction> {
 
 /// What the round decided for one account.
 pub(super) struct AccountPlan {
-    pub(super) climb: Vec<String>,
-    pub(super) restore: Vec<String>,
+    pub(super) climb: Vec<SessionId>,
+    pub(super) restore: Vec<SessionId>,
     pub(super) steps: SubagentSteps,
     pub(super) is_blocking_spawns: bool,
     pub(super) has_stepped: bool,
@@ -82,7 +83,7 @@ pub(super) struct AccountInputs<'a> {
     pub(super) sessions: &'a [&'a SessionReport],
     pub(super) steps: &'a SubagentSteps,
     /// When a round last stepped each session.
-    pub(super) stepped_at: &'a HashMap<String, EpochMilliseconds>,
+    pub(super) stepped_at: &'a HashMap<SessionId, EpochMilliseconds>,
 }
 
 /// An account on pace: once every session on it has room, each hold eases and the
@@ -104,7 +105,7 @@ fn ease_account(inputs: AccountInputs<'_>) -> AccountPlan {
         }
     }
 
-    let restorable: Vec<RestoreCandidate<String>> = sessions
+    let restorable: Vec<RestoreCandidate<SessionId>> = sessions
         .iter()
         .filter(|session| session.can_step_up)
         .map(|session| RestoreCandidate {

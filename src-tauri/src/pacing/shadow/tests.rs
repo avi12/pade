@@ -1,4 +1,5 @@
 use crate::pacing::account_round::ThrottledSession;
+use crate::pacing::facts::WindowLabel;
 use crate::pacing::shadow::*;
 use crate::pacing::units::SpanMilliseconds;
 use crate::test_support::assert_empty;
@@ -149,8 +150,8 @@ fn the_throttle_and_the_restore_are_not_compared() {
         Decision::Throttle {
             session: SessionId::new("a"),
             throttle: ThrottledSession {
-                session_id: "a".to_string(),
-                window_label: "main".to_string(),
+                session_id: SessionId::new("a"),
+                window_label: WindowLabel::new("main"),
                 name: "a".to_string(),
                 is_blocking_spawns: true,
                 subagents: Vec::new(),

@@ -1,7 +1,9 @@
 use crate::pacing::account_round::*;
+use crate::pacing::facts::{AccountKey, ConversationId, SessionId, SubagentId, WindowLabel};
 use crate::pacing::subagent_steps::{
     hold_for_saving, HoldSeconds, MAXIMUM_HOLD_SECONDS, NO_SPAWN_SHED,
 };
+use crate::util::validated::PathText;
 
 const STANDARD_LOAD: f64 = 10.0;
 const MINUTES_AGO: f64 = 10.0;
@@ -23,11 +25,11 @@ const ACCOUNT: &str = "avi@example.com";
 
 fn session(id: &str) -> SessionReport {
     SessionReport {
-        id: id.to_string(),
+        id: SessionId::new(id),
         name: id.to_string(),
-        account_key: ACCOUNT.to_string(),
-        command: "claude".to_string(),
-        conversation_id: Some(format!("{id}-conversation")),
+        account_key: AccountKey::new(ACCOUNT),
+        command: PathText::try_from("claude".to_string()).expect("a command"),
+        conversation_id: Some(ConversationId::new(format!("{id}-conversation"))),
         reported_at: NOW,
         load: Load::new(STANDARD_LOAD),
         over_pace: None,
@@ -46,7 +48,7 @@ fn over(shed: f64, saving: f64) -> OverPace {
 
 fn subagent(id: &str, description: Option<&str>, load: f64) -> SubagentReport {
     SubagentReport {
-        id: id.to_string(),
+        id: SubagentId::new(id),
         description: description.map(ToString::to_string),
         load: Load::new(load),
     }
@@ -54,7 +56,7 @@ fn subagent(id: &str, description: Option<&str>, load: f64) -> SubagentReport {
 
 fn window_report(label: &str, sessions: Vec<SessionReport>) -> WindowReport {
     WindowReport {
-        label: label.to_string(),
+        label: WindowLabel::new(label),
         time: NOW,
         sessions,
     }
@@ -76,14 +78,14 @@ fn gate(seconds: u32) -> SubagentStep {
 fn round_with(
     reports: &[WindowReport],
     steps: &SubagentSteps,
-    stepped_at: &HashMap<String, EpochMilliseconds>,
+    stepped_at: &HashMap<SessionId, EpochMilliseconds>,
 ) -> RoundOutcome {
     let references: Vec<&WindowReport> = reports.iter().collect();
     plan_round(PlanRoundParams {
         reports: &references,
         steps,
         stepped_at,
-        leader: "main",
+        leader: &WindowLabel::new("main"),
         now: NOW,
     })
 }
@@ -101,8 +103,14 @@ fn the_leader_is_one_window_the_same_whichever_window_asks() {
     ];
     let forward: Vec<&WindowReport> = reports.iter().collect();
     let reversed: Vec<&WindowReport> = reports.iter().rev().collect();
-    assert_eq!(round_leader(&forward).as_deref(), Some("main"));
-    assert_eq!(round_leader(&reversed).as_deref(), Some("main"));
+    assert_eq!(
+        round_leader(&forward).as_ref().map(WindowLabel::as_str),
+        Some("main")
+    );
+    assert_eq!(
+        round_leader(&reversed).as_ref().map(WindowLabel::as_str),
+        Some("main")
+    );
     assert_eq!(round_leader(&[]), None);
 }
 
@@ -118,7 +126,10 @@ fn a_window_that_stopped_reporting_is_dropped_so_the_next_one_leads() {
         now: NOW,
         lifetime: SpanMilliseconds::new(SHORT_LIFETIME_MS),
     });
-    assert_eq!(round_leader(&fresh).as_deref(), Some("window-1"));
+    assert_eq!(
+        round_leader(&fresh).as_ref().map(WindowLabel::as_str),
+        Some("window-1")
+    );
 }
 
 #[test]
@@ -189,7 +200,7 @@ fn ranks_a_background_sessions_running_subagent_against_the_sessions_by_its_own_
             hold_seconds: hold_for_saving(Fraction::new(0.1))
         })
     );
-    assert_eq!(outcome.plan.climb, Vec::<String>::new());
+    assert_eq!(outcome.plan.climb, Vec::<SessionId>::new());
     let throttle = outcome
         .plan
         .throttles
@@ -257,7 +268,7 @@ fn blocks_new_subagents_on_every_session_of_the_account_only_past_the_threshold(
 #[test]
 fn keeps_other_accounts_out_of_the_round() {
     let other = SessionReport {
-        account_key: "someone@example.com".to_string(),
+        account_key: AccountKey::new("someone@example.com"),
         subagents: vec![subagent("a1", None, 90.0)],
         ..session("other")
     };
@@ -286,13 +297,16 @@ fn does_not_step_a_session_again_on_a_report_older_than_its_last_step() {
         over_pace: Some(over(HALF_SHARE, HALF_SHARE)),
         ..session("s")
     };
-    let stepped_at = HashMap::from([("s".to_string(), NOW - SpanMilliseconds::new(STEP_AGE_MS))]);
+    let stepped_at = HashMap::from([(
+        SessionId::new("s"),
+        NOW - SpanMilliseconds::new(STEP_AGE_MS),
+    )]);
     let outcome = round_with(
         &[window_report("window-1", vec![stale])],
         &SubagentSteps::new(),
         &stepped_at,
     );
-    assert_eq!(outcome.plan.climb, Vec::<String>::new());
+    assert_eq!(outcome.plan.climb, Vec::<SessionId>::new());
 }
 
 #[test]
@@ -367,12 +381,12 @@ fn a_well_formed_plan_crosses_the_wire_and_a_malformed_one_is_refused() {
 #[test]
 fn writes_a_throttle_as_the_control_file_holds_it() {
     let throttle = ThrottledSession {
-        session_id: "s".to_string(),
-        window_label: "main".to_string(),
+        session_id: SessionId::new("s"),
+        window_label: WindowLabel::new("main"),
         name: "s".to_string(),
         is_blocking_spawns: false,
         subagents: vec![ThrottledSubagent {
-            id: "a1".to_string(),
+            id: SubagentId::new("a1"),
             description: None,
             step: SubagentStep::WrapUp,
         }],

@@ -242,7 +242,7 @@ async fn read_accounts(agents: &BTreeSet<AgentId>) -> BTreeMap<AgentId, AccountR
         let key = usage
             .as_ref()
             .and_then(AccountUsage::billing_identity)
-            .unwrap_or_else(|| AccountKey::new(agent.as_str()));
+            .unwrap_or_else(|| AccountKey::from(agent));
         accounts.insert(agent.clone(), AccountReading { key, usage });
     }
 

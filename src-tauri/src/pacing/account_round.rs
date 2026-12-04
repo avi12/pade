@@ -30,9 +30,11 @@ use std::collections::{BTreeMap, HashMap};
 
 use serde::{Deserialize, Serialize};
 
+use crate::pacing::facts::{AccountKey, ConversationId, SessionId, SubagentId, WindowLabel};
 use crate::pacing::load_shedding::Load;
 use crate::pacing::subagent_steps::SubagentStep;
 use crate::pacing::units::{EpochMilliseconds, Fraction, SpanMilliseconds};
+use crate::util::validated::PathText;
 use accounts::{plan_account, AccountInputs, AccountPlan};
 
 /// The channel the windows share the round on (they share an origin).
@@ -46,7 +48,7 @@ const REPORT_LIFETIME_POLLS: f64 = 2.5;
 #[serde(rename_all = "camelCase")]
 pub struct SubagentReport {
     /// The agent's own subagent id, as its hooks report its tool calls.
-    pub id: String,
+    pub id: SubagentId,
     pub description: Option<String>,
     /// Its measured share of the account, on the sessions' scale.
     pub load: Load,
@@ -65,12 +67,12 @@ pub struct OverPace {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionReport {
-    pub id: String,
+    pub id: SessionId,
     /// The tab's name, for the usage panel's list.
     pub name: String,
-    pub account_key: String,
-    pub command: String,
-    pub conversation_id: Option<String>,
+    pub account_key: AccountKey,
+    pub(crate) command: PathText,
+    pub conversation_id: Option<ConversationId>,
     /// When its window measured it.
     pub reported_at: EpochMilliseconds,
     /// Its own share of the account, its running subagents excluded.
@@ -86,7 +88,7 @@ pub struct SessionReport {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WindowReport {
-    pub label: String,
+    pub label: WindowLabel,
     #[serde(rename = "at")]
     pub time: EpochMilliseconds,
     pub sessions: Vec<SessionReport>,
@@ -100,7 +102,7 @@ pub type SubagentSteps = BTreeMap<String, SubagentStep>;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ThrottledSubagent {
-    pub id: String,
+    pub id: SubagentId,
     pub description: Option<String>,
     pub step: SubagentStep,
 }
@@ -110,9 +112,9 @@ pub struct ThrottledSubagent {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ThrottledSession {
-    pub session_id: String,
+    pub session_id: SessionId,
     /// The window that holds the session, for bringing it forward.
-    pub window_label: String,
+    pub window_label: WindowLabel,
     pub name: String,
     pub is_blocking_spawns: bool,
     pub subagents: Vec<ThrottledSubagent>,
@@ -121,15 +123,15 @@ pub struct ThrottledSession {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RoundPlan {
-    pub leader: String,
+    pub leader: WindowLabel,
     #[serde(rename = "at")]
     pub time: EpochMilliseconds,
     /// Sessions to take their next step, each in its own window.
-    pub climb: Vec<String>,
+    pub climb: Vec<SessionId>,
     /// Stepped-down sessions to step back up.
-    pub restore: Vec<String>,
+    pub restore: Vec<SessionId>,
     /// Accounts a step went to: every window starts their burn rate over.
-    pub stepped_accounts: Vec<String>,
+    pub stepped_accounts: Vec<AccountKey>,
     /// Every reported session, throttled or not - an empty throttle lifts it.
     pub throttles: Vec<ThrottledSession>,
 }
@@ -141,7 +143,7 @@ pub struct RoundPlan {
 pub enum PacingMessage {
     Report { report: WindowReport },
     Plan { plan: RoundPlan },
-    Gone { label: String },
+    Gone { label: WindowLabel },
 }
 
 /// A window's report counts this long - a couple of its scans - so a window that
@@ -174,12 +176,17 @@ pub fn fresh_reports(parameters: FreshReportsParams<'_>) -> Vec<&WindowReport> {
 
 /// The window that plans the round: the first label among the reporting ones, in
 /// the UTF-16 order JavaScript sorts strings by.
-pub fn round_leader(reports: &[&WindowReport]) -> Option<String> {
+pub fn round_leader(reports: &[&WindowReport]) -> Option<WindowLabel> {
     reports
         .iter()
-        .map(|report| report.label.as_str())
-        .min_by(|first, second| first.encode_utf16().cmp(second.encode_utf16()))
-        .map(ToString::to_string)
+        .map(|report| &report.label)
+        .min_by(|first, second| {
+            first
+                .as_str()
+                .encode_utf16()
+                .cmp(second.as_str().encode_utf16())
+        })
+        .cloned()
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -200,8 +207,8 @@ pub struct PlanRoundParams<'a> {
     /// The round's subagent steps so far, by `subagent_key`.
     pub steps: &'a SubagentSteps,
     /// When a round last stepped each session.
-    pub stepped_at: &'a HashMap<String, EpochMilliseconds>,
-    pub leader: &'a str,
+    pub stepped_at: &'a HashMap<SessionId, EpochMilliseconds>,
+    pub leader: &'a WindowLabel,
     pub now: EpochMilliseconds,
 }
 
@@ -214,10 +221,12 @@ pub struct RoundOutcome {
 
 /// Every session reported, grouped by account in the order each account first
 /// appears.
-fn sessions_by_account<'a>(reports: &[&'a WindowReport]) -> Vec<(&'a str, Vec<&'a SessionReport>)> {
-    let mut by_account: Vec<(&str, Vec<&SessionReport>)> = Vec::new();
+fn sessions_by_account<'a>(
+    reports: &[&'a WindowReport],
+) -> Vec<(&'a AccountKey, Vec<&'a SessionReport>)> {
+    let mut by_account: Vec<(&AccountKey, Vec<&SessionReport>)> = Vec::new();
     for session in reports.iter().flat_map(|report| &report.sessions) {
-        let key = session.account_key.as_str();
+        let key = &session.account_key;
         match by_account.iter_mut().find(|(account, _)| *account == key) {
             Some((_, sessions)) => sessions.push(session),
             None => by_account.push((key, vec![session])),
@@ -227,8 +236,8 @@ fn sessions_by_account<'a>(reports: &[&'a WindowReport]) -> Vec<(&'a str, Vec<&'
     by_account
 }
 
-/// The window that last reported a session - empty when none did.
-fn window_label_of(reports: &[&WindowReport], session_id: &str) -> String {
+/// The window that last reported a session.
+fn window_label_of(reports: &[&WindowReport], session_id: &SessionId) -> Option<WindowLabel> {
     reports
         .iter()
         .rev()
@@ -236,9 +245,9 @@ fn window_label_of(reports: &[&WindowReport], session_id: &str) -> String {
             report
                 .sessions
                 .iter()
-                .any(|session| session.id == session_id)
+                .any(|session| session.id == *session_id)
         })
-        .map_or_else(String::new, |report| report.label.clone())
+        .map(|report| report.label.clone())
 }
 
 #[derive(Clone, Copy)]
@@ -248,15 +257,16 @@ struct ThrottleParams<'a> {
     reports: &'a [&'a WindowReport],
 }
 
-fn throttle_of(parameters: ThrottleParams<'_>) -> ThrottledSession {
+/// `None` only for a session no report holds, which a round never asks about.
+fn throttle_of(parameters: ThrottleParams<'_>) -> Option<ThrottledSession> {
     let ThrottleParams {
         session,
         account,
         reports,
     } = parameters;
-    ThrottledSession {
+    Some(ThrottledSession {
         session_id: session.id.clone(),
-        window_label: window_label_of(reports, &session.id),
+        window_label: window_label_of(reports, &session.id)?,
         name: session.name.clone(),
         is_blocking_spawns: account.is_blocking_spawns,
         subagents: session
@@ -264,8 +274,8 @@ fn throttle_of(parameters: ThrottleParams<'_>) -> ThrottledSession {
             .iter()
             .filter_map(|subagent| {
                 let key = subagent_key(SubagentKeyParts {
-                    session_id: &session.id,
-                    subagent_id: &subagent.id,
+                    session_id: session.id.as_str(),
+                    subagent_id: subagent.id.as_str(),
                 });
                 account.steps.get(&key).map(|step| ThrottledSubagent {
                     id: subagent.id.clone(),
@@ -274,7 +284,7 @@ fn throttle_of(parameters: ThrottleParams<'_>) -> ThrottledSession {
                 })
             })
             .collect(),
-    }
+    })
 }
 
 /// The round over every fresh window's sessions, account by account, and the
@@ -289,7 +299,7 @@ pub fn plan_round(parameters: PlanRoundParams<'_>) -> RoundOutcome {
         now,
     } = parameters;
     let mut plan = RoundPlan {
-        leader: leader.to_string(),
+        leader: leader.clone(),
         time: now,
         climb: Vec::new(),
         restore: Vec::new(),
@@ -307,10 +317,10 @@ pub fn plan_round(parameters: PlanRoundParams<'_>) -> RoundOutcome {
         plan.restore.extend(account.restore.iter().cloned());
         next_steps.extend(account.steps.iter().map(|(key, step)| (key.clone(), *step)));
         if account.has_stepped {
-            plan.stepped_accounts.push(account_key.to_string());
+            plan.stepped_accounts.push(account_key.clone());
         }
 
-        plan.throttles.extend(sessions.iter().map(|session| {
+        plan.throttles.extend(sessions.iter().filter_map(|session| {
             throttle_of(ThrottleParams {
                 session,
                 account: &account,
@@ -330,7 +340,7 @@ pub fn plan_round(parameters: PlanRoundParams<'_>) -> RoundOutcome {
 #[serde(rename_all = "camelCase")]
 pub struct ControlThrottle {
     pub is_blocking_spawns: bool,
-    pub subagents: BTreeMap<String, SubagentStep>,
+    pub subagents: BTreeMap<SubagentId, SubagentStep>,
 }
 
 /// Whether a throttle asks anything of its session.

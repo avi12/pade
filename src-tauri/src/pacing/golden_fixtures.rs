@@ -16,6 +16,7 @@ use crate::agents::running_model::ModelChoice;
 use crate::pacing::account_round::{
     plan_round, PlanRoundParams, RoundOutcome, SubagentSteps, WindowReport,
 };
+use crate::pacing::facts::{SessionId, WindowLabel};
 use crate::pacing::load_shedding::{
     cost_weight, plan_shedding, shed_fraction, CostWeightParams, Load, PlanSheddingParams,
     ShedCandidate,
@@ -440,8 +441,8 @@ fn subagent_steps_agree_with_the_typescript() {
 struct RoundScenario {
     reports: Vec<WindowReport>,
     steps: SubagentSteps,
-    stepped_at: HashMap<String, f64>,
-    leader: String,
+    stepped_at: HashMap<SessionId, f64>,
+    leader: WindowLabel,
     now: f64,
     expected: Value,
 }
@@ -456,7 +457,7 @@ fn plan_round_agrees_with_the_typescript_over_the_scenarios() {
     let fixture: AccountRoundFixture = fixture(ACCOUNT_ROUND);
     for (i, scenario) in fixture.scenarios.iter().enumerate() {
         let reports: Vec<&WindowReport> = scenario.reports.iter().collect();
-        let stepped_at: HashMap<String, EpochMilliseconds> = scenario
+        let stepped_at: HashMap<SessionId, EpochMilliseconds> = scenario
             .stepped_at
             .iter()
             .map(|(session, time)| (session.clone(), epoch(*time)))

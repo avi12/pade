@@ -7,9 +7,9 @@ use crate::pacing::account_round::{
 };
 use crate::pacing::engine::{
     is_effort_step_enough, is_model_step_enough, is_stepped_down, next_step_saving, Assessment,
-    EngineMemory, Pass, PauseStep, Round, RELEASE_SPACING, ROUND_LEADER,
+    EngineMemory, Pass, PauseStep, Round, RELEASE_SPACING,
 };
-use crate::pacing::facts::{Decision, SessionFacts, SessionId};
+use crate::pacing::facts::{Decision, SessionFacts, SessionId, WindowLabel};
 use crate::pacing::load_shedding::{lightest_to_restore, shed_fraction};
 use crate::pacing::policy::PacingStep;
 use crate::pacing::units::{EpochMilliseconds, Fraction};
@@ -30,8 +30,9 @@ impl<'a> Pass<'a> {
     /// back, and every session's subagents are held as it plans.
     pub(super) fn round(&mut self) -> Round {
         let now = self.inputs.now;
+        let leader = WindowLabel::engine();
         let report = WindowReport {
-            label: ROUND_LEADER.to_string(),
+            label: leader.clone(),
             time: now,
             sessions: self
                 .assessments
@@ -43,7 +44,7 @@ impl<'a> Pass<'a> {
             reports: &[&report],
             steps: &self.inputs.memory.subagent_steps,
             stepped_at: &self.inputs.memory.stepped_at,
-            leader: ROUND_LEADER,
+            leader: &leader,
             now,
         });
         for id in &outcome.plan.climb {
@@ -61,7 +62,7 @@ impl<'a> Pass<'a> {
             .filter(|each| is_throttling(each))
         {
             self.decisions.push(Decision::Throttle {
-                session: SessionId::new(&throttle.session_id),
+                session: throttle.session_id.clone(),
                 throttle: throttle.clone(),
             });
         }
@@ -96,9 +97,9 @@ impl<'a> Pass<'a> {
             }
         });
         SessionReport {
-            id: session.id.as_str().to_string(),
+            id: session.id.clone(),
             name: session.name.clone(),
-            account_key: assessment.account_key.as_str().to_string(),
+            account_key: assessment.account_key.clone(),
             command: session.command.clone(),
             conversation_id: session.conversation_id.clone(),
             reported_at: live.reported_at,
@@ -110,22 +111,22 @@ impl<'a> Pass<'a> {
         }
     }
 
-    pub(super) fn assessment_of(&self, id: &str) -> Option<&Assessment<'a>> {
+    pub(super) fn assessment_of(&self, id: &SessionId) -> Option<&Assessment<'a>> {
         self.assessments
             .iter()
-            .find(|assessment| assessment.live.facts.id.as_str() == id)
+            .find(|assessment| assessment.live.facts.id == *id)
     }
 
     /// Take a session's next allowed step: effort and model step down a notch
     /// at a time; resting gives way to a stop once the window has next to
     /// nothing left (`is_nearly_spent`).
-    pub(super) fn climb(&mut self, id: &str) {
+    pub(super) fn climb(&mut self, id: &SessionId) {
         if let Some(decision) = self.climb_decision(id) {
             self.decisions.push(decision);
         }
     }
 
-    pub(super) fn climb_decision(&self, id: &str) -> Option<Decision> {
+    pub(super) fn climb_decision(&self, id: &SessionId) -> Option<Decision> {
         let assessment = self.assessment_of(id)?;
         let binding = assessment.binding.as_ref()?;
         let session = &assessment.live.facts;
@@ -196,7 +197,7 @@ impl<'a> Pass<'a> {
     }
 
     /// A session the round restores climbs one notch back up.
-    pub(super) fn restore(&mut self, id: &str) {
+    pub(super) fn restore(&mut self, id: &SessionId) {
         let stepped = self
             .assessment_of(id)
             .map(|assessment| &assessment.live.facts)

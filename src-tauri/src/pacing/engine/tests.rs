@@ -5,7 +5,7 @@
 use crate::pacing::account_round::is_throttling;
 use crate::pacing::account_round::SubagentReport;
 use crate::pacing::engine::*;
-use crate::pacing::facts::{CanStepDown, ModelChoiceFacts, ObservedKind, WindowLabel};
+use crate::pacing::facts::{CanStepDown, ModelChoiceFacts, ObservedKind, SubagentId, WindowLabel};
 use crate::pacing::facts::{PaceFacts, PacePhase};
 use crate::pacing::samples::RecordParams;
 use crate::pacing::test_support::{account, session_window, NOW};
@@ -13,6 +13,7 @@ use crate::pacing::units::BurnRate;
 use crate::pacing::usage_pace::PacedWindowKind;
 use crate::test_support::assert_empty;
 use crate::usage::UsageWindow;
+use crate::util::validated::PathText;
 
 const THIRTY_MINUTES: f64 = 30.0;
 const EFFORT_SAVING: f64 = 0.25;
@@ -57,7 +58,7 @@ fn session(id: &str) -> SessionFacts {
         id: SessionId::new(id),
         conversation_id: None,
         agent_id: AgentId::new(AGENT),
-        command: AGENT.to_string(),
+        command: PathText::try_from(AGENT.to_string()).expect("a command"),
         name: id.to_string(),
         is_working: true,
         background_agent_count: 0,
@@ -587,7 +588,7 @@ fn an_idle_stepped_session_is_still_looked_at() {
 #[test]
 fn a_session_stepped_since_its_report_waits_for_a_fresh_one() {
     let mut memory = EngineMemory::default();
-    memory.stepped_at.insert("a".to_string(), NOW);
+    memory.stepped_at.insert(SessionId::new("a"), NOW);
     let outcome = run_with(
         vec![session("a")],
         &session_account(HIGH_PERCENT),
@@ -611,7 +612,7 @@ fn a_climb_is_remembered_and_its_account_starts_its_burn_over() {
 #[test]
 fn the_memory_forgets_sessions_that_are_gone() {
     let mut memory = EngineMemory::default();
-    memory.stepped_at.insert("gone".to_string(), NOW);
+    memory.stepped_at.insert(SessionId::new("gone"), NOW);
     let outcome = run_with(
         vec![session("a")],
         &session_account(LOW_PERCENT),
@@ -625,7 +626,7 @@ fn the_memory_forgets_sessions_that_are_gone() {
 fn running_subagents_of_a_session_over_pace_are_throttled() {
     let mut busy = session("a");
     busy.subagents = vec![SubagentReport {
-        id: "sub".to_string(),
+        id: SubagentId::new("sub"),
         description: Some("a search".to_string()),
         load: Load::new(2.0),
     }];
@@ -792,7 +793,7 @@ fn one_paused_session_per_account_is_let_go_the_lightest_first() {
 fn a_pauses_subagents_count_toward_how_light_it_is() {
     let mut crowded = paused_with_rate("crowded", PacePhase::Paused, 1.0);
     crowded.subagents = vec![SubagentReport {
-        id: "sub".to_string(),
+        id: SubagentId::new("sub"),
         description: None,
         load: Load::new(5.0),
     }];

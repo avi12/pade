@@ -3,6 +3,7 @@
 //! TypeScript actually decided during the scan (`ObservedDecision`), and what the
 //! engine would decide (`Decision`). Types only - no rule lives here.
 
+use std::borrow::Borrow;
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
@@ -11,25 +12,57 @@ use crate::pacing::account_round::{SubagentReport, ThrottledSession};
 use crate::pacing::load_shedding::Load;
 use crate::pacing::units::{BurnRate, EpochMilliseconds, Fraction};
 use crate::pacing::usage_pace::PacedWindowKind;
+use crate::util::validated::{Identifier, PathText};
 
 /// A string identity of its own, so a session id, an agent id and a window label
-/// can never be handed to one another's parameter.
+/// can never be handed to one another's parameter. Only a value that passes
+/// [`Identifier`]'s check builds one.
 macro_rules! identifier {
     ($(#[$meta:meta])* $name:ident) => {
         $(#[$meta])*
         #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-        #[serde(transparent)]
+        #[serde(try_from = "String", into = "String")]
         pub struct $name(String);
 
         impl $name {
             #[must_use]
-            pub fn new(identity: impl Into<String>) -> Self {
-                Self(identity.into())
-            }
-
-            #[must_use]
             pub fn as_str(&self) -> &str {
                 &self.0
+            }
+
+            /// A test's identity, which has to pass the check too.
+            #[cfg(test)]
+            pub fn new(identity: impl Into<String>) -> Self {
+                Self::try_from(identity.into()).expect("a valid identifier")
+            }
+        }
+
+        impl TryFrom<String> for $name {
+            type Error = String;
+
+            fn try_from(identity: String) -> Result<Self, String> {
+                Identifier::try_from(identity)
+                    .map(|checked| Self(checked.into()))
+                    .map_err(|refusal| refusal.to_string())
+            }
+        }
+
+        impl From<$name> for String {
+            fn from(identity: $name) -> Self {
+                identity.0
+            }
+        }
+
+        impl Borrow<str> for $name {
+            fn borrow(&self) -> &str {
+                &self.0
+            }
+        }
+
+        #[cfg(test)]
+        impl PartialEq<&str> for $name {
+            fn eq(&self, other: &&str) -> bool {
+                self.0 == *other
             }
         }
     };
@@ -52,6 +85,31 @@ identifier!(
     /// identity, or the agent id while that is unknown (the TypeScript's own key).
     AccountKey
 );
+identifier!(
+    /// An agent's own id for one of its running subagents.
+    SubagentId
+);
+identifier!(
+    /// An agent's own id for a session's conversation.
+    ConversationId
+);
+
+/// The label the engine's round leads under - no window's.
+const ENGINE_WINDOW_LABEL: &str = "engine";
+
+impl WindowLabel {
+    /// The one engine, in the part of the round's leading window.
+    pub(crate) fn engine() -> Self {
+        Self(ENGINE_WINDOW_LABEL.to_string())
+    }
+}
+
+/// An agent's account is keyed by its id while the billing identity is unknown.
+impl From<&AgentId> for AccountKey {
+    fn from(agent: &AgentId) -> Self {
+        Self(agent.0.clone())
+    }
+}
 
 /// What a session runs, or ran before pacing stepped it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -126,9 +184,9 @@ pub struct PaceFacts {
 #[serde(rename_all = "camelCase")]
 pub struct SessionFacts {
     pub id: SessionId,
-    pub conversation_id: Option<String>,
+    pub conversation_id: Option<ConversationId>,
     pub agent_id: AgentId,
-    pub command: String,
+    pub(crate) command: PathText,
     pub name: String,
     pub is_working: bool,
     pub background_agent_count: u32,
@@ -282,6 +340,17 @@ mod tests {
     }"#;
 
     #[test]
+    fn a_report_with_an_id_that_could_be_a_path_is_refused() {
+        let escaping = REPORT_JSON.replace(r#""id": "s1""#, r#""id": "../s1""#);
+        assert!(serde_json::from_str::<PacingReport>(&escaping).is_err());
+        assert!(SessionId::try_from(String::new()).is_err());
+        assert_eq!(
+            SessionId::try_from(String::from(WindowLabel::engine())),
+            Ok(SessionId::new(ENGINE_WINDOW_LABEL))
+        );
+    }
+
+    #[test]
     fn a_report_in_the_contract_shape_parses() {
         let report: PacingReport = serde_json::from_str(REPORT_JSON).expect("a valid report");
         assert_eq!(report.window_label.as_str(), "main");
@@ -375,8 +444,8 @@ mod tests {
         let throttle = Decision::Throttle {
             session: session.clone(),
             throttle: ThrottledSession {
-                session_id: "s".to_string(),
-                window_label: "main".to_string(),
+                session_id: SessionId::new("s"),
+                window_label: WindowLabel::new("main"),
                 name: "n".to_string(),
                 is_blocking_spawns: true,
                 subagents: Vec::new(),
