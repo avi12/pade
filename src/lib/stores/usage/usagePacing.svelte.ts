@@ -27,7 +27,7 @@
 // the stop.
 //
 // Every step undoes itself as room comes back, and all of it reverts as the
-// window resets. A window whose pace lasts to its reset holds no one
+// window resets. A window whose pace lasts to its reset, close to it, holds no one
 // (lib/usage/pacing/engine/week-reset). The user can override any agent from its tab badge
 // (`easePacing`, `skipPacing`, `resumePacing`): ease one step, leave it alone for
 // the rest of its window, or resume a stopped one now. A prompt sent to a held

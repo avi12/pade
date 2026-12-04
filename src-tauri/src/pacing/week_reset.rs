@@ -11,7 +11,7 @@
 
 use crate::pacing::reset_time::usage_reset_time;
 use crate::pacing::units::{BurnRate, EpochMilliseconds, Percentage, SpanMilliseconds};
-use crate::pacing::usage_pace::{UsageSample, WEEKLY_WINDOW_MS};
+use crate::pacing::usage_pace::{PacedWindowKind, UsageSample, WEEKLY_WINDOW_MS};
 use crate::usage::{UsageWindow, UsageWindowKind};
 
 /// A window's usage is read in whole percents.
@@ -48,8 +48,10 @@ pub struct FitParams<'a> {
     pub now: EpochMilliseconds,
 }
 
-/// Whether what is left of a window holds all its account would spend until it
-/// resets at `rate`. Never while the rate is unmeasured.
+/// Whether a window asks nothing of its account: what is left holds all it would
+/// spend until the reset at `rate` - and, for a weekly window, the reset is close
+/// enough that its target's headroom is released. Further out the target paces
+/// it as usual. Never while the rate is unmeasured.
 #[must_use]
 pub fn fits_to_reset(parameters: FitParams<'_>) -> bool {
     let FitParams { window, rate, now } = parameters;
@@ -60,7 +62,18 @@ pub fn fits_to_reset(parameters: FitParams<'_>) -> bool {
     let remaining = left_to_spend(window.utilization);
     let left = reset_at - now;
     let is_judgeable = left > SpanMilliseconds::ZERO && remaining > Percentage::ZERO;
-    is_judgeable && rate.get() * left.get() <= remaining.get()
+    let is_fitting = is_judgeable && rate.get() * left.get() <= remaining.get();
+    let is_weekly = window.kind == UsageWindowKind::Weekly;
+    if !is_weekly {
+        return is_fitting;
+    }
+
+    is_fitting
+        && is_headroom_released(HeadroomParams {
+            budget: PacedWindowKind::Weekly.budget(),
+            rate,
+            left,
+        })
 }
 
 #[derive(Debug, Clone, Copy)]

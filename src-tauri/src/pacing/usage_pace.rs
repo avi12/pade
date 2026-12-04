@@ -24,8 +24,9 @@
 //! Below `SLOW_DOWN_KEEP` a window is over pace; a paused session is ready once
 //! its keep share reaches 1; a stepped-down one can afford its dearer choice
 //! again once the keep share is well above it (`STEP_UP_KEEP`). Around a reset
-//! the pace decides (`week_reset`): a window it lasts out paces no one, and one
-//! it doesn't is paced to land on its limit.
+//! the pace decides (`week_reset`): a window it lasts out paces no one (the
+//! weekly one only once its headroom is released), and one released that it
+//! doesn't is paced to land on its limit.
 
 mod forecast;
 mod rhythm;

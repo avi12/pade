@@ -33,6 +33,8 @@ const TINY_DUTY: f64 = 0.02;
 const LONGEST_REST_MINUTES: f64 = 120.0;
 const NEGATIVE_DUTY_SIZE: f64 = 0.2;
 const PERCENT_A_MINUTE_PER_HOUR: f64 = 60.0;
+const COURSE_PERCENT: f64 = 29.0;
+const TARGET_ROOM_PERCENT: f64 = 20.0;
 
 const MINUTE: SpanMilliseconds = SpanMilliseconds::from_minutes(1.0);
 const HOUR: SpanMilliseconds = SpanMilliseconds::from_hours(1.0);
@@ -272,6 +274,16 @@ fn idle_hours_refill_the_allowance_only_up_to_its_cap() {
         may_spend_per_hour(&idle),
         FULL_PERCENT / HOURS_UNTIL_FREE + SESSION_PERCENT / SESSION_PAYOUT_HOURS,
     );
+}
+
+#[test]
+fn still_holds_a_week_days_out_to_its_target_though_it_would_end_under_the_limit() {
+    // 70% used with three days to go, on course to end at 99% of a 90% target.
+    let left = DAY * THREE_UNITS;
+    let window = weekly_window(HIGH_PERCENT, left);
+    let rate = per_hour(COURSE_PERCENT / (left / HOUR));
+    let pace = assess(vec![window], Some(rate), false).expect("held");
+    assert_close(pace.keep.get(), TARGET_ROOM_PERCENT / COURSE_PERCENT);
 }
 
 #[test]

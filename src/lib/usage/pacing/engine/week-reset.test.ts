@@ -10,7 +10,7 @@ import { weeklyBudget } from "@/lib/usage/pacing/target/weekly-target";
 const NOW = Date.UTC(2026, 11, 4, 12);
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
-const RESET = new Date(NOW + 2 * HOUR_MS).toISOString();
+const RESET = new Date(NOW + HOUR_MS).toISOString();
 const NEXT_RESET = new Date(NOW + 7 * 24 * HOUR_MS).toISOString();
 
 function weekly({ utilization, resetsAt = RESET }: { utilization: number; resetsAt?: string }) {
@@ -61,22 +61,38 @@ function readings(minutes: number) {
 }
 
 describe("a window about to reset", () => {
-  // One percent every ten minutes, two hours to go: 12% by the reset.
+  // One percent every ten minutes, an hour to go: 6% by the reset.
   const measured = burnRate(readings(10)) ?? 0;
 
   it("paces no one while the measured pace fits in what is left, half a reading step spare", () => {
     expect(
       judge({
-        window: weekly({ utilization: 87 }),
+        window: weekly({ utilization: 93 }),
         rate: measured
       })
     ).toBeNull();
     expect(
       judge({
-        window: weekly({ utilization: 88 }),
+        window: weekly({ utilization: 94 }),
         rate: measured
       })
     ).not.toBeNull();
+  });
+
+  it("still holds a week days out to its target, though it would end under the limit", () => {
+    // 60% used with three days to go, on course to end at 95% of an 80% target.
+    const window = weekly({
+      utilization: 60,
+      resetsAt: new Date(NOW + 72 * HOUR_MS).toISOString()
+    });
+    const rate = 35 / (72 * HOUR_MS);
+    expect(
+      judge({
+        window,
+        rate,
+        budget: 80
+      })?.keep
+    ).toBeCloseTo(20 / 35);
   });
 
   it("lifts the measured pace by what several sessions and subagents run now", () => {
@@ -86,16 +102,19 @@ describe("a window about to reset", () => {
         ratePerLoad: measured,
         load: 2.5
       }) ?? 0;
+    // 15% by the reset, within the 20% of headroom an 80% target keeps.
     expect(
       judge({
-        window: weekly({ utilization: 69 }),
-        rate
+        window: weekly({ utilization: 84 }),
+        rate,
+        budget: 80
       })
     ).toBeNull();
     expect(
       judge({
-        window: weekly({ utilization: 70 }),
-        rate
+        window: weekly({ utilization: 85 }),
+        rate,
+        budget: 80
       })
     ).not.toBeNull();
   });
@@ -182,6 +201,29 @@ describe("three sessions at 99% with the week resetting in ten minutes", () => {
     // The rest ends in time to work what is left before the reset.
     expect(restUntil).toBeLessThan(NOW + 10 * MINUTE_MS);
     expect((NOW + 10 * MINUTE_MS - restUntil) * fast).toBeCloseTo(0.5);
+  });
+
+  it("rests to the last moment, never stops, at a pace past the headroom's horizon", () => {
+    // 15% in ten minutes would spend more than the target's 10% of headroom.
+    const rate = 15 / (10 * MINUTE_MS);
+    const binding = judge({
+      window,
+      rate
+    });
+    expect(
+      isOutOfRoom({
+        window,
+        rate,
+        now: NOW
+      })
+    ).toBe(false);
+    const restUntil = slowRestUntil({
+      keep: binding?.keep ?? 0,
+      readyAt: binding?.readyAt ?? 0,
+      now: NOW
+    });
+    // What is left lasts the time after the rest at full pace.
+    expect((NOW + 10 * MINUTE_MS - restUntil) * rate).toBeCloseTo(0.5);
   });
 
   it("steps, gates and blocks nothing while it fits, with or without subagents", () => {

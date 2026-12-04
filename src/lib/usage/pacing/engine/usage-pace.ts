@@ -34,8 +34,9 @@
 // Below SLOW_DOWN_KEEP a window is over pace; a paused session is ready once its
 // keep share reaches 1; a stepped-down one can afford its dearer choice again
 // once the keep share is well above it (STEP_UP_KEEP). Around a reset the pace
-// decides (`week-reset`): a window it lasts out paces no one, and one it
-// doesn't is paced to land on its limit. Usage credits that would carry
+// decides (`week-reset`): a window it lasts out paces no one (the weekly one
+// only once its headroom is released), and one released that it doesn't is
+// paced to land on its limit. Usage credits that would carry
 // an agent past a spent window don't change any of this: going over costs real
 // money, which is exactly what pacing is there to save.
 

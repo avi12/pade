@@ -42,6 +42,8 @@ const CLOSING_PERCENT: f64 = 99.0;
 const SLOW_PERCENT_A_MINUTE: f64 = 0.025;
 /// Three percent in the ten minutes left - it doesn't.
 const FAST_PERCENT_A_MINUTE: f64 = 0.3;
+/// Fifteen percent in the ten minutes left - past the headroom's horizon.
+const BEYOND_HORIZON_PERCENT_A_MINUTE: f64 = 1.5;
 const SEVERAL_SUBAGENTS: u32 = 3;
 
 const ACCOUNT: &str = "anthropic";
@@ -388,8 +390,12 @@ fn a_pace_that_lasts_to_the_reset_does_nothing_at_all() {
 
 #[test]
 fn a_pace_that_does_not_last_rests_everyone_to_the_limit_never_stopping() {
-    for subagents in [0, SEVERAL_SUBAGENTS] {
-        let outcome = closing_run(FAST_PERCENT_A_MINUTE, subagents);
+    let paces = [FAST_PERCENT_A_MINUTE, BEYOND_HORIZON_PERCENT_A_MINUTE];
+    for (per_minute, subagents) in paces
+        .into_iter()
+        .flat_map(|pace| [(pace, 0), (pace, SEVERAL_SUBAGENTS)])
+    {
+        let outcome = closing_run(per_minute, subagents);
         let kinds: Vec<ObservedKind> = steps(&outcome).into_iter().map(|(_, kind)| kind).collect();
         assert_eq!(kinds, [ObservedKind::Rest; 3]);
         let is_over_before_reset = outcome.decisions.iter().all(|decision| match decision {

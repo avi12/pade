@@ -113,7 +113,8 @@ describe("weekly target", () => {
 });
 
 describe("pacing under a weekly budget", () => {
-  // A day before the reset, burning two percent an hour: more than lasts to it.
+  // A day before the reset, burning two percent an hour: 48% by the reset, more
+  // than the headroom of either target, so neither is released.
   const now = Date.parse(THIS_RESET) - DAY_MS;
   const hourlyRate = 2 / (60 * 60_000);
 
@@ -162,6 +163,6 @@ describe("pacing under a weekly budget", () => {
       budget: 100
     });
 
-    expect(binding?.keep).toBeCloseTo(3 / 23.83 / 2, 2);
+    expect(binding?.keep).toBeCloseTo(3 / 24 / 2, 2);
   });
 });

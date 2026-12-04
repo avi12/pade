@@ -4969,7 +4969,13 @@
         "rates": { "session": null, "weekly": 1.3888888888888888e-7 },
         "isPaused": false
       },
-      "assessPace": null,
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 1.3888888888888888e-7,
+        "keep": 0.6250000000000001,
+        "readyAt": 1792079060759.1833,
+        "continueAt": 1792238400000
+      },
       "hasRoomToSpare": false
     },
     {
@@ -4986,7 +4992,13 @@
         "rates": { "session": null, "weekly": 1.3888888888888888e-7 },
         "isPaused": true
       },
-      "assessPace": null,
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 1.3888888888888888e-7,
+        "keep": 0.6250000000000001,
+        "readyAt": 1792079060759.1833,
+        "continueAt": 1792238400000
+      },
       "hasRoomToSpare": false
     },
     {
@@ -6108,7 +6120,13 @@
         "rates": { "session": null, "weekly": 1.25e-7 },
         "isPaused": true
       },
-      "assessPace": null,
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 1.25e-7,
+        "keep": 0.9259259259259259,
+        "readyAt": 1792067267775.9302,
+        "continueAt": 1792368000000
+      },
       "hasRoomToSpare": false
     },
     {
@@ -6125,7 +6143,13 @@
         "rates": { "session": null, "weekly": 1.3888888888888888e-7 },
         "isPaused": false
       },
-      "assessPace": null,
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 1.3888888888888888e-7,
+        "keep": 0.8333333333333334,
+        "readyAt": 1792069767019.0967,
+        "continueAt": 1792368000000
+      },
       "hasRoomToSpare": false
     },
     {
@@ -8095,7 +8119,13 @@
         "rates": { "session": 0.000016666666666666667, "weekly": 1.3888888888888888e-7 },
         "isPaused": true
       },
-      "assessPace": null,
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 1.3888888888888888e-7,
+        "keep": 0.7159090909090909,
+        "readyAt": 1792075200000,
+        "continueAt": 1792276800000
+      },
       "hasRoomToSpare": false
     },
     {
@@ -9209,7 +9239,7 @@
           "resetAt": 1792276800000,
           "runOutAt": 1792242434782.6086,
           "isMeasured": true,
-          "keep": 1
+          "keep": 0.7159090909090909
         },
         "session": {
           "window": {
@@ -10993,7 +11023,7 @@
         "resetsAt": "2026-10-15T12:10:00.000Z"
       },
       "rate": 0.000025,
-      "fitsToReset": true,
+      "fitsToReset": false,
       "isOutOfRoom": false,
       "isShortOfStretch": false,
       "assessPace": null
@@ -11063,7 +11093,7 @@
         "resetsAt": "2026-10-15T13:00:00.000Z"
       },
       "rate": 0.000005555555555555556,
-      "fitsToReset": true,
+      "fitsToReset": false,
       "isOutOfRoom": false,
       "isShortOfStretch": false,
       "assessPace": null
@@ -11139,7 +11169,7 @@
         "resetsAt": "2026-10-15T13:39:00.000Z"
       },
       "rate": 0.0000019444444444444444,
-      "fitsToReset": true,
+      "fitsToReset": false,
       "isOutOfRoom": false,
       "isShortOfStretch": false,
       "assessPace": null
@@ -11153,7 +11183,7 @@
         "resetsAt": "2026-10-15T13:39:00.000Z"
       },
       "rate": 0.000005555555555555556,
-      "fitsToReset": true,
+      "fitsToReset": false,
       "isOutOfRoom": false,
       "isShortOfStretch": false,
       "assessPace": null
@@ -11229,7 +11259,7 @@
         "resetsAt": "2026-10-15T15:01:00.000Z"
       },
       "rate": 0.0000019444444444444444,
-      "fitsToReset": true,
+      "fitsToReset": false,
       "isOutOfRoom": false,
       "isShortOfStretch": false,
       "assessPace": null
@@ -11311,7 +11341,7 @@
         "resetsAt": "2026-10-16T12:00:00.000Z"
       },
       "rate": 2.7777777777777776e-7,
-      "fitsToReset": true,
+      "fitsToReset": false,
       "isOutOfRoom": false,
       "isShortOfStretch": false,
       "assessPace": null
@@ -11697,10 +11727,16 @@
         "resetsAt": "2026-10-15T13:39:00.000Z"
       },
       "rate": 0.0000019444444444444444,
-      "fitsToReset": true,
+      "fitsToReset": false,
       "isOutOfRoom": false,
       "isShortOfStretch": false,
-      "assessPace": null
+      "assessPace": {
+        "kind": "weekly",
+        "rate": 0.0000019444444444444444,
+        "keep": 0.6114718614718615,
+        "readyAt": 1792066397142.8572,
+        "continueAt": 1792071540000
+      }
     },
     {
       "window": {

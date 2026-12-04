@@ -1,11 +1,11 @@
 // A usage window around its reset - pure. No fixed number of minutes decides it:
 // everything follows the pace PADE measures off the usage readings.
 //
-//   * a window whose pace, held to the reset, fits in what is left paces no
-//     one: nothing is slowed, held or stopped;
 //   * the weekly target's headroom is released once the reset is nearer than
 //     the pace would take to spend that headroom - the window is then paced to
-//     land on its limit at the reset;
+//     land on its limit at the reset; further out it is paced to the target;
+//   * a window whose pace, held to the reset, fits in what is left paces no
+//     one - the weekly one only once its headroom is released;
 //   * "what is left" allows for readings being whole percents;
 //   * once a week has reset, nothing measured in the old one speaks for the new.
 
@@ -13,6 +13,7 @@ import { PacedWindowKind } from "@/lib/types/pacing";
 import type { UsageWindow } from "@/lib/types/usage";
 import { usageResetTime } from "@/lib/usage/groups/reset-time";
 import type { UsageSample } from "@/lib/usage/pacing/engine/usage-pace";
+import { DEFAULT_WEEKLY_TARGET_PERCENTAGE } from "@/lib/usage/pacing/target/weekly-target";
 
 const FULL_PERCENTAGE = 100;
 const WEEK_MS = 7 * 24 * 60 * 60_000;
@@ -49,13 +50,25 @@ export function isSameReset({
   return difference < RESET_JITTER_MS;
 }
 
-/** Whether what is left of a window holds all its account would spend until it
- *  resets at `rate` (percent per millisecond). Never while the rate is
+/** Whether a window asks nothing of its account: what is left holds all it would
+ *  spend until the reset at `rate` (percent per millisecond) - and, for a weekly
+ *  window, the reset is close enough that its target's headroom is released.
+ *  Further out the target paces it as usual. Never while the rate is
  *  unmeasured. */
 export function fitsToReset({ window, rate, now }: { window: UsageWindow; rate: number | null; now: number }) {
   const remaining = leftToSpend(window);
   const left = usageResetTime(window.resetsAt) - now;
-  return rate !== null && left > 0 && remaining > 0 && rate * left <= remaining;
+  const isFitting = rate !== null && left > 0 && remaining > 0 && rate * left <= remaining;
+  const isSettled = !isFitting || window.kind !== PacedWindowKind.enum.weekly;
+  if (isSettled) {
+    return isFitting;
+  }
+
+  return isHeadroomReleased({
+    budget: window.budget ?? DEFAULT_WEEKLY_TARGET_PERCENTAGE,
+    rate,
+    left
+  });
 }
 
 /** Whether the headroom a `budget` keeps is released: the reset, `left` away, is
