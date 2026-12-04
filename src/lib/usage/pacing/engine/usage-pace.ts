@@ -11,8 +11,10 @@
 //     may spend  = affordable + allowance / payout time
 //     keep       = may spend / pace
 //
-// The budget is the whole of a session window, but the weekly one keeps
-// WEEKLY_HEADROOM spare: its even spend climbs to 90% by the reset, not 100%.
+// The budget is the whole of a session window, but the weekly one keeps a
+// headroom spare: its even spend climbs to the user's weekly target (90% unless
+// chosen, `target/weekly-target`) by the reset, not 100%. A weekly window given
+// all of itself is being rationed to the last percent, with no allowance.
 //
 // The allowance is the room for bursts. An even spend climbs through nights and
 // breaks while nothing is spent, so idle hours refill it (up to ALLOWANCE), and
@@ -39,6 +41,7 @@
 import { PacedWindowKind } from "@/lib/types/pacing";
 import type { AccountUsage, UsageWindow, UsageWindowKind } from "@/lib/types/usage";
 import { usageResetTime } from "@/lib/usage/groups/reset-time";
+import { DEFAULT_WEEKLY_TARGET_PERCENTAGE, RATIONED_BUDGET_PERCENTAGE } from "@/lib/usage/pacing/target/weekly-target";
 
 const FULL_PERCENTAGE = 100;
 /** This close to its reset a window paces no one, and a session it paused
@@ -81,12 +84,11 @@ const WINDOW_MS: Record<PacedWindowKind, number> = {
   [PacedWindowKind.enum.session]: SESSION_WINDOW_MS,
   [PacedWindowKind.enum.weekly]: WEEKLY_WINDOW_MS
 };
-/** How much of each window pacing spreads to its reset: the weekly one keeps
- *  this headroom spare at the end of the week, for whatever comes up late. */
-const WEEKLY_HEADROOM_PERCENTAGE = 10;
+/** How much of each window pacing spreads to its reset when a window states no
+ *  budget of its own: the weekly one keeps the default headroom spare. */
 const PACED_BUDGET_PERCENTAGE: Record<PacedWindowKind, number> = {
   [PacedWindowKind.enum.session]: FULL_PERCENTAGE,
-  [PacedWindowKind.enum.weekly]: FULL_PERCENTAGE - WEEKLY_HEADROOM_PERCENTAGE
+  [PacedWindowKind.enum.weekly]: DEFAULT_WEEKLY_TARGET_PERCENTAGE
 };
 /** The burst allowance: how far ahead of an even spend a window may run, in
  *  percent of the window, before the overspend has to be paid back. */
@@ -330,7 +332,8 @@ function pacedWindow({ window, now }: { window: UsageWindow; now: number }) {
     ? {
         kind,
         resetAt,
-        freeAt
+        freeAt,
+        budget: window.budget ?? PACED_BUDGET_PERCENTAGE[kind]
       }
     : null;
 }
@@ -341,10 +344,12 @@ type PacedWindow = NonNullable<ReturnType<typeof pacedWindow>>;
  *  with `used` spent by then (see the top of this file). */
 function maySpendAt({ paced, used, at }: { paced: PacedWindow; used: number; at: number }) {
   const length = WINDOW_MS[paced.kind];
-  const budget = PACED_BUDGET_PERCENTAGE[paced.kind];
+  const { budget } = paced;
+  const isRationed = paced.kind === PacedWindowKind.enum.weekly && budget >= RATIONED_BUDGET_PERCENTAGE;
+  const allowanceCap = isRationed ? 0 : ALLOWANCE_PERCENTAGE;
   const elapsed = Math.min(length, Math.max(0, at - (paced.resetAt - length)));
   const even = (elapsed / length) * budget;
-  const allowance = Math.min(ALLOWANCE_PERCENTAGE, Math.max(0, ALLOWANCE_PERCENTAGE - (used - even)));
+  const allowance = Math.min(allowanceCap, Math.max(0, ALLOWANCE_PERCENTAGE - (used - even)));
   const affordable = Math.max(0, budget - used) / (paced.freeAt - at);
   return Math.max(0, affordable + allowance / (PAYOUT_SHARE * length));
 }

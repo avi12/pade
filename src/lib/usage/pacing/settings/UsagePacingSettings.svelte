@@ -8,6 +8,7 @@
   import { isPacingOn } from "@/lib/usage/pacing/engine/pacing-policy";
   import { reportedPacedKinds } from "@/lib/usage/pacing/engine/usage-pace";
   import PacingForecast from "@/lib/usage/pacing/settings/PacingForecast.svelte";
+  import WeeklyTargetField from "@/lib/usage/pacing/settings/WeeklyTargetField.svelte";
   import { settledValue } from "@/lib/util/async/settled";
   import { untrack } from "svelte";
 
@@ -67,6 +68,10 @@
     {#each shownKinds as kind (kind)}
       <PacingForecast {agent} {kind} />
     {/each}
+
+    {#if shownKinds.includes("weekly")}
+      <WeeklyTargetField {agent} />
+    {/if}
 
     <PacedSubagents />
     <UnstoppedSubagents />

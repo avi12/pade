@@ -7,9 +7,24 @@
 import { SvelteMap } from "svelte/reactivity";
 
 import { Command, sendMessage } from "@/lib/ipc/messaging";
+import { sendSettingsMessage } from "@/lib/settings/settings-requests";
+import { prefs } from "@/lib/settings/settings.svelte";
 import type { AccountUsage } from "@/lib/types/usage";
+import { decideWeeklyTarget, withWeeklyBudgets } from "@/lib/usage/pacing/target/weekly-target";
+import type { WeeklyTarget } from "@/lib/usage/pacing/target/weekly-target";
 
 const latest = new SvelteMap<string, AccountUsage>();
+
+// Saved straight through the settings queue rather than `updatePrefs`, which
+// also repaints the appearance and needs a window to do it.
+async function saveWeeklyTarget(weeklyUsageTarget: WeeklyTarget) {
+  prefs.weeklyUsageTarget = weeklyUsageTarget;
+  await sendSettingsMessage(Command.SET_PREFS, {
+    patch: {
+      weeklyUsageTarget
+    }
+  });
+}
 
 /** Read an agent's account and keep the reading as its newest. A reading with
  *  no account (signed out, a refused request) leaves the newest one standing:
@@ -25,14 +40,61 @@ export async function fetchAccountReading({
     agent,
     shouldForceRefresh
   });
-  if (reading.account !== null) {
-    latest.set(agent, reading.account);
+  if (reading.account === null) {
+    return reading;
   }
 
-  return reading;
+  latest.set(agent, reading.account);
+  const target = prefs.weeklyUsageTarget;
+  if (target) {
+    const decided = decideWeeklyTarget({
+      target,
+      agent,
+      account: reading.account
+    });
+    if (decided !== target) {
+      await saveWeeklyTarget(decided);
+    }
+  }
+
+  return {
+    ...reading,
+    account: latestAccount(agent)
+  };
 }
 
 /** An agent's newest account reading (reactive), or null before its first. */
 export function latestAccount(agent: string) {
-  return latest.get(agent) ?? null;
+  const account = latest.get(agent);
+  if (account === undefined) {
+    return null;
+  }
+
+  const target = prefs.weeklyUsageTarget;
+  return target
+    ? withWeeklyBudgets({
+        target,
+        agent,
+        account
+      })
+    : account;
+}
+
+/** Take `percentage` as the weekly target, judging every limit read so far
+ *  against where it stands now. */
+export async function chooseWeeklyTarget(percentage: number) {
+  let target: WeeklyTarget = {
+    percentage,
+    chosenAt: Date.now(),
+    decided: {}
+  };
+  for (const [agent, account] of latest) {
+    target = decideWeeklyTarget({
+      target,
+      agent,
+      account
+    });
+  }
+
+  await saveWeeklyTarget(target);
 }

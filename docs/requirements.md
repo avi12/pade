@@ -311,8 +311,13 @@ writes.
   share of its current spend can the account keep
   (`lib/usage/pacing/engine/usage-pace.ts`)? The **affordable pace** is what is
   left over the time left until the reset - of the whole session window, but
-  of only 90% of the weekly one, which keeps a **10% headroom** spare at the
-  end of the week (its even spend climbs to 90% by the reset). An effort or
+  of the weekly one only up to the user's **weekly usage target**, keeping the
+  rest as headroom (its even spend climbs to the target by the reset). The
+  target is a slider and number box in the usage panel, 5% to 95%, 90% unless
+  chosen, so headroom is never chosen under 5%. A running week that has already
+  passed a newly chosen target may use up to 95% instead, and the target starts
+  at that limit's next reset; one already past 95% rations what is left evenly
+  to its reset, with no burst allowance. An effort or
   model step is taken only when it alone saves the share the account must
   shed; a deeper shed goes straight to rests, since a notch at a time leaves
   the account over pace for the hours its pace takes to be measured again.

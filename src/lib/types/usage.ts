@@ -37,7 +37,10 @@ const UsageWindow = z.object({
   /** Percent of the window consumed (0..100). */
   utilization: z.number(),
   /** ISO-8601 reset time for the window, when known. */
-  resetsAt: z.string().nullish()
+  resetsAt: z.string().nullish(),
+  /** Set by PADE, never by the vendor: the share of a weekly window pacing
+   *  spends by its reset, under the user's weekly target. */
+  budget: z.number().optional()
 });
 
 export type UsageWindow = z.infer<typeof UsageWindow>;

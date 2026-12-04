@@ -8,6 +8,7 @@ import { ModelChoice } from "@/lib/types/agent";
 import { AddedEditor } from "@/lib/types/editor";
 import { DiffStyle, TerminalSchemeChoice, ThemeMode, ThemePalette } from "@/lib/types/theme";
 import { MAXIMUM_HANDOFF_PERCENTAGE, MINIMUM_HANDOFF_PERCENTAGE } from "@/lib/usage/context-level";
+import { WeeklyTarget } from "@/lib/usage/pacing/target/weekly-target";
 import { z } from "@/lib/zod";
 
 export const ConfigFile = z.object({
@@ -96,6 +97,10 @@ const Prefs = z.object({
   /** Slow agents down so neither usage limit runs out before it resets
    *  (lib/usage/pacing/engine/pacing-policy). Opt-out: on unless explicitly false. */
   paceUsage: z.boolean().nullish(),
+  /** How much of each weekly limit pacing spends by its reset, and which
+   *  running weeks the choice waits out (lib/usage/pacing/target). Absent =
+   *  DEFAULT_WEEKLY_TARGET_PERCENTAGE. */
+  weeklyUsageTarget: WeeklyTarget.nullish(),
   /** Hide Change Feed entries the project's `.gitignore` ignores. Opt-out: on
    *  unless explicitly false; offered only where a `.gitignore` exists. */
   hideIgnoredChanges: z.boolean().nullish(),
