@@ -76,7 +76,8 @@ impl TryFrom<Vec<String>> for SpawnArguments {
     type Error = Refusal;
 
     fn try_from(arguments: Vec<String>) -> Result<Self, Refusal> {
-        if arguments.len() > MAXIMUM_SPAWN_ARGUMENTS {
+        let has_too_many = arguments.len() > MAXIMUM_SPAWN_ARGUMENTS;
+        if has_too_many {
             return Err(Refusal::TooLong);
         }
         for argument in &arguments {

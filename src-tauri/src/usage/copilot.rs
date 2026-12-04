@@ -151,7 +151,8 @@ fn copilot_window(
     snapshot: &QuotaSnapshot,
     resets_at: Option<String>,
 ) -> Option<UsageWindow> {
-    if snapshot.unlimited == Some(true) {
+    let is_unlimited = snapshot.unlimited == Some(true);
+    if is_unlimited {
         return None;
     }
     let utilization = copilot_percent_used(snapshot)?;

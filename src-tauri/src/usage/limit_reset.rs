@@ -129,7 +129,8 @@ impl TryFrom<String> for GrantId {
         if grant_id.is_empty() {
             return Err(Refusal::Empty);
         }
-        if grant_id.len() > MAXIMUM_GRANT_ID_LENGTH {
+        let is_too_long = grant_id.len() > MAXIMUM_GRANT_ID_LENGTH;
+        if is_too_long {
             return Err(Refusal::TooLong);
         }
         let is_grant_id = grant_id.bytes().all(|byte| {

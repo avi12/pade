@@ -113,7 +113,8 @@ pub(crate) use checked_text;
 
 /// Refuse `value` when it is longer than `maximum_bytes`.
 pub(crate) fn check_length(value: &str, maximum_bytes: usize) -> Result<(), Refusal> {
-    if value.len() > maximum_bytes {
+    let is_too_long = value.len() > maximum_bytes;
+    if is_too_long {
         return Err(Refusal::TooLong);
     }
     Ok(())
@@ -164,7 +165,8 @@ pub(crate) fn check_identifier(value: &str) -> Result<(), Refusal> {
     let has_forbidden_character = value
         .chars()
         .any(|character| character.is_control() || PATH_CHARACTERS.contains(&character));
-    if has_forbidden_character || value.starts_with('.') {
+    let is_unsafe_as_file_stem = has_forbidden_character || value.starts_with('.');
+    if is_unsafe_as_file_stem {
         return Err(Refusal::ForbiddenCharacter);
     }
     Ok(())

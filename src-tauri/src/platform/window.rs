@@ -289,7 +289,8 @@ impl<'path> LaunchMode<'path> {
     /// the mode asks for one.
     fn resolve(mode: WindowMode, path: Option<&'path str>) -> Self {
         if let Some(path) = path {
-            if mode == WindowMode::Handoff {
+            let takes_handoff = mode == WindowMode::Handoff;
+            if takes_handoff {
                 return Self::Handoff(path);
             }
             return Self::Open(path);
