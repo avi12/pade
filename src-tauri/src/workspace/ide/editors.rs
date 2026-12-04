@@ -1,6 +1,8 @@
 //! Editor detection and the user-added editors: the `Ide` shape, its lookup and the add/remove commands.
 
+use crate::util::validated::PathText;
 use crate::util::{find_in, map_concurrently, search_directories};
+use crate::workspace::arguments::EditorId;
 use crate::workspace::ide::editor_registry::OpenStyle;
 use crate::workspace::ide::editor_registry::REGISTRY;
 use serde::Serialize;
@@ -172,11 +174,8 @@ pub(super) fn installed_ides() -> Vec<Ide> {
 /// (e.g. `WinRAR.exe`) is rejected with a message the UI shows inline. On
 /// success the editor is persisted and appears in every editor menu.
 #[tauri::command]
-pub(crate) fn ide_add_editor(path: String) -> Result<crate::workspace::Settings, String> {
-    let path = path.trim().to_string();
-    if path.is_empty() {
-        return Err("Enter the full path to an editor executable".to_string());
-    }
+pub(crate) fn ide_add_editor(path: PathText) -> Result<crate::workspace::Settings, String> {
+    let path = path.as_str().trim().to_string();
     let basename = executable_basename(&path);
     let Some(family) = editor_family(&basename) else {
         return Err(format!(
@@ -197,6 +196,6 @@ pub(crate) fn ide_add_editor(path: String) -> Result<crate::workspace::Settings,
 /// Auto-detected editors carry no stored entry, so removing one is a no-op. Returns
 /// the refreshed settings so every editor menu drops it at once.
 #[tauri::command]
-pub(crate) fn ide_remove_editor(id: String) -> Result<crate::workspace::Settings, String> {
-    crate::workspace::remove_editor(&id)
+pub(crate) fn ide_remove_editor(id: EditorId) -> Result<crate::workspace::Settings, String> {
+    crate::workspace::remove_editor(id.as_ref())
 }

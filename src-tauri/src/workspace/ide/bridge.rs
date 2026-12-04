@@ -18,6 +18,8 @@ mod discovery;
 mod protocol;
 mod server;
 
+use crate::util::validated::{Identifier, PathText};
+use crate::workspace::arguments::AgentId;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -233,11 +235,16 @@ async fn accept_editors(app: AppHandle, mut listener: Listener) {
 #[derive(Deserialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct SessionToPublish {
-    id: String,
-    agent: String,
+    id: Identifier,
+    agent: AgentId,
     /// PADE's conversation id of the session, when it has one.
-    conversation_id: Option<String>,
+    conversation_id: Option<Identifier>,
 }
+
+/// The number a submit was handed to its window under.
+#[derive(Deserialize, Clone, Copy)]
+#[serde(transparent)]
+pub(crate) struct SubmitRequestId(u64);
 
 /// Manage the bridge and clear what a crashed PADE left behind.
 pub(crate) fn init(app: &AppHandle) {
@@ -283,24 +290,20 @@ pub(crate) fn withdraw_all(app: &AppHandle) {
 pub(crate) async fn ide_bridge_publish(
     app: AppHandle,
     window: WebviewWindow,
-    project: String,
+    project: PathText,
     session: SessionToPublish,
 ) -> Result<(), String> {
-    let is_too_long = project.len() > crate::util::MAXIMUM_PATH_BYTES
-        || session.id.len() > crate::util::MAXIMUM_SESSION_ID_BYTES;
-    if is_too_long {
-        return Err("bridge request too large".into());
-    }
+    let project = String::from(project);
+    let session_id = String::from(session.id);
+    let agent = String::from(session.agent);
+    let conversation_id = session.conversation_id.map(String::from);
     let bridge = app.state::<IdeBridge>();
     let endpoint = bridge.endpoint(&app).await?;
     let directory = discovery::bridge_directory().ok_or("no PADE data folder")?;
     let file = discovery::file_for(&directory, &project);
-    let resumable = session
-        .conversation_id
-        .as_deref()
-        .and_then(|conversation_id| {
-            crate::agents::running_model::resumable_conversation_id(&session.agent, conversation_id)
-        });
+    let resumable = conversation_id.as_deref().and_then(|conversation_id| {
+        crate::agents::running_model::resumable_conversation_id(&agent, conversation_id)
+    });
     let contents = BridgeFile {
         protocol_version: protocol::PROTOCOL_VERSION,
         project_root: project.clone(),
@@ -308,8 +311,8 @@ pub(crate) async fn ide_bridge_publish(
         token: bridge.token.clone(),
         process_id: std::process::id(),
         session: PublishedSession {
-            id: session.id.clone(),
-            agent: session.agent,
+            id: session_id.clone(),
+            agent,
             conversation_id: resumable,
         },
         updated_at: crate::util::now_milliseconds(),
@@ -319,8 +322,8 @@ pub(crate) async fn ide_bridge_publish(
         &project,
         file,
         Target {
-            session_id: session.id,
-            conversation_id: session.conversation_id,
+            session_id,
+            conversation_id,
             window: window.label().to_string(),
         },
     );
@@ -332,18 +335,20 @@ pub(crate) async fn ide_bridge_publish(
 #[tauri::command]
 pub(crate) async fn ide_bridge_withdraw(
     app: AppHandle,
-    project: String,
-    session_id: String,
+    project: PathText,
+    session_id: Identifier,
 ) -> Result<(), String> {
-    let project_key = crate::util::comparable_path(&project);
+    let project_key = crate::util::comparable_path(project.as_str());
     app.state::<IdeBridge>().withdraw_where(|key, publication| {
-        key == project_key && publication.current.session_id == session_id
+        key == project_key && publication.current.session_id == session_id.as_str()
     });
     Ok(())
 }
 
 /// A window's answer to the submit it received as `request_id`.
 #[tauri::command]
-pub(crate) fn ide_bridge_answer(app: AppHandle, request_id: u64, outcome: Delivery) {
-    app.state::<IdeBridge>().answers.answer(request_id, outcome);
+pub(crate) fn ide_bridge_answer(app: AppHandle, request_id: SubmitRequestId, outcome: Delivery) {
+    app.state::<IdeBridge>()
+        .answers
+        .answer(request_id.0, outcome);
 }

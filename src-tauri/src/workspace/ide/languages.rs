@@ -1,5 +1,6 @@
 //! Per-project language shares and the cache that keeps their census cheap.
 
+use crate::util::validated::PathText;
 use crate::workspace::ide::census::source_profile;
 use crate::workspace::ide::project_registry::language_named;
 use serde::Serialize;
@@ -31,11 +32,12 @@ pub(crate) struct LanguageShare {
 // visible row - real filesystem work, off the UI thread.
 #[tauri::command]
 pub(crate) async fn ide_project_languages(
-    paths: Vec<String>,
+    paths: Vec<PathText>,
 ) -> BTreeMap<String, Vec<LanguageShare>> {
     tauri::async_runtime::spawn_blocking(move || {
         paths
             .into_iter()
+            .map(String::from)
             .filter_map(|path| {
                 let shares = cached_language_shares(&path);
                 (!shares.is_empty()).then_some((path, shares))

@@ -1,5 +1,7 @@
 //! Opening a project or a file in an editor: the launcher arguments and the detached spawn.
 
+use crate::util::validated::PathText;
+use crate::workspace::arguments::OptionalText;
 use crate::workspace::ide::editor_registry::OpenStyle;
 use crate::workspace::ide::editor_registry::REGISTRY;
 use crate::workspace::ide::editors::editor_family;
@@ -115,25 +117,36 @@ pub(super) fn spawn_launcher(command: &str, arguments: &[String]) -> Result<(), 
         .map_err(|error| format!("failed to open {command}: {error}"))
 }
 
+/// A line of a file to jump to, as the editor's CLI takes it.
+#[derive(serde::Deserialize, Clone, Copy)]
+#[serde(transparent)]
+pub(crate) struct LineNumber(u32);
+
 /// Open a path in the given IDE launcher. `path` defaults to the current project
 /// directory when omitted (topbar); a `line` (only meaningful with a file path)
 /// jumps the editor to that line, phrased per the launcher's own CLI.
 #[tauri::command]
 pub(crate) async fn ide_open(
-    command: String,
-    path: Option<String>,
-    line: Option<u32>,
+    command: PathText,
+    path: Option<PathText>,
+    line: Option<LineNumber>,
 ) -> Result<(), String> {
+    let command = String::from(command);
     let has_path = path.is_some();
     let target = match path {
-        Some(path) => path,
+        Some(path) => path.into(),
         None => std::env::current_dir()
             .map_err(|error| error.to_string())?
             .to_string_lossy()
             .into_owned(),
     };
     // A line only applies when we were handed a file to jump into.
-    let arguments = open_arguments(&command, target, line.filter(|_| has_path), None);
+    let arguments = open_arguments(
+        &command,
+        target,
+        line.filter(|_| has_path).map(|line| line.0),
+        None,
+    );
     spawn_launcher(&command, &arguments)
 }
 
@@ -147,12 +160,14 @@ pub(crate) async fn ide_open(
 /// receives the file alone, as before.
 #[tauri::command]
 pub(crate) async fn ide_open_file(
-    command: String,
-    project: String,
-    file: String,
-    line: Option<u32>,
+    command: PathText,
+    project: OptionalText,
+    file: PathText,
+    line: Option<LineNumber>,
 ) -> Result<(), String> {
+    let command = String::from(command);
+    let project = String::from(project);
     let workspace = (!project.trim().is_empty()).then_some(project.as_str());
-    let arguments = open_arguments(&command, file, line, workspace);
+    let arguments = open_arguments(&command, file.into(), line.map(|line| line.0), workspace);
     spawn_launcher(&command, &arguments)
 }

@@ -46,6 +46,14 @@ pub(crate) fn check_optional_text(value: &str) -> Result<(), &'static str> {
     Ok(())
 }
 
+/// Bounded text that says something.
+fn check_text(value: &str) -> Result<(), &'static str> {
+    if value.trim().is_empty() {
+        return Err("the value is empty");
+    }
+    check_optional_text(value)
+}
+
 fn check_agent_id(value: &str) -> Result<(), &'static str> {
     crate::agents::command_for_id(value)
         .map(|_| ())
@@ -63,6 +71,12 @@ checked_text!(
     #[derive(Debug)]
     AgentId,
     check_agent_id
+);
+checked_text!(
+    /// An editor's id: a registry entry's, or a user-added `added-` one.
+    #[derive(Debug)]
+    EditorId,
+    check_text
 );
 
 #[cfg(test)]

@@ -1,6 +1,7 @@
 //! Kind commands: the per-kind editor options and the kind of each listed project.
 
 use crate::util::map_concurrently;
+use crate::util::validated::PathText;
 use crate::workspace::ide::declarations::declarations_in;
 use crate::workspace::ide::declarations::has_extension;
 use crate::workspace::ide::declarations::kinds_from_declarations;
@@ -107,7 +108,8 @@ pub(crate) fn ide_kinds() -> Vec<KindInfo> {
 // `async` + `spawn_blocking`: one child walk per project for a whole menuful of
 // recents is real filesystem work - off the UI thread.
 #[tauri::command]
-pub(crate) async fn ide_project_kinds(paths: Vec<String>) -> BTreeMap<String, String> {
+pub(crate) async fn ide_project_kinds(paths: Vec<PathText>) -> BTreeMap<String, String> {
+    let paths: Vec<String> = paths.into_iter().map(String::from).collect();
     tauri::async_runtime::spawn_blocking(move || project_kinds(paths))
         .await
         .unwrap_or_default()
