@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { canHoldRest, heldRestUntil } from "@/lib/usage/pacing/session-control/rest-hold";
+import { canHoldRest, heldRestUntil, pauseMethod, PauseMethod } from "@/lib/usage/pacing/session-control/rest-hold";
 
 const HOLDING_KEYS = { canHoldToolCalls: true };
 const STOPPING_KEYS = { canHoldToolCalls: false };
@@ -46,5 +46,33 @@ describe("heldRestUntil", () => {
       })
     ).toBeNull();
     expect(heldRestUntil(undefined)).toBeNull();
+  });
+});
+
+describe("pauseMethod", () => {
+  function method({ isHeld = false, isIdle = false, hasSubagents = false }) {
+    return pauseMethod({
+      isHeld,
+      isIdle,
+      hasSubagents
+    });
+  }
+
+  it("holds through the hook whenever it can", () => {
+    expect(
+      method({
+        isHeld: true,
+        hasSubagents: true
+      })
+    ).toBe(PauseMethod.HOLD);
+  });
+
+  it("asks, never stops, a running session with sub agents and no hold", () => {
+    expect(method({ hasSubagents: true })).toBe(PauseMethod.ASK);
+  });
+
+  it("leaves an idle session alone and stops a running one with no sub agents", () => {
+    expect(method({ isIdle: true })).toBe(PauseMethod.NONE);
+    expect(method({})).toBe(PauseMethod.STOP);
   });
 });

@@ -388,8 +388,10 @@ writes.
   longer pause lets that call through and holds the next. No key is pressed, no
   subagent is killed, no "continue" is typed afterwards, and a session that is
   quiet for minutes in a long command is left alone
-  (`lib/usage/pacing/session-control/rest-hold.ts`). Only an agent with no such
-  hook is stopped as below. What pacing tells an agent is kept to a sentence or
+  (`lib/usage/pacing/session-control/rest-hold.ts`). Where the hook can't hold (an
+  agent without one, or a pause it couldn't be told of), a session running
+  subagents is asked in one short line to pause them until the pause ends, and
+  nothing is stopped; one without subagents is stopped as below. What pacing tells an agent is kept to a sentence or
   two. All of it reaches the agent through one pacing control
   file per session, read by the agent's `PreToolUse` hook on every tool call
   (`agents/running_model/pacing_control.rs`; with no file the hook exits at

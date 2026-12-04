@@ -62,6 +62,7 @@ import { sessionLabel } from "@/lib/stores/session/sessionLabels.svelte";
 import { sessionStatus } from "@/lib/stores/session/sessions.svelte";
 import { latestAccount } from "@/lib/stores/usage/accountReadings.svelte";
 import {
+  isRestWritten,
   NO_THROTTLE,
   setRestPart,
   setStopPart,
@@ -115,8 +116,8 @@ import {
 import type { PaceForecast, RateOf, UsageSample } from "@/lib/usage/pacing/engine/usage-pace";
 import { fitsToReset, isSinceWeekStarted, samplesOfWeek } from "@/lib/usage/pacing/engine/week-reset";
 import { totalDemand } from "@/lib/usage/pacing/session-control/demand";
-import { canHoldRest, heldRestUntil } from "@/lib/usage/pacing/session-control/rest-hold";
-import { resumeRequest } from "@/lib/usage/pacing/session-control/resume-request";
+import { canHoldRest, heldRestUntil, pauseMethod, PauseMethod } from "@/lib/usage/pacing/session-control/rest-hold";
+import { pauseRequest, resumeRequest } from "@/lib/usage/pacing/session-control/resume-request";
 import { ObservedKind, PacePhase } from "@/lib/usage/pacing/shadow-report/pacing-report";
 import { paceFactsOf } from "@/lib/usage/pacing/shadow-report/report-facts";
 import { afterDelay } from "@/lib/util/async/delay";
@@ -976,23 +977,33 @@ export function createUsagePacing(host: PacingHost) {
     // Already idle - its turn ended since it was judged - so it is simply held:
     // nothing to stop, and no request typed in, which would only spend a turn.
     const isIdle = !(await isRunningWork(session));
-    const isHeld = canHoldRest(await interruptKeys(session.agent.command));
+    const isHoldable = canHoldRest(await interruptKeys(session.agent.command));
+    const hasSubagents = await hasRunningSubagents({
+      session,
+      hasBackgroundAgents: backgroundAgentCount(session.id) > 0
+    });
+    const planned = pauseMethod({
+      isHeld: isHoldable,
+      isIdle,
+      hasSubagents
+    });
+    const isStopPlanned = planned === PauseMethod.STOP;
     setPace({
       id: session.id,
       state: {
-        phase: isIdle || isHeld ? PacePhase.enum.paused : PacePhase.enum.pausing,
+        phase: isStopPlanned ? PacePhase.enum.pausing : PacePhase.enum.paused,
         windowKind: kind,
         utilization: window.utilization,
         pausedAt: now,
         readyAt,
         continueAt,
-        hasStoppedWork: !isIdle && !isHeld,
+        hasStoppedWork: planned === PauseMethod.ASK || isStopPlanned,
         rates: {
           [window.key]: rate
         },
         restUntil,
         restMs: restUntil === null ? null : restUntil - now,
-        isHeld
+        isHeld: isHoldable
       }
     });
     record({
@@ -1010,13 +1021,78 @@ export function createUsagePacing(host: PacingHost) {
       kind: restUntil === null ? ObservedKind.enum.stop : ObservedKind.enum.rest
     });
     await syncStops();
-    // A held or idle session needs nothing more; running work with no hook to
-    // hold it is stopped.
-    const isStopNeeded = !isHeld && !isIdle;
-    if (isStopNeeded) {
+    await enforcePause({
+      session,
+      pausedAt: now,
+      isIdle,
+      hasSubagents,
+      until: restUntil ?? continueAt
+    });
+  }
+
+  // What a pause still needs once its control is written. A hold the hook was
+  // never told of is no hold, so it is judged again as an agent without one.
+  async function enforcePause({
+    session,
+    pausedAt,
+    isIdle,
+    hasSubagents,
+    until
+  }: {
+    session: AgentSession;
+    pausedAt: number;
+    isIdle: boolean;
+    hasSubagents: boolean;
+    until: number;
+  }) {
+    const state = paced.get(session.id);
+    if (state === undefined) {
+      return;
+    }
+
+    const isHeld =
+      state.isHeld &&
+      isRestWritten({
+        command: session.agent.command,
+        conversationId: session.conversationId
+      });
+    const method = pauseMethod({
+      isHeld,
+      isIdle,
+      hasSubagents
+    });
+    if (state.isHeld && !isHeld) {
+      const isStop = method === PauseMethod.STOP;
+      setPace({
+        id: session.id,
+        state: {
+          ...state,
+          phase: isStop ? PacePhase.enum.pausing : PacePhase.enum.paused,
+          hasStoppedWork: isStop || method === PauseMethod.ASK,
+          isHeld: false
+        }
+      });
+      await syncStops();
+    }
+
+    if (method === PauseMethod.ASK) {
+      await submitPastedPrompt({
+        id: session.id,
+        text: pauseRequest(
+          spokenTime({
+            time: until,
+            now: pausedAt
+          })
+        ),
+        wait: afterDelay
+      });
+      return;
+    }
+
+    if (method === PauseMethod.STOP) {
       void stopRunningSession({
         session,
-        stopWrittenAt: now
+        stopWrittenAt: pausedAt
       });
     }
   }

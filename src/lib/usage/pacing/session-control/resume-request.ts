@@ -47,3 +47,8 @@ export function resumeRequest({
 
   return [PAUSE_LIFTED, stoppedSubagentsSentence(subagents), SUBAGENTS_RESTART, CARRY_ON].join(" ");
 }
+
+/** What pacing types into a session whose hook can't hold its sub agents. */
+export function pauseRequest(until: string) {
+  return `PADE pacing: pause your subagents until ${until}, without stopping them, and start nothing new.`;
+}

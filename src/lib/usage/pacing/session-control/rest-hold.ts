@@ -26,3 +26,33 @@ export function heldRestUntil(
 ) {
   return state?.isHeld === true ? (state.restUntil ?? state.continueAt) : null;
 }
+
+/** How a pause reaches a session: its hook holds it, an idle one needs nothing,
+ *  one with sub agents is asked to pause them (stopping would lose their work),
+ *  and any other running one is stopped through its terminal. */
+export const PauseMethod = {
+  HOLD: "hold",
+  NONE: "none",
+  ASK: "ask",
+  STOP: "stop"
+} as const;
+
+export function pauseMethod({
+  isHeld,
+  isIdle,
+  hasSubagents
+}: {
+  isHeld: boolean;
+  isIdle: boolean;
+  hasSubagents: boolean;
+}) {
+  if (isHeld) {
+    return PauseMethod.HOLD;
+  }
+
+  if (isIdle) {
+    return PauseMethod.NONE;
+  }
+
+  return hasSubagents ? PauseMethod.ASK : PauseMethod.STOP;
+}

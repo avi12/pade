@@ -76,6 +76,20 @@ export async function setStopPart({ target, isStopped }: { target: ControlTarget
   });
 }
 
+/** Whether the session's rest reached its control: a refused write is forgotten,
+ *  so only one the hook can read is remembered. */
+export function isRestWritten({ conversationId }: ControlTarget) {
+  return (
+    conversationId !== undefined &&
+    written.has(
+      writtenKey({
+        conversationId,
+        part: PacingControlPartKind.enum.rest
+      })
+    )
+  );
+}
+
 /** Set when a session's rest ends, its tool calls held until then; null lifts
  *  the rest. */
 export async function setRestPart({ target, restUntil }: { target: ControlTarget; restUntil: PacingRestUntil }) {
