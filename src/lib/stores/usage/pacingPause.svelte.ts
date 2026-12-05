@@ -2,7 +2,7 @@
 // it with - the rail's row, its head's count and the pane's status - so a
 // paused session never reads as one that finished and waits on you.
 
-import { pacingStatus } from "@/lib/stores/usage/usagePacing.svelte";
+import { pacingStatus } from "@/lib/stores/usage/pacingStatus.svelte";
 import { spokenTime } from "@/lib/usage/pacing/engine/pacing-policy";
 
 const PAUSED_NOTE = "Paused by usage pacing";

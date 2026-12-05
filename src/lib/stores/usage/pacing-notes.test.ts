@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isStoppingMidTurn, pacingNote } from "@/lib/stores/usage/usagePacing.svelte";
+import { isStoppingMidTurn, pacingNote } from "@/lib/stores/usage/pacing-notes";
 import { UsageWindowKind } from "@/lib/types/usage";
 
 const NOW = new Date(2026, 9, 15, 12, 0, 0, 0).getTime();

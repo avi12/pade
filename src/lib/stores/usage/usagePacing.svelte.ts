@@ -53,7 +53,6 @@ import { interruptKeys } from "@/lib/agent/interrupt-keys";
 import { submitPastedPrompt } from "@/lib/agent/submit-prompt";
 import { windowLabel } from "@/lib/ipc/platform";
 import { cheaperModelChoice, lowerEffortChoice } from "@/lib/model/model-cost";
-import { registerSessionState, SessionStateKey } from "@/lib/session/lifecycle/session-scope";
 import { agentReportsBusy, backgroundAgentCount } from "@/lib/stores/agent/agentActivity.svelte";
 import { sessionModel } from "@/lib/stores/agent/context.svelte";
 import { modelOptions } from "@/lib/stores/model/modelOptions.svelte";
@@ -64,7 +63,6 @@ import { latestAccount } from "@/lib/stores/usage/accountReadings.svelte";
 import {
   clearOvershoots,
   forgetContinuedRun,
-  forgetLeftAlone,
   isRunTheirs,
   isShieldedNow,
   judgeRun,
@@ -79,8 +77,7 @@ import {
   NO_THROTTLE,
   setRestPart,
   setStopPart,
-  setThrottlePart,
-  throttledSessions
+  setThrottlePart
 } from "@/lib/stores/usage/pacingControl.svelte";
 import type { ControlTarget } from "@/lib/stores/usage/pacingControl.svelte";
 import {
@@ -90,19 +87,40 @@ import {
   interruptTurn,
   takeStoppedSubagents
 } from "@/lib/stores/usage/pacingInterrupt.svelte";
-import { createPacingLoads, forgetLoads, noteRestEnded } from "@/lib/stores/usage/pacingLoads.svelte";
+import { createPacingLoads, noteRestEnded } from "@/lib/stores/usage/pacingLoads.svelte";
 import { markJudged, recordObserved, sendPacingReport } from "@/lib/stores/usage/pacingReport.svelte";
 import { carryOnAfterSpawnRefusals } from "@/lib/stores/usage/spawnRefusal.svelte";
 import { createAccountRound } from "@/lib/stores/usage/usageAccountRound.svelte";
-import { adaptedChoice, adaptedSteps, createUsageAdapter } from "@/lib/stores/usage/usageAdapt.svelte";
+import { adaptedChoice, createUsageAdapter } from "@/lib/stores/usage/usageAdapt.svelte";
 import type { AdaptHost } from "@/lib/stores/usage/usageAdapt.svelte";
+import { setPacingController } from "@/lib/stores/usage/pacing-controller";
+import { heldPhase, isRestPending, isStoppingMidTurn, pacingNote } from "@/lib/stores/usage/pacing-notes";
+import { sessionThrottle, setSessionIdsSource } from "@/lib/stores/usage/pacingStatus.svelte";
+import {
+  accountKeys,
+  dailyReadings,
+  forecasts,
+  forgetPace,
+  forgetSamples,
+  hydratePacing,
+  isResting,
+  liveRate,
+  paced,
+  record,
+  recordSamples,
+  restEndedAt,
+  restingSince,
+  sampleKey,
+  setPace,
+  skippedUntil,
+  verdicts
+} from "@/lib/stores/usage/pacingStore.svelte";
 import { hasUsageLimit, readAccount } from "@/lib/stores/usage/usageResume.svelte";
 import { SessionStatus } from "@/lib/types/agent";
 import type { AgentSession } from "@/lib/types/agent";
 import { PacedWindowKind, PacingStep } from "@/lib/types/pacing";
 import type { AccountUsage, UsageWindow } from "@/lib/types/usage";
 import { confidenceAt } from "@/lib/usage/pacing/engine/absence-plan";
-import { isThrottling } from "@/lib/usage/pacing/engine/account-round";
 import type { RoundPlan } from "@/lib/usage/pacing/engine/account-round";
 import { continuedOvershoot, isNothingLeft } from "@/lib/usage/pacing/engine/continued-charge";
 import {
@@ -115,7 +133,6 @@ import {
 import { MILLISECONDS_PER_MINUTE, PACING_STEP_ORDER, spokenTime } from "@/lib/usage/pacing/engine/pacing-policy";
 import {
   assessPace,
-  burnRate,
   dailyRate,
   hasRoomToSpare,
   isOutOfRoom,
@@ -126,23 +143,18 @@ import {
   pastTargetRate,
   projectedRate,
   RATE_HISTORY_MS,
-  slowRestUntil,
-  windowName,
-  withDailyReading
+  slowRestUntil
 } from "@/lib/usage/pacing/engine/usage-pace";
-import type { PaceForecast, RateOf, UsageSample } from "@/lib/usage/pacing/engine/usage-pace";
+import type { RateOf, UsageSample } from "@/lib/usage/pacing/engine/usage-pace";
 import { fitsToReset, isSinceWeekStarted, samplesOfWeek } from "@/lib/usage/pacing/engine/week-reset";
 import { totalDemand } from "@/lib/usage/pacing/session-control/demand";
-import { isForetoldAway, PacedSessions } from "@/lib/usage/pacing/session-control/pace-state";
+import { isForetoldAway } from "@/lib/usage/pacing/session-control/pace-state";
 import type { PaceState } from "@/lib/usage/pacing/session-control/pace-state";
 import { canHoldRest, heldRestUntil, pauseMethod, PauseMethod } from "@/lib/usage/pacing/session-control/rest-hold";
 import { resumeRequest } from "@/lib/usage/pacing/session-control/resume-request";
 import { ObservedKind, PacePhase } from "@/lib/usage/pacing/shadow-report/pacing-report";
 import { paceFactsOf } from "@/lib/usage/pacing/shadow-report/report-facts";
 import { afterDelay } from "@/lib/util/async/delay";
-import { readStoredJson, writeStoredJson } from "@/lib/util/data/stored-json";
-import { formatPercent } from "@/lib/util/format";
-import { z } from "@/lib/zod";
 
 /** How often working and paused sessions are checked against their account. The
  *  backend caches that read for ~3 minutes, so the endpoint is never hit faster. */
@@ -154,13 +166,6 @@ const RECENT_SMOOTHING = POLL_MS / RATE_HISTORY_MS;
 /** How long an account waits after letting one paused session go before the
  *  next - long enough for its usage to show what the first one spends. */
 const RELEASE_SPACING_MS = MINIMUM_RATE_SPAN_MS;
-const MINUTES = new Intl.NumberFormat(undefined, {
-  style: "unit",
-  unit: "minute",
-  unitDisplay: "long"
-});
-/** How many of a session's pacing actions its badge keeps. */
-const HISTORY_LENGTH = 6;
 /** How long "Skip this window" holds when no window's reset is known. */
 const SKIP_FALLBACK_MS = 60 * MILLISECONDS_PER_MINUTE;
 /** How long "Ease one step" holds: the eased session takes no new step for
@@ -190,93 +195,6 @@ const STEP_HISTORY_TEXT: Partial<Record<PacingStep, string>> = {
   [PacingStep.enum.model]: "moved to a cheaper model"
 };
 
-/** Keyed by window label, like the session snapshot, so a window rebuilt after
- *  a crash finds the pauses of the sessions it re-attaches. */
-function pacingStorageKey() {
-  return `pade.usage-pacing:${windowLabel()}`;
-}
-
-const paced = new SvelteMap<string, PaceState>();
-/** Why each held session is held: the window that holds it - named, so how
- *  much of it is used is read live (`liveVerdict`) - and its numbers. */
-const verdicts = new SvelteMap<
-  string,
-  {
-    windowKind: PacedWindowKind;
-    windowKey: string;
-    agentId: string;
-    readyAt: number;
-    resetAt: number;
-  }
->();
-/** What pacing did to each session, newest last. */
-const histories = new SvelteMap<
-  string,
-  {
-    at: number;
-    text: string;
-  }[]
->();
-/** Sessions the user told pacing to leave alone, and until when. */
-const skippedUntil = new SvelteMap<string, number>();
-/** Each agent's account forecast per window, for the Config panel's live lines. */
-const forecasts = new SvelteMap<string, Partial<Record<PacedWindowKind, PaceForecast>>>();
-/** The live loop's sessions, for the count of those pacing slows. */
-let sessionIdsSource: (() => string[]) | null = null;
-/** When each session's last rest (or stop) ended. */
-const restEndedAt = new SvelteMap<string, number>();
-
-/** The account each session bills, as last read - so an override can start its
- *  burn rate over. */
-const accountKeys = new SvelteMap<string, string>();
-/** Recent working readings per account window, for its burn rate. An account is
- *  shared by every agent billing it, so their work adds up in one history. */
-const samples = new SvelteMap<string, UsageSample[]>();
-
-/** The readings, kept across a reload of the window like its pauses - a burn
- *  rate takes ten minutes of work to measure, and a reload must not restart it. */
-const StoredSamples = z.record(
-  z.string(),
-  z.array(
-    z.object({
-      at: z.number(),
-      utilization: z.number(),
-      resetsAt: z.string().nullish()
-    })
-  )
-);
-
-/** About a day of readings per account window, one an hour, for the weekly
- *  forecast's spend over the last day - kept apart from `samples`, which a
- *  pacing step restarts. */
-const dailyReadings = new SvelteMap<string, UsageSample[]>();
-
-function samplesStorageKey() {
-  return `pade.usage-pacing-samples:${windowLabel()}`;
-}
-
-function dailyReadingsStorageKey() {
-  return `pade.usage-pacing-daily:${windowLabel()}`;
-}
-
-function rememberSamples() {
-  writeStoredJson({
-    key: samplesStorageKey(),
-    value: Object.fromEntries(samples)
-  });
-  writeStoredJson({
-    key: dailyReadingsStorageKey(),
-    value: Object.fromEntries(dailyReadings)
-  });
-}
-
-function remember() {
-  writeStoredJson({
-    key: pacingStorageKey(),
-    value: Object.fromEntries(paced)
-  });
-}
-
 /** Whether what is left of one of an account's windows of a kind lasts to its
  *  reset at its pace. */
 function isAnyFitting({
@@ -301,392 +219,6 @@ function isAnyFitting({
         })
     ) ?? false
   );
-}
-
-function setPace({ id, state }: { id: string; state: PaceState }) {
-  paced.set(id, state);
-  remember();
-}
-
-function forgetPace(id: string) {
-  const state = paced.get(id);
-  if (state === undefined) {
-    return;
-  }
-
-  // One the user took over has been working since, and was noted then.
-  if (state.phase !== PacePhase.enum.overridden) {
-    noteRestEnded({
-      id,
-      from: state.pausedAt
-    });
-  }
-
-  paced.delete(id);
-  remember();
-}
-
-/** When the rest or stop pacing holds a session in began, null when none. */
-function restingSince(id: string) {
-  const state = paced.get(id);
-  const isHeldByPacing = state !== undefined && state.phase !== PacePhase.enum.overridden;
-  return isHeldByPacing ? state.pausedAt : null;
-}
-
-/** Whether pacing has a session resting - not stopped for a spent window. */
-function isResting(id: string) {
-  return restingSince(id) !== null && paced.get(id)?.restUntil !== null;
-}
-
-function record({ id, text }: { id: string; text: string }) {
-  const history = [
-    ...(histories.get(id) ?? []),
-    {
-      at: Date.now(),
-      text
-    }
-  ];
-  histories.set(id, history.slice(-HISTORY_LENGTH));
-}
-
-registerSessionState({
-  key: SessionStateKey.enum.usagePacing,
-  state: {
-    forget(id) {
-      forgetPace(id);
-      forgetEndedSubagents(id);
-      verdicts.delete(id);
-      histories.delete(id);
-      skippedUntil.delete(id);
-      forgetLeftAlone(id);
-      restEndedAt.delete(id);
-      forgetLoads(id);
-      accountKeys.delete(id);
-    }
-  }
-});
-
-function sampleKey({ accountKey, window }: { accountKey: string; window: UsageWindow }) {
-  return `${accountKey}:${window.key}`;
-}
-
-function recordSamples({ accountKey, account, now }: { accountKey: string; account: AccountUsage; now: number }) {
-  for (const window of account.windows) {
-    const key = sampleKey({
-      accountKey,
-      window
-    });
-    const reading = {
-      at: now,
-      utilization: window.utilization,
-      resetsAt: window.resetsAt
-    };
-    samples.set(key, [...(samples.get(key) ?? []).filter(sample => sample.at >= now - RATE_HISTORY_MS), reading]);
-    dailyReadings.set(
-      key,
-      withDailyReading({
-        readings: dailyReadings.get(key) ?? [],
-        reading
-      })
-    );
-  }
-
-  rememberSamples();
-}
-
-/** Start an account's burn rate over - after a step or an override, the old
- *  pace no longer says anything about the new one. */
-function forgetSamples(accountKey: string | undefined) {
-  if (accountKey === undefined) {
-    return;
-  }
-
-  for (const key of samples.keys()) {
-    if (key.startsWith(`${accountKey}:`)) {
-      samples.delete(key);
-    }
-  }
-
-  rememberSamples();
-}
-
-function liveRate({ accountKey, window }: { accountKey: string; window: UsageWindow }) {
-  return burnRate(
-    samplesOfWeek({
-      samples:
-        samples.get(
-          sampleKey({
-            accountKey,
-            window
-          })
-        ) ?? [],
-      window
-    })
-  );
-}
-
-/** Asked to rest but still finishing its step - its rest hasn't begun, so it
- *  has no end yet. */
-/** Whether pacing's stop must hold mid-turn: the session was asked to stop or
- *  rest and is still finishing - every tool call of it and its subagents is
- *  refused until it has. Stopped, it is idle, and a turn it starts after is the
- *  user's own; one the user took over is theirs. */
-export function isStoppingMidTurn(state: Pick<PaceState, "phase"> | undefined) {
-  return state?.phase === PacePhase.enum.pausing;
-}
-
-function isRestPending(state: Pick<PaceState, "phase" | "restMs">) {
-  return state.phase === PacePhase.enum.pausing && state.restMs !== null;
-}
-
-/** Where a held session moves: one that just stopped starts its rest now - not
- *  when PADE asked, since the step it finished may have outlasted the whole
- *  rest - and one the user restarted is taken over. */
-function heldPhase({
-  state,
-  isWorkingNow
-}: {
-  state: Pick<PaceState, "phase" | "restUntil" | "restMs">;
-  isWorkingNow: boolean;
-}) {
-  const unchanged = {
-    phase: state.phase,
-    restUntil: state.restUntil
-  };
-  const isPausing = state.phase === PacePhase.enum.pausing;
-  if (isPausing && isWorkingNow) {
-    return unchanged;
-  }
-
-  if (isPausing) {
-    return {
-      phase: PacePhase.enum.paused,
-      restUntil: state.restMs === null ? state.restUntil : Date.now() + state.restMs
-    };
-  }
-
-  if (isWorkingNow) {
-    return {
-      ...unchanged,
-      phase: PacePhase.enum.overridden
-    };
-  }
-
-  return unchanged;
-}
-
-/** When a paused session continues on its own - its rest's end, or the moment
- *  it has room - or null while it is still finishing its step and its rest
- *  hasn't begun. */
-function continueTime(state: Pick<PaceState, "phase" | "readyAt" | "restUntil" | "restMs">) {
-  if (isRestPending(state)) {
-    return null;
-  }
-
-  return state.restUntil ?? state.readyAt;
-}
-
-/** The status line for a stopped or resting session. */
-export function pacingNote({
-  agent,
-  state,
-  now
-}: {
-  agent: string;
-  state: Pick<PaceState, "phase" | "windowKind" | "utilization" | "pausedAt" | "readyAt" | "restUntil" | "restMs"> &
-    Partial<Pick<PaceState, "isHeld" | "continueAt">>;
-  now: number;
-}) {
-  const usage = `${windowName(state.windowKind)} usage (${formatPercent(state.utilization)})`;
-  if (state.isHeld === true) {
-    const until = spokenTime({
-      time: state.restUntil ?? state.continueAt ?? state.readyAt,
-      now
-    });
-    return `${agent} is paused until ${until} to slow its ${usage}. Its subagents are held and use nothing; it carries on by itself`;
-  }
-
-  if (state.restUntil !== null) {
-    return restNote({
-      agent,
-      state,
-      usage,
-      now
-    });
-  }
-
-  return stopNote({
-    agent,
-    state,
-    usage,
-    now
-  });
-}
-
-function restNote({
-  agent,
-  state,
-  usage,
-  now
-}: {
-  agent: string;
-  state: Pick<PaceState, "phase" | "restUntil" | "restMs">;
-  usage: string;
-  now: number;
-}) {
-  if (isRestPending(state)) {
-    const restMs = state.restMs ?? 0;
-    const minutes = Math.max(1, Math.round(restMs / MILLISECONDS_PER_MINUTE));
-    const earliestEnd = spokenTime({
-      time: now + restMs,
-      now
-    });
-    return `${agent} is finishing its step, then rests for ${MINUTES.format(minutes)} (until ${earliestEnd} at the earliest) to slow its ${usage}`;
-  }
-
-  return `${agent} is resting until ${spokenTime({
-    time: state.restUntil ?? now,
-    now
-  })} to slow its ${usage}`;
-}
-
-function stopNote({
-  agent,
-  state,
-  usage,
-  now
-}: {
-  agent: string;
-  state: Pick<PaceState, "pausedAt" | "readyAt">;
-  usage: string;
-  now: number;
-}) {
-  const pausedAt = spokenTime({
-    time: state.pausedAt,
-    now
-  });
-  const continuesAt = spokenTime({
-    time: state.readyAt,
-    now
-  });
-  return `${agent} paused at ${pausedAt} to pace its ${usage} - continues on its own around ${continuesAt}`;
-}
-
-/** The steps pacing has active on a session right now, in climbing order. */
-function activeSteps(id: string) {
-  const taken: PacingStep[] = adaptedSteps(id);
-  const state = paced.get(id);
-  if (state !== undefined && state.phase !== PacePhase.enum.overridden) {
-    taken.push(state.restUntil === null ? PacingStep.enum.stop : PacingStep.enum.rest);
-  }
-
-  return PACING_STEP_ORDER.filter(step => taken.includes(step));
-}
-
-/** How many of this window's sessions pacing is slowing right now (reactive),
- *  for the Config panel's live line. */
-export function slowedSessionCount() {
-  let count = 0;
-  for (const id of sessionIdsSource?.() ?? []) {
-    if (activeSteps(id).length > 0) {
-      count += 1;
-    }
-  }
-
-  return count;
-}
-
-/** Why a session is held, with its window as the newest reading has it - the
- *  same numbers the usage meter shows. A weekly window's back-on-pace time
- *  follows that reading too. Null when nothing holds it, or its window is no
- *  longer read. */
-function liveVerdict(id: string) {
-  const verdict = verdicts.get(id);
-  if (verdict === undefined) {
-    return null;
-  }
-
-  const window = latestAccount(verdict.agentId)?.windows.find(each => each.key === verdict.windowKey);
-  if (window === undefined) {
-    return null;
-  }
-
-  return {
-    ...verdict,
-    utilization: window.utilization
-  };
-}
-
-/** What the account-wide round asks of a session's subagents now - held tool
- *  calls, wrapping up, or no new ones - or null while it asks nothing. */
-function sessionThrottle(id: string) {
-  return throttledSessions().find(throttle => throttle.sessionId === id && isThrottling(throttle)) ?? null;
-}
-
-/** Everything a session's pacing badge shows (reactive): which steps are
- *  active, what its subagents are held to, why, what it runs now, when it
- *  reverts, and what pacing did. Null when pacing isn't touching the session -
- *  a session whose subagents alone are held still shows, so its badge offers
- *  the way out. */
-export function pacingStatus(id: string) {
-  const steps = activeSteps(id);
-  const throttle = sessionThrottle(id);
-  const isUntouched = steps.length === 0 && throttle === null;
-  if (isUntouched) {
-    return null;
-  }
-
-  const state = paced.get(id);
-  const hasRestEnd = state !== undefined && !isRestPending(state);
-  return {
-    steps,
-    throttle,
-    verdict: liveVerdict(id),
-    isStopped: state !== undefined,
-    /** Waiting at the agent's hook, which its own screen shows as working. */
-    isHeld: state?.isHeld === true,
-    /** When a paused session continues on its own. */
-    continuesAt: state === undefined ? null : continueTime(state),
-    restUntil: hasRestEnd ? state.restUntil : null,
-    revertsAt: state?.continueAt ?? null,
-    history: histories.get(id) ?? []
-  };
-}
-
-/** One window's forecast for an agent's account, for the Config panel - null
- *  until pacing has read that account (reactive). */
-export function agentForecast({ agentId, kind }: { agentId: string; kind: PacedWindowKind }) {
-  return forecasts.get(agentId)?.[kind] ?? null;
-}
-
-/** The overrides a badge offers, wired to the live pacing loop. */
-let controller: {
-  ease: (id: string) => Promise<void>;
-  skip: (id: string) => Promise<void>;
-  resume: (id: string) => Promise<void>;
-  takeOver: (id: string) => Promise<void>;
-} | null = null;
-
-/** Undo pacing's latest step on a session. */
-export async function easePacing(id: string) {
-  await controller?.ease(id);
-}
-
-/** Leave a session alone for the rest of its window, undoing every step. */
-export async function skipPacing(id: string) {
-  await controller?.skip(id);
-}
-
-/** Continue a stopped or resting session now. */
-export async function resumePacing(id: string) {
-  await controller?.resume(id);
-}
-
-/** A prompt was submitted in a session - by the user, or by a PADE flow such
- *  as a handoff: whatever pacing holds on it gives way to that turn, which
- *  keeps its slower model and effort. */
-export async function takeOverPacing(id: string) {
-  await controller?.takeOver(id);
 }
 
 /** What the app shell provides: the switch, read per scan so turning it off
@@ -889,38 +421,13 @@ export function createUsagePacing(host: PacingHost) {
     });
   }
 
-  for (const [id, state] of Object.entries(
-    readStoredJson({
-      key: pacingStorageKey(),
-      schema: PacedSessions
-    }) ?? {}
-  )) {
-    paced.set(id, state);
-  }
-
-  for (const [key, readings] of Object.entries(
-    readStoredJson({
-      key: samplesStorageKey(),
-      schema: StoredSamples
-    }) ?? {}
-  )) {
-    samples.set(key, readings);
-  }
-
-  for (const [key, readings] of Object.entries(
-    readStoredJson({
-      key: dailyReadingsStorageKey(),
-      schema: StoredSamples
-    }) ?? {}
-  )) {
-    dailyReadings.set(key, readings);
-  }
+  hydratePacing();
 
   function sessionOf(id: string) {
     return host.sessions().find(session => session.id === id);
   }
 
-  sessionIdsSource = () => host.sessions().map(session => session.id);
+  setSessionIdsSource(() => host.sessions().map(session => session.id));
 
   // A turn running, by the agent's own report or, for an agent that reports
   // nothing, by its output.
@@ -2375,7 +1882,7 @@ export function createUsagePacing(host: PacingHost) {
     timer = setTimeout(tick, POLL_MS);
   }
 
-  controller = {
+  setPacingController({
     async ease(id) {
       const session = sessionOf(id);
       if (session === undefined) {
@@ -2440,7 +1947,7 @@ export function createUsagePacing(host: PacingHost) {
     },
     resume: continueAnyway,
     takeOver
-  };
+  });
 
   return {
     /** Every session waiting on PADE or the user to continue - each agent paced
@@ -2473,8 +1980,8 @@ export function createUsagePacing(host: PacingHost) {
     dispose() {
       isDisposed = true;
       round.dispose();
-      controller = null;
-      sessionIdsSource = null;
+      setPacingController(null);
+      setSessionIdsSource(null);
       clearTimeout(timer);
       timer = undefined;
     }

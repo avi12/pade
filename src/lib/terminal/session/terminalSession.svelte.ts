@@ -17,7 +17,7 @@ import { noteComposerInput } from "@/lib/stores/session/composerDrafts.svelte";
 import { clearPendingPrompt, pendingPrompt } from "@/lib/stores/session/pendingPrompts.svelte";
 import { showToast } from "@/lib/stores/ui/toast.svelte";
 import { noteSessionPrompt, noteSessionTyping } from "@/lib/stores/usage/continuedRuns.svelte";
-import { takeOverPacing } from "@/lib/stores/usage/usagePacing.svelte";
+import { takeOverPacing } from "@/lib/stores/usage/pacing-controller";
 import { observeUsageLimitScreen } from "@/lib/stores/usage/usageResume.svelte";
 import { createSessionActivity } from "@/lib/terminal/activity/sessionActivity.svelte";
 import { createTerminalFit, Screen } from "@/lib/terminal/fit/terminalFit.svelte";
