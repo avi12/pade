@@ -5,6 +5,7 @@ import {
   AddRootOutcome,
   PathProbe,
   ProjectEntry,
+  ProjectIcon,
   RelocateProgress,
   SaveMigration,
   WorkspaceMember
@@ -22,6 +23,7 @@ interface WorkspaceRename {
 
 export const WORKSPACE_COMMANDS = {
   MEMBERS_LIST: "members_list",
+  PROJECT_ICONS: "project_icons",
   WORKSPACE_ADD_ROOT: "workspace_add_root",
   WORKSPACE_REMOVE_ROOT: "workspace_remove_root",
   WORKSPACE_PROBE_PATH: "workspace_probe_path",
@@ -49,6 +51,8 @@ export const WORKSPACE_EVENTS = {
 } as const;
 
 export interface WorkspaceCommandProtocol {
+  /** Each project's own icon at `pixels`; a project declaring none is omitted. */
+  [WORKSPACE_COMMANDS.PROJECT_ICONS]: (data: { paths: string[]; pixels: number }) => Record<string, ProjectIcon>;
   /** Confirmed members of the workspace at `root`; the root itself is first. */
   [WORKSPACE_COMMANDS.MEMBERS_LIST]: (data: { root: string }) => WorkspaceMember[];
   /** Add a root folder. `create` makes a missing path first; the outcome says
@@ -93,6 +97,7 @@ export interface WorkspaceCommandProtocol {
 }
 
 export const WORKSPACE_RESPONSE_SCHEMAS = {
+  [WORKSPACE_COMMANDS.PROJECT_ICONS]: z.record(z.string(), ProjectIcon),
   [WORKSPACE_COMMANDS.MEMBERS_LIST]: z.array(WorkspaceMember),
   [WORKSPACE_COMMANDS.WORKSPACE_ADD_ROOT]: AddRootOutcome,
   [WORKSPACE_COMMANDS.WORKSPACE_REMOVE_ROOT]: Settings,

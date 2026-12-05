@@ -11,6 +11,7 @@ import { SvelteMap } from "svelte/reactivity";
 import { Command, EventType, onMessage, sendMessage } from "@/lib/ipc/messaging";
 import { frontProject } from "@/lib/stores/workspace/active-project/frontProject.svelte";
 import { isFollowedProject, watchedProjectPaths } from "@/lib/stores/workspace/project-rows/followed-projects";
+import { refreshCachedProjectIcon } from "@/lib/stores/workspace/project-rows/projectIcons.svelte";
 import {
   createVisiblePathBatch,
   PROJECT_ROW_CACHE_LIMIT
@@ -67,6 +68,8 @@ function rearmWatch() {
 async function recount(path: string) {
   const before = JSON.stringify(projectLanguages.value(path));
   const after = JSON.stringify(await projectLanguages.refresh(path));
+  // The same change may have been to the project's own icon.
+  await refreshCachedProjectIcon(path);
   const isFollowed = isFollowedProject({
     followed: followed.paths,
     path

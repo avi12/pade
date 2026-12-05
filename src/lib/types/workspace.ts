@@ -110,3 +110,11 @@ export const RelocateProgress = z.object({
 });
 
 export type RelocateProgress = z.infer<typeof RelocateProgress>;
+
+/** A project's own icon (`project_icons`) - only ever a raster or SVG `data:`
+ *  URL, shown through `<img src>` so SVG markup never reaches the DOM. */
+export const ProjectIcon = z.object({
+  dataUrl: z.string().regex(/^data:image\/(png|jpeg|webp|x-icon|svg\+xml);base64,/)
+});
+
+export type ProjectIcon = z.infer<typeof ProjectIcon>;

@@ -1,6 +1,7 @@
 <script lang="ts">
   import Icon from "@/lib/Icon.svelte";
   import type { IconName } from "@/lib/icon-name";
+  import { observeProjectIcon, projectIcon } from "@/lib/stores/workspace/project-rows/projectIcons.svelte";
   import { observeProjectKind, projectKind } from "@/lib/stores/workspace/project-rows/projectKinds.svelte";
   import {
     observeProjectLanguages,
@@ -8,8 +9,8 @@
   } from "@/lib/stores/workspace/project-rows/projectLanguages.svelte";
   import { languageIcon, languageIconOf } from "@/lib/workspace/display/language-icon";
 
-  // A project row's language icon: the logo of the language most of its source
-  // is in (a Gradle project of Kotlin shows Kotlin, not Java). Until that count
+  // A project row's icon: the project's own (favicon, app or package icon) once
+  // it is read, else the logo of the language most of its source is in (a Gradle project of Kotlin shows Kotlin, not Java). Until that count
   // lands - and for a folder with no countable source - the project files'
   // guess stands in, then a plain folder.
   const FOLDER_ICON: IconName = "folder";
@@ -32,15 +33,32 @@
     return FOLDER_ICON;
   });
   const isLanguageKnown = $derived(Boolean(biggestLanguage ?? kind));
+  // A picture the webview can't decode gives the row back to the logo.
+  let brokenUrl = $state<string>();
+  const ownIconUrl = $derived.by(() => {
+    const url = projectIcon(path)?.dataUrl;
+    if (url === brokenUrl) {
+      return undefined;
+    }
+
+    return url;
+  });
 </script>
 
 <span
   class="project-kind-icon"
   {@attach observeProjectKind({ path })}
   {@attach observeProjectLanguages({ path })}
+  {@attach observeProjectIcon({ path })}
   aria-hidden="true"
-  data-brand={isLanguageKnown ? icon : undefined}
-><Icon name={icon} {size} /></span>
+  data-brand={isLanguageKnown && !ownIconUrl ? icon : undefined}
+>
+  {#if ownIconUrl}
+    <img alt="" height={size} onerror={() => (brokenUrl = ownIconUrl)} src={ownIconUrl} width={size} />
+  {:else}
+    <Icon name={icon} {size} />
+  {/if}
+</span>
 
 <style>
   .project-kind-icon {
@@ -54,5 +72,11 @@
     inline-size: var(--project-kind-icon-size, 20px);
     color: var(--brand-color, var(--on-surface-variant));
     font-size: var(--project-kind-icon-size, inherit);
+
+    & img {
+      object-fit: contain;
+      block-size: 1em;
+      inline-size: 1em;
+    }
   }
 </style>

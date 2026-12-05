@@ -18,6 +18,7 @@
   import { recordedConversations, refreshRecordedConversations } from "@/lib/stores/session/recordedConversations.svelte";
   import { sessionLabel } from "@/lib/stores/session/sessionLabels.svelte";
   import { invalidateProjectBranches } from "@/lib/stores/workspace/project-rows/projectBranches.svelte";
+  import { revalidateProjectIcons } from "@/lib/stores/workspace/project-rows/projectIcons.svelte";
   import { revalidateProjectKinds } from "@/lib/stores/workspace/project-rows/projectKinds.svelte";
   import { revalidateProjectLanguages } from "@/lib/stores/workspace/project-rows/projectLanguages.svelte";
   import type { AgentSession } from "@/lib/types/agent";
@@ -226,10 +227,11 @@
       return;
     }
 
-    // Looked at again: fresh ages, branches, kinds and open windows.
+    // Looked at again: fresh ages, branches, kinds, icons and open windows.
     now = Date.now();
     invalidateProjectBranches();
     revalidateProjectKinds();
+    revalidateProjectIcons();
     revalidateProjectLanguages();
     await loadOpenWindows();
   }}
