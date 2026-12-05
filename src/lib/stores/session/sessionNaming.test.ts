@@ -23,7 +23,8 @@ const mocks = vi.hoisted(() => {
   const sent: string[] = [];
   return {
     pauses,
-    sent
+    sent,
+    replyKind: "named"
   };
 });
 
@@ -45,8 +46,15 @@ vi.mock("@/lib/ipc/messaging", async importOriginal => ({
       ];
     }
 
-    mocks.pauses.push({ returnsAt: Date.UTC(2026, 9, 22) });
-    return { kind: "allowanceSpent" };
+    const isSpent = mocks.replyKind === "allowanceSpent";
+    if (isSpent) {
+      mocks.pauses.push({ returnsAt: Date.UTC(2026, 9, 22) });
+    }
+
+    return {
+      kind: mocks.replyKind,
+      name: "fix-the-build"
+    };
   })
 }));
 vi.mock("@/lib/stores/usage/pacingPause.svelte", () => ({ pacingPause: () => null }));
@@ -140,12 +148,39 @@ describe("a named session", () => {
     });
 
     expect(mocks.sent).toContain("session_generate_name");
-    mocks.pauses.length = 0;
+  });
+});
+
+describe("an unusable reply", () => {
+  it("is kept, so a reload doesn't spend another chat", async () => {
+    mocks.replyKind = "unusable";
+    setSessionStatus({
+      id: "b",
+      status: SessionStatus.enum.working
+    });
+
+    setNaming({
+      id: "b",
+      agent: "claude",
+      conversationId: "conversation",
+      isOn: true
+    });
+
+    await vi.waitFor(() =>
+      expect(savedSessionState("b").naming).toMatchObject({
+        basis: {
+          isUnusable: true
+        }
+      })
+    );
+    expect(sessionLabel("b")).toBeUndefined();
+    mocks.replyKind = "named";
   });
 });
 
 describe("Copilot's free chats used up", () => {
   it("switches naming off and shows the agent's name, keeping the choice", async () => {
+    mocks.replyKind = "allowanceSpent";
     setSessionStatus({
       id: "a",
       status: SessionStatus.enum.working

@@ -1,4 +1,5 @@
-use crate::agents::naming::sanitize;
+use crate::agents::copilot::NoReply;
+use crate::agents::naming::{named_from, sanitize, SessionName};
 
 #[test]
 fn sanitize_kebabs_a_titlecase_phrase() {
@@ -56,10 +57,12 @@ fn readable_transcript_collapses_repeated_repaint_frames() {
 }
 
 #[test]
-fn a_hebrew_name_loses_only_its_direction_controls() {
+fn a_hebrew_reply_is_a_name_without_its_direction_controls() {
     assert_eq!(
-        sanitize("\u{200f}\u{202b}תיקון התחברות\u{202c}\u{200f}").as_deref(),
-        Some("תיקון-התחברות")
+        named_from(Ok(
+            "\u{200f}\u{202b}תיקון התחברות\u{202c}\u{200f}".to_string()
+        )),
+        Some(SessionName::Named("תיקון-התחברות".to_string()))
     );
     assert_eq!(
         sanitize("\"דוח צה״ל, ג׳ון\"").as_deref(),
@@ -87,4 +90,19 @@ fn nothing_a_path_could_read_survives() {
         sanitize("..\\תיקייה/..:*?<>|x").as_deref(),
         Some("תיקייה-x")
     );
+}
+
+#[test]
+fn a_junk_reply_is_unusable_and_an_unasked_one_is_nothing() {
+    for junk in ["!!!", "\u{200f}\u{200f}", "🎉", "x"] {
+        assert_eq!(
+            named_from(Ok(junk.to_string())),
+            Some(SessionName::Unusable)
+        );
+    }
+    assert_eq!(
+        named_from(Err(NoReply::Unusable)),
+        Some(SessionName::Unusable)
+    );
+    assert_eq!(named_from(Err(NoReply::NotAsked)), None);
 }

@@ -105,4 +105,45 @@ describe("topic change", () => {
       })
     ).toBe(true);
   });
+
+  it("asks again after an unusable reply only on a new topic or by hand", () => {
+    const login = {
+      askedAt: "2026-12-05T10:00:00Z",
+      text: "תקן את שגיאת ההתחברות אחרי פקיעת הסיסמה"
+    };
+    const chart = {
+      askedAt: "2026-12-05T10:05:00Z",
+      text: "בנה גרף עמודות לדוח המכירות החודשי"
+    };
+    const first = judgeTopic({
+      prompts: [login],
+      basis: undefined,
+      label: undefined,
+      isForced: false
+    });
+    const refused = {
+      ...first.basis,
+      isUnusable: true
+    };
+
+    function judge({ prompts, isForced = false }: { prompts: UserPrompt[]; isForced?: boolean }) {
+      return judgeTopic({
+        prompts,
+        basis: refused,
+        label: undefined,
+        isForced
+      });
+    }
+
+    const unchanged = judge({ prompts: [login] });
+    expect(unchanged.isDue).toBe(false);
+    expect(unchanged.basis.isUnusable).toBe(true);
+    expect(judge({ prompts: [login, chart] }).isDue).toBe(true);
+    expect(
+      judge({
+        prompts: [login],
+        isForced: true
+      }).isDue
+    ).toBe(true);
+  });
 });

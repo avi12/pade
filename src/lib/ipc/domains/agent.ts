@@ -18,16 +18,17 @@ import { ShadowSummary } from "@/lib/usage/pacing/shadow-report/pacing-report";
 import type { PacingReport } from "@/lib/usage/pacing/shadow-report/pacing-report";
 import { z } from "@/lib/zod";
 
-export const SessionNameKind = z.enum(["named", "allowanceSpent"]);
+export const SessionNameKind = z.enum(["named", "allowanceSpent", "unusable"]);
 
-/** What asking for a session's name came to: the name, or Copilot's free chats
- *  being used up. */
+/** What asking for a session's name came to: the name, Copilot's free chats
+ *  being used up, or a chat spent on a reply no name can be made of. */
 const SessionName = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal(SessionNameKind.enum.named),
     name: z.string()
   }),
-  z.object({ kind: z.literal(SessionNameKind.enum.allowanceSpent) })
+  z.object({ kind: z.literal(SessionNameKind.enum.allowanceSpent) }),
+  z.object({ kind: z.literal(SessionNameKind.enum.unusable) })
 ]);
 
 type SessionName = z.infer<typeof SessionName>;

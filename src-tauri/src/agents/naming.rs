@@ -11,7 +11,7 @@
 //! or the day's allowance spent, nothing is renamed - no coding agent's usage is
 //! ever spent on a name.
 
-use crate::agents::copilot::{naming_pause, NamingPause};
+use crate::agents::copilot::{naming_pause, NamingPause, NoReply};
 use crate::agents::{oneshot_invocation, program};
 use crate::util::off_worker_or_default;
 use std::path::Path;
@@ -49,6 +49,9 @@ pub(crate) enum SessionName {
     Named(String),
     /// Copilot's free chats are used up: nothing is named until they come back.
     AllowanceSpent,
+    /// Copilot was asked and gave nothing a name can be made of. Asking again
+    /// about the same thing would only spend another chat.
+    Unusable,
 }
 
 /// The pause on naming while Copilot's free chats are used up, `None` when
@@ -90,13 +93,22 @@ fn session_name(transcript: &str) -> Option<SessionName> {
         return None;
     }
 
-    let name =
-        crate::agents::copilot::suggest_session_name(&readable).and_then(|raw| sanitize(&raw));
+    let reply = crate::agents::copilot::suggest_session_name(&readable);
     // A spent allowance is learnt from the very chat that is refused.
     if naming_pause().is_some() {
         return Some(SessionName::AllowanceSpent);
     }
-    name.map(SessionName::Named)
+    named_from(reply)
+}
+
+/// What a chat's reply names the session, `None` when no chat was spent and
+/// asking again later costs nothing.
+fn named_from(reply: Result<String, NoReply>) -> Option<SessionName> {
+    match reply {
+        Ok(raw) => Some(sanitize(&raw).map_or(SessionName::Unusable, SessionName::Named)),
+        Err(NoReply::Unusable) => Some(SessionName::Unusable),
+        Err(NoReply::NotAsked) => None,
+    }
 }
 
 /// Collapse a fullscreen-TUI transcript to its distinct content lines, in
@@ -177,7 +189,8 @@ fn autoname(path: &str) -> Option<String> {
     if files.is_empty() {
         return None;
     }
-    crate::agents::copilot::run_chat(&naming_prompt(&files)).and_then(|raw| sanitize(&raw))
+    let reply = crate::agents::copilot::run_chat(&naming_prompt(&files)).ok()?;
+    sanitize(&reply)
 }
 
 /// Collect up to a bounded set of the workspace's files as relative paths,

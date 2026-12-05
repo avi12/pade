@@ -66,6 +66,7 @@ fn session_summary(transcript: &str, agent: &str, links: &[String]) -> Option<St
 
     let prompt = summary_prompt(&readable, links);
     crate::agents::copilot::run_chat(&prompt)
+        .ok()
         .and_then(|raw| tidy_summary(&raw))
         .or_else(|| first_agent_reply(agent, &prompt, tidy_summary))
 }

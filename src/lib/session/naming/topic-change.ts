@@ -13,18 +13,21 @@ const MINIMUM_SUBJECT_WORDS = 4;
 const MAXIMUM_BASIS_WORDS = 300;
 
 /** What the current name stands for: the words of the requests on its topic,
- *  and the log timestamp of the last request looked at. */
+ *  and the log timestamp of the last request looked at. `isUnusable`: the last
+ *  chat gave no name, so an unnamed session waits for a new topic too. */
 export const NameBasis = z.object({
   words: z.array(z.string()),
-  seenAt: z.string()
+  seenAt: z.string(),
+  isUnusable: z.boolean().optional()
 });
 
 export type NameBasis = z.infer<typeof NameBasis>;
 
-function basisOf({ words, seenAt }: NameBasis) {
+function basisOf({ words, seenAt, isUnusable }: NameBasis) {
   return {
     words: [...new Set(words)].slice(-MAXIMUM_BASIS_WORDS),
-    seenAt
+    seenAt,
+    isUnusable
   };
 }
 
@@ -48,7 +51,8 @@ export function judgeTopic({
 }) {
   const asked = prompts ?? [];
   const seenAt = asked.at(-1)?.askedAt ?? basis?.seenAt ?? "";
-  const isUnconditional = isForced || label === undefined;
+  const isAwaitingName = label === undefined && basis?.isUnusable !== true;
+  const isUnconditional = isForced || isAwaitingName;
   // A name with no basis (kept from before one was saved) adopts what has
   // been asked so far rather than spending a chat to find one.
   if (isUnconditional || basis === undefined) {
@@ -62,7 +66,7 @@ export function judgeTopic({
   }
 
   const fresh = asked.filter(prompt => prompt.askedAt > basis.seenAt);
-  const known = [...basis.words, ...subjectWords(label)];
+  const known = [...basis.words, ...subjectWords(label ?? "")];
   for (const [i, prompt] of fresh.entries()) {
     const words = subjectWords(prompt.text);
     const isNewSubject =
@@ -92,7 +96,8 @@ export function judgeTopic({
     isDue: false,
     basis: basisOf({
       words: known,
-      seenAt
+      seenAt,
+      isUnusable: basis.isUnusable
     })
   };
 }

@@ -169,6 +169,20 @@ async function applyGeneratedName({
     return;
   }
 
+  if (reply.kind === SessionNameKind.enum.unusable) {
+    controller.basis = {
+      ...basis,
+      isUnusable: true
+    };
+    // No label changes, so this is what gets the state saved.
+    const namer = naming.get(id);
+    if (namer !== undefined) {
+      naming.set(id, { ...namer });
+    }
+
+    return;
+  }
+
   // Before the label: its change is what saves the session's state.
   controller.basis = basis;
   setSessionLabel({

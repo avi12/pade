@@ -82,37 +82,48 @@ enum ChatError {
     TokenRefused,
     /// The day's free messages are used up, until the reset the hub names.
     AllowanceSpent(Option<ResetTime>),
+    /// The chat was sent and no reply came of it.
+    Unanswered,
+    /// The chat never reached the hub.
     Failed,
+}
+
+/// Why a prompt got no reply, as far as its sender needs to know.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum NoReply {
+    /// Nothing was spent, so asking again later is free.
+    NotAsked,
+    /// A chat was spent and nothing usable came back.
+    Unusable,
 }
 
 /// Name a live session from its (cleaned) transcript via a Copilot chat. `None`
 /// on any failure so naming falls back to the agent CLI. Project naming stays
 /// with the agent CLI / heuristic (it works from a file list, not a
 /// conversation); Copilot only names live sessions.
-pub(crate) fn suggest_session_name(transcript: &str) -> Option<String> {
+pub(crate) fn suggest_session_name(transcript: &str) -> Result<String, NoReply> {
     run_chat(&session_naming_prompt(transcript))
 }
 
-/// Run one chat turn and return the reply text. `None` on any failure (no
-/// account, offline, spent allowance, malformed frames), so a caller falls back
-/// to the agent CLI. Session naming and the dashboard's summaries both ask here.
-pub(crate) fn run_chat(prompt: &str) -> Option<String> {
+/// Run one chat turn and return the reply text, or whether a failed one spent a
+/// chat. Session naming and the dashboard's summaries both ask here.
+pub(crate) fn run_chat(prompt: &str) -> Result<String, NoReply> {
     if naming_pause().is_some() {
-        return None;
+        return Err(NoReply::NotAsked);
     }
-    let token = cached_token()?;
-    match chat(HUB, &token, prompt) {
-        Ok(reply) => Some(reply),
-        Err(ChatError::AllowanceSpent(reset)) => {
+    let token = cached_token().ok_or(NoReply::NotAsked)?;
+    chat(HUB, &token, prompt).map_err(|error| match error {
+        ChatError::AllowanceSpent(reset) => {
             allowance::remember_spent(reset);
-            None
+            NoReply::NotAsked
         }
-        Err(ChatError::TokenRefused) => {
+        ChatError::TokenRefused => {
             *lock(&TOKEN) = None;
-            None
+            NoReply::NotAsked
         }
-        Err(ChatError::Failed) => None,
-    }
+        ChatError::Unanswered => NoReply::Unusable,
+        ChatError::Failed => NoReply::NotAsked,
+    })
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -254,7 +265,7 @@ fn reply_of(call: Frame) -> Result<String, ChatError> {
     }
     let is_success = item.result.and_then(|result| result.value).as_deref() == Some("Success");
     if !is_success {
-        return Err(ChatError::Failed);
+        return Err(ChatError::Unanswered);
     }
     // The chat's own answer is the last bot message that has text and isn't a
     // progress note, hint or other typed message.
@@ -266,7 +277,7 @@ fn reply_of(call: Frame) -> Result<String, ChatError> {
         .map(str::trim)
         .filter(|reply| !reply.is_empty())
         .map(str::to_string)
-        .ok_or(ChatError::Failed)
+        .ok_or(ChatError::Unanswered)
 }
 
 /// One chat against `hub`: the reply's text.
@@ -323,11 +334,11 @@ fn converse(socket: &mut Socket, id: &str, prompt: &str) -> Result<String, ChatE
             {
                 continue;
             }
-            Err(_) => return Err(ChatError::Failed),
+            Err(_) => return Err(lost(is_asked)),
         };
         let Message::Text(text) = message else {
             if matches!(message, Message::Close(_)) {
-                return Err(ChatError::Failed);
+                return Err(lost(is_asked));
             }
             continue;
         };
@@ -350,12 +361,21 @@ fn converse(socket: &mut Socket, id: &str, prompt: &str) -> Result<String, ChatE
             };
             match frame.kind {
                 Some(SIGNALR_RESULT) => return reply_of(frame),
-                Some(SIGNALR_COMPLETION | SIGNALR_CLOSE) => return Err(ChatError::Failed),
+                Some(SIGNALR_COMPLETION | SIGNALR_CLOSE) => return Err(lost(is_asked)),
                 _ => {}
             }
         }
     }
-    Err(ChatError::Failed)
+    Err(lost(is_asked))
+}
+
+/// How a conversation that ended without a result failed.
+fn lost(is_asked: bool) -> ChatError {
+    if is_asked {
+        ChatError::Unanswered
+    } else {
+        ChatError::Failed
+    }
 }
 
 #[cfg(test)]
@@ -451,7 +471,7 @@ mod tests {
     #[test]
     fn a_refused_result_is_a_failure() {
         let refused = json!({ "type": 2, "item": { "result": { "value": "Throttled" } } });
-        assert_eq!(reply_to(refused), Err(ChatError::Failed));
+        assert_eq!(reply_to(refused), Err(ChatError::Unanswered));
     }
 
     #[test]
@@ -460,7 +480,7 @@ mod tests {
             &json!([{ "author": "bot", "messageType": "Progress", "text": "Just a sec" }]),
             &json!([]),
         );
-        assert_eq!(reply_to(hints_only), Err(ChatError::Failed));
+        assert_eq!(reply_to(hints_only), Err(ChatError::Unanswered));
     }
 
     #[test]
@@ -478,6 +498,6 @@ mod tests {
 agent: found the bug in the token refresh and fixed it";
         let name = suggest_session_name(transcript);
         eprintln!("{name:?}");
-        assert!(name.is_some());
+        assert!(name.is_ok());
     }
 }

@@ -681,7 +681,7 @@ writes.
   `msalruntime.dll` for the signed-in personal Microsoft account (`copilot.rs`).
   A chat is named once, then renamed only when what the person asks changes topic
   (decided locally from the Claude, Codex or Copilot log, spending nothing; the
-  other agents keep their first name), or when ✦ is turned on by hand.
+  other agents keep their first name), or when ✦ is turned on by hand. A reply no name can be made of is not asked for again until then. Names keep any script.
   Free allowance is 50 messages a day - an open dashboard can spend it within the
   day, after which Copilot stands aside until the reset it reports (an hour when it reports none). A name is never asked of
   anything else, and with the allowance spent every AI-named session shows its
