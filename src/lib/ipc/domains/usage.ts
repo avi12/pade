@@ -26,7 +26,7 @@ export interface UsageCommandProtocol {
   [USAGE_COMMANDS.LIMIT_RESET_CLAIM]: (data: { grantId: string }) => LimitResetOutcome;
   /** Whether the user is here, and the share of the time until `until` (epoch
    *  ms) they are expected to be - or why Windows' signal isn't believed. */
-  [USAGE_COMMANDS.PRESENCE_READING]: (data: { until: number; shortestAbsence: number }) => PresenceReading;
+  [USAGE_COMMANDS.PRESENCE_READING]: (data: { until: number }) => PresenceReading;
   /** The user typed or clicked in this window. */
   [USAGE_COMMANDS.PRESENCE_USER_INPUT]: () => void;
   /** How often the user has been away (asleep, locked, inactive) since PADE

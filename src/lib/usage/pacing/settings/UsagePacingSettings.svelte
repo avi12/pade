@@ -10,7 +10,7 @@
   import { reportedPacedKinds, windowName } from "@/lib/usage/pacing/engine/usage-pace";
   import GoogleCalendarField from "@/lib/usage/pacing/settings/GoogleCalendarField.svelte";
   import PacingForecast from "@/lib/usage/pacing/settings/PacingForecast.svelte";
-  import PresenceBoostField from "@/lib/usage/pacing/settings/PresenceBoostField.svelte";
+  import PresencePlanningField from "@/lib/usage/pacing/settings/PresencePlanningField.svelte";
   import WeeklyTargetField from "@/lib/usage/pacing/settings/WeeklyTargetField.svelte";
   import { settledValue } from "@/lib/util/async/settled";
   import { untrack } from "svelte";
@@ -94,7 +94,7 @@
 
     {#if shownKinds.includes("weekly")}
       <WeeklyTargetField {agent} />
-      <PresenceBoostField {agent} />
+      <PresencePlanningField {agent} />
       <GoogleCalendarField {agent} />
     {/if}
 

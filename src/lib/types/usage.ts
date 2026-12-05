@@ -42,9 +42,6 @@ const UsageWindow = z.object({
   /** Set by PADE, never by the vendor: the share of a weekly window pacing
    *  spends by its reset, under the user's weekly target. */
   budget: z.number().optional(),
-  /** Set by PADE, never by the vendor: how much faster or slower a weekly
-   *  window may spend now (lib/usage/pacing/presence/presence-boost). */
-  presenceMultiplier: z.number().optional(),
   /** Set by PADE, never by the vendor: the absences the calendar knows ahead
    *  of this window. */
   absences: AbsencePlan.optional()

@@ -9,8 +9,6 @@ use std::time::Duration;
 
 use crate::presence::forecast::AbsenceSource;
 
-/// The share assumed of a time nothing is known about.
-pub(crate) const PRIOR_PRESENT_SHARE: f64 = 0.33;
 /// How many observed weeks an assumption weighs as much as.
 pub(crate) const PRIOR_WEIGHT: f64 = 1.0;
 
@@ -21,23 +19,20 @@ pub(crate) struct Evidence {
     pub(crate) away: f64,
 }
 
-/// How likely the user is away: the part observation shows, which grows with
-/// how much was observed and can be planned on, and the part still assumed,
-/// which can't.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct AwayShare {
-    pub(crate) learned: f64,
-    pub(crate) assumed: f64,
-}
-
 impl Evidence {
-    /// What was seen blended with the assumption by how much was seen.
-    pub(crate) fn away_share(self) -> AwayShare {
-        let weight = self.observed + PRIOR_WEIGHT;
-        AwayShare {
-            learned: self.away / weight,
-            assumed: (1.0 - PRIOR_PRESENT_SHARE) * PRIOR_WEIGHT / weight,
-        }
+    /// How much the user is believed away: what was seen away, against what was
+    /// seen at all plus one assumed observation that shows nothing - so belief
+    /// grows with how much was seen, and nothing seen is no belief.
+    pub(crate) fn believed_away(self) -> f64 {
+        self.away / (self.observed + PRIOR_WEIGHT)
+    }
+
+    /// The share at the computer as the tests read it, an unknown time counting
+    /// as mostly away so presence learned shows up against it.
+    #[cfg(test)]
+    pub(crate) fn present_share(self) -> f64 {
+        const UNKNOWN_PRESENT_SHARE: f64 = 0.33;
+        (self.observed - self.away + UNKNOWN_PRESENT_SHARE) / (self.observed + PRIOR_WEIGHT)
     }
 }
 

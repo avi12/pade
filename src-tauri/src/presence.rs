@@ -1,5 +1,5 @@
 //! Whether the person is at the computer, and how often they are at each hour of
-//! the week - what pacing's "work more while I'm away" reads.
+//! the week - what pacing's "work more while I'm here" reads.
 //!
 //! Windows decides who is present (the `user-presence` crate subscribes to its
 //! verdict and the session lock), a connected calendar adds busy times (`busy`,
@@ -84,22 +84,18 @@ impl TryFrom<f64> for Milliseconds {
     }
 }
 
-/// Whether the person is here, and the share of the time until `until` they are
-/// expected to be - or why Windows' signal is not believed - with the calendar's
-/// absences at least `shortest_absence` long up to then.
+/// Whether the person is here, or why Windows' signal is not believed, and the
+/// absences foretold up to `until`.
 #[tauri::command]
 pub(crate) fn presence_reading(
     until: Milliseconds,
-    shortest_absence: Milliseconds,
     presence: State<'_, Presence>,
 ) -> PresenceReading {
     let now = Moment::now();
     // A registry value of under a kilobyte, so the command stays synchronous.
     let history = presence.history().for_forecast(until.0, now.wall);
     let history = history.as_deref().map(|history| -> &dyn Habit { history });
-    presence
-        .tracker()
-        .reading(until.0, shortest_absence.0, history, now)
+    presence.tracker().reading(until.0, history, now)
 }
 
 /// The user typed or clicked in a PADE window.

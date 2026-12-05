@@ -2,6 +2,8 @@
 // and blind to where a forecast came from. An empty forecast leaves every
 // weight at 1, which is plain even pacing through the same arithmetic.
 //
+// One rule for every kind of absence - a meeting, a habit, or the user simply
+// away now: work is done while they are here, and spaced out while they are not.
 // Time ahead is weighed instead of counted: an hour the user is expected at the
 // computer weighs 1, an hour foretold away with full confidence weighs
 // ABSENT_RATE_SHARE, and less confidence moves it back towards 1. A weekly
@@ -14,9 +16,6 @@
 // its share, and the week's total stays where it was. `usage-pace` applies it.
 
 import type { AbsencePlan } from "@/lib/types/absence";
-
-/** A shorter calendar stretch is paced as any other time. */
-export const MINIMUM_PLANNED_ABSENCE_MS = 30 * 60_000;
 
 /** The floor, and the only number here: an absence keeps at least half the pace
  *  of the time around it. Half is where what it lends forward equals what it

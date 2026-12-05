@@ -8,7 +8,6 @@ import { ModelChoice } from "@/lib/types/agent";
 import { AddedEditor } from "@/lib/types/editor";
 import { DiffStyle, TerminalSchemeChoice, ThemeMode, ThemePalette } from "@/lib/types/theme";
 import { MAXIMUM_HANDOFF_PERCENTAGE, MINIMUM_HANDOFF_PERCENTAGE } from "@/lib/usage/context-level";
-import { PresenceBoostPercentage } from "@/lib/usage/pacing/presence/presence-boost";
 import { WeeklyTarget } from "@/lib/usage/pacing/target/weekly-target";
 import { z } from "@/lib/zod";
 
@@ -102,11 +101,10 @@ const Prefs = z.object({
    *  running weeks the choice waits out (lib/usage/pacing/target). Absent =
    *  DEFAULT_WEEKLY_TARGET_PERCENTAGE. */
   weeklyUsageTarget: WeeklyTarget.nullish(),
-  /** Pace the weekly limit faster while the user is away and slower while at
-   *  the computer (lib/usage/pacing/presence). Opt-in: off unless true. */
-  workMoreWhileAway: z.boolean().nullish(),
-  /** How much faster, in percent. Absent = DEFAULT_PRESENCE_BOOST_PERCENTAGE. */
-  presenceBoostPercentage: PresenceBoostPercentage.nullish(),
+  /** Spend the weekly limit while the user is here and space the work out
+   *  while they are away (lib/usage/pacing/engine/absence-plan). Opt-in: off
+   *  unless true. */
+  workMoreWhileHere: z.boolean().nullish(),
   /** Hide Change Feed entries the project's `.gitignore` ignores. Opt-out: on
    *  unless explicitly false; offered only where a `.gitignore` exists. */
   hideIgnoredChanges: z.boolean().nullish(),
@@ -132,8 +130,23 @@ export type Prefs = z.infer<typeof Prefs>;
  *  Auto wearing the Cyberpunk skin. */
 const LegacyCyberpunkMode = z.looseObject({ themeMode: z.literal(ThemePalette.enum.cyberpunk) });
 
-/** Prefs as stored, with a legacy Cyberpunk mode read in its two-axis shape. */
-const StoredPrefs = z.preprocess(raw => {
+/** The switch was first named for idle time. Whoever had it on keeps it on
+ *  under its present name. */
+const LegacyAwaySwitch = z.looseObject({ workMoreWhileAway: z.boolean() });
+
+function withRenamedSwitch(raw: unknown) {
+  const parsed = LegacyAwaySwitch.safeParse(raw);
+  const isLegacy = parsed.success && !("workMoreWhileHere" in parsed.data);
+  return isLegacy
+    ? {
+        ...parsed.data,
+        workMoreWhileHere: parsed.data.workMoreWhileAway
+      }
+    : raw;
+}
+
+/** The Cyberpunk mode a legacy file carries, read in its two-axis shape. */
+function withSplitCyberpunk(raw: unknown) {
   const parsed = LegacyCyberpunkMode.safeParse(raw);
   if (!parsed.success) {
     return raw;
@@ -144,7 +157,10 @@ const StoredPrefs = z.preprocess(raw => {
     themeMode: ThemeMode.enum.system,
     themePalette: ThemePalette.enum.cyberpunk
   };
-}, Prefs);
+}
+
+/** Prefs as stored, with legacy shapes read as their present ones. */
+const StoredPrefs = z.preprocess(raw => withRenamedSwitch(withSplitCyberpunk(raw)), Prefs);
 
 export const Settings = z.object({
   roots: z.array(z.string()),

@@ -9,6 +9,8 @@ const HOUR: Duration = Duration::from_hours(1);
 const START: Duration = Duration::from_hours(2_900 * 7 * 24);
 const BOOT: Duration = Duration::from_secs(1_000);
 const TOLERANCE: f64 = 1e-9;
+/// Past every event here.
+const RESET: Duration = Duration::from_hours(3);
 /// Minutes into an event, in the order a test steps through them.
 const SECOND: u32 = 2;
 const THIRD: u32 = 3;
@@ -45,7 +47,7 @@ fn with_event(signal: PresenceSignal) -> Tracker {
 
 fn is_present_at(tracker: &mut Tracker, elapsed: Duration) -> Option<bool> {
     tracker
-        .reading(START + elapsed, HOUR, None, moment(elapsed))
+        .reading(START + elapsed, None, moment(elapsed))
         .is_present
 }
 
@@ -62,8 +64,8 @@ fn the_reading_foretells_the_calendar_whatever_windows_says() {
     let mut tracker = Tracker::new(Memory::default());
     tracker.fail_registration();
     tracker.set_busy(event(), moment(Duration::ZERO));
-    let mut starts = |until: Duration, shortest: Duration| {
-        let reading = tracker.reading(START + until, shortest, None, moment(MINUTE));
+    let mut starts = |until: Duration| {
+        let reading = tracker.reading(START + until, None, moment(MINUTE));
         reading
             .forecast
             .absences
@@ -71,10 +73,29 @@ fn the_reading_foretells_the_calendar_whatever_windows_says() {
             .map(|absence| absence.start)
             .collect::<Vec<_>>()
     };
-    assert_eq!(starts(HOUR * 3, HOUR), vec![START + HOUR]);
-    // Shorter than asked for, or past the reset.
-    assert_eq!(starts(HOUR * 3, HOUR * 2).len(), 0);
-    assert_eq!(starts(HOUR, HOUR).len(), 0);
+    assert_eq!(starts(HOUR * 3), vec![START + HOUR]);
+    // Past the reset.
+    assert_eq!(starts(HOUR).len(), 0);
+}
+
+#[test]
+fn an_unforeseen_absence_is_believed_more_the_longer_it_lasts() {
+    let mut tracker = Tracker::new(Memory::default());
+    tracker.signal(PRESENT, moment(Duration::ZERO));
+    tracker.signal(INACTIVE, moment(MINUTE));
+    let mut believed = |elapsed: Duration| {
+        tracker
+            .reading(START + RESET, None, moment(elapsed))
+            .forecast
+            .absences
+            .first()
+            .map_or(0.0, |absence| absence.confidence.get())
+    };
+    let soon = believed(MINUTE * 2);
+    assert!(soon > 0.0 && soon < believed(HOUR));
+    tracker.signal(PRESENT, moment(HOUR));
+    let back = tracker.reading(START + RESET, None, moment(HOUR + MINUTE));
+    assert_eq!(back.forecast.absences.len(), 0);
 }
 
 #[test]

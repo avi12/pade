@@ -92,7 +92,6 @@ import {
 } from "@/lib/stores/usage/pacingInterrupt.svelte";
 import { createPacingLoads, forgetLoads, noteRestEnded } from "@/lib/stores/usage/pacingLoads.svelte";
 import { markJudged, recordObserved, sendPacingReport } from "@/lib/stores/usage/pacingReport.svelte";
-import { judgeBoostFit } from "@/lib/stores/usage/presence.svelte";
 import { carryOnAfterSpawnRefusals } from "@/lib/stores/usage/spawnRefusal.svelte";
 import { createAccountRound } from "@/lib/stores/usage/usageAccountRound.svelte";
 import { adaptedChoice, adaptedSteps, createUsageAdapter } from "@/lib/stores/usage/usageAdapt.svelte";
@@ -2141,8 +2140,7 @@ export function createUsagePacing(host: PacingHost) {
     return null;
   }
 
-  // Hold the account's pace against the presence boost, and say when the
-  // continued runs alone will not last.
+  // Say when the continued runs alone will not last.
   function judgeAccount({ accountKey, account }: { accountKey: string; account: AccountUsage }) {
     function rateOf(window: UsageWindow) {
       return paceOf({
@@ -2151,11 +2149,6 @@ export function createUsagePacing(host: PacingHost) {
       });
     }
 
-    judgeBoostFit({
-      accountKey,
-      account,
-      rateOf
-    });
     const { exemptLoad, totalLoad } = chargedLoad(accountKey);
     noteOvershoot({
       accountKey,

@@ -17,6 +17,9 @@ use crate::presence::habit::{Evidence, Habit, PRIOR_WEIGHT};
 const SECONDS_PER_HOUR: u64 = 3600;
 const HOURS_PER_WEEK: u64 = 7 * 24;
 const QUARTERS_PER_HOUR: u64 = 4;
+/// The finest time the habit is read at, and what one observation of the live
+/// signal spans.
+pub(crate) const SLOT: Duration = Duration::from_secs(SECONDS_PER_HOUR / QUARTERS_PER_HOUR);
 /// What a week's observations are worth a week later: half after two weeks.
 const WEEKLY_DECAY: f64 = std::f64::consts::FRAC_1_SQRT_2;
 /// The share of a calendar event assumed spent at the computer until events
@@ -187,7 +190,6 @@ impl Habit for HourBook {
 #[cfg(test)]
 mod tests {
     use crate::presence::book::*;
-    use crate::presence::habit::{AwayShare, PRIOR_PRESENT_SHARE};
 
     const HOUR: Duration = Duration::from_secs(SECONDS_PER_HOUR);
     const WEEK: Duration = Duration::from_secs(HOURS_PER_WEEK * SECONDS_PER_HOUR);
@@ -199,37 +201,33 @@ mod tests {
         EpochHour(time.as_secs() / SECONDS_PER_HOUR)
     }
 
-    fn away_share(book: &HourBook, time: Duration) -> AwayShare {
-        book.evidence(time).away_share()
+    fn believed_away(book: &HourBook, time: Duration) -> f64 {
+        book.evidence(time).believed_away()
     }
 
     fn present_share(book: &HourBook, time: Duration) -> f64 {
-        let away = away_share(book, time);
-        1.0 - away.learned - away.assumed
+        book.evidence(time).present_share()
     }
 
     #[test]
-    fn an_unknown_hour_is_all_assumption() {
-        let away = away_share(&HourBook::default(), START);
-        assert!(away.learned.abs() < TOLERANCE);
-        assert!((away.assumed - (1.0 - PRIOR_PRESENT_SHARE)).abs() < TOLERANCE);
+    fn an_unknown_hour_is_not_believed_away() {
+        assert!(believed_away(&HourBook::default(), START).abs() < TOLERANCE);
     }
 
     #[test]
-    fn learning_blends_with_the_assumption() {
+    fn presence_seen_is_never_belief_in_absence() {
         let mut book = HourBook::default();
         book.learn(hour_at(START), HOUR, true);
-        let expected = f64::midpoint(1.0, PRIOR_PRESENT_SHARE);
-        assert!((present_share(&book, START) - expected).abs() < TOLERANCE);
+        assert!(believed_away(&book, START).abs() < TOLERANCE);
     }
 
     #[test]
     fn what_was_seen_away_grows_with_how_often_it_was_seen() {
         let mut book = HourBook::default();
         book.learn(hour_at(START), HOUR, false);
-        let once = away_share(&book, START).learned;
+        let once = believed_away(&book, START);
         book.learn(hour_at(START + WEEK), HOUR, false);
-        assert!(away_share(&book, START + WEEK).learned > once);
+        assert!(believed_away(&book, START + WEEK) > once);
         assert!((once - 0.5).abs() < TOLERANCE);
     }
 

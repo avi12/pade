@@ -13,7 +13,7 @@ const RATE = 1 / HOUR_MS;
 const IN_HEADROOM_PERCENT = 93;
 
 /** A week inside the headroom, a day from its reset. */
-function headroomAccount({ multiplier }: { multiplier?: number } = {}) {
+function headroomAccount() {
   return {
     plan: "Max",
     source: "test",
@@ -25,16 +25,15 @@ function headroomAccount({ multiplier }: { multiplier?: number } = {}) {
         label: "Weekly",
         utilization: IN_HEADROOM_PERCENT,
         resetsAt: new Date(NOW + DAY_MS).toISOString(),
-        budget: 90,
-        presenceMultiplier: multiplier
+        budget: 90
       }
     ]
   };
 }
 
-function keepIn(multiplier?: number) {
+function keepInHeadroom() {
   return assessPace({
-    account: headroomAccount({ multiplier }),
+    account: headroomAccount(),
     now: NOW,
     isPaused: false,
     rateOf: () => RATE
@@ -43,7 +42,7 @@ function keepIn(multiplier?: number) {
 
 describe("inside the headroom", () => {
   it("still rests the others while the pace, continued runs included, does not fit", () => {
-    const keep = keepIn() ?? 1;
+    const keep = keepInHeadroom() ?? 1;
     expect(keep).toBeLessThan(0.95);
     const remainder = remainderKeep({
       shed: 1 - keep,
@@ -52,10 +51,6 @@ describe("inside the headroom", () => {
     });
     expect(remainder.keep).toBe(0);
     expect(remainder.isCrowdedOut).toBe(true);
-  });
-
-  it("is never overridden by the presence boost", () => {
-    expect(keepIn(1.3)).toBe(keepIn());
   });
 });
 

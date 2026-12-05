@@ -239,7 +239,7 @@
 <!-- Another window of this instance saved the chat registry: adopt its copy, so
      this rail lists the chats (and their projects) it made or forgot, and this
      window's next save builds on it rather than writing a stale copy back. The
-     user's keys and clicks are what "work more while I'm away" holds Windows'
+     user's keys and clicks are what "work more while I'm here" holds Windows'
      "away" verdict against -->
 <svelte:window
   onkeydowncapture={noteUserInput}

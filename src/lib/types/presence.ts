@@ -15,10 +15,7 @@ export const PresenceReading = z.object({
   /** Why Windows' signal is not used right now. */
   distrust: PresenceDistrust.nullable(),
   /** The absences foretold up to the asked reset. */
-  absences: AbsencePlan,
-  /** The share of the rest of that time the user is assumed away without it
-   *  being foreseeable. */
-  unplannedAwayShare: z.number().min(0).max(1)
+  absences: AbsencePlan
 });
 
 export type PresenceReading = z.infer<typeof PresenceReading>;

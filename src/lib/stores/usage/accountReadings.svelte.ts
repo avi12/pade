@@ -9,7 +9,7 @@ import { SvelteMap } from "svelte/reactivity";
 import { Command, sendMessage } from "@/lib/ipc/messaging";
 import { sendSettingsMessage } from "@/lib/settings/settings-requests";
 import { prefs } from "@/lib/settings/settings.svelte";
-import { boostedByPresence, refreshPresence } from "@/lib/stores/usage/presence.svelte";
+import { refreshPresence, withForecast } from "@/lib/stores/usage/presence.svelte";
 import type { AccountUsage } from "@/lib/types/usage";
 import { decideWeeklyTarget, withWeeklyBudgets } from "@/lib/usage/pacing/target/weekly-target";
 import type { WeeklyTarget } from "@/lib/usage/pacing/target/weekly-target";
@@ -68,8 +68,8 @@ export async function fetchAccountReading({
   };
 }
 
-/** Ask for presence afresh over the newest reading - for the moment the boost
- *  is switched on. */
+/** Ask for presence afresh over the newest reading - for the moment the switch
+ *  is turned on. */
 export async function rereadPresence(agent: string) {
   const account = latest.get(agent);
   if (account !== undefined) {
@@ -95,7 +95,7 @@ export function latestAccount(agent: string) {
         account
       })
     : account;
-  return boostedByPresence({
+  return withForecast({
     agent,
     account: budgeted
   });

@@ -11,19 +11,12 @@
 //     may spend  = affordable + allowance / payout time
 //     keep       = may spend / pace
 //
-// With "work more while I'm away" on, a weekly window's may spend is multiplied
-// by its presence multiplier (`presence/presence-boost`): above 1 while the user
-// is away, below it while here - never in the last stretch before the reset or
-// once rationed, and never so fast that what is left of the budget would be
-// gone within one payout time.
-//
 // A window carries what is foretold of its time ahead (`absence-plan`), empty
 // when nothing is. The weekly one spreads what is left over weighed time, an
 // absent hour weighing less than 1, so the time before an absence runs faster
 // and the absence goes on steadily; its even spend follows the same weights. As
-// far as an absence is believed, a moment in it pays out no burst allowance and
-// takes no presence boost, and the weekly window never spends into what the
-// absences ahead keep.
+// far as an absence is believed, a moment in it pays out no burst allowance, and
+// the weekly window never spends into what the absences ahead keep.
 //
 // The budget is the whole of a session window, but the weekly one keeps a
 // headroom spare: its even spend climbs to the user's weekly target (90% unless
@@ -351,8 +344,6 @@ function pacedWindow({ window, now }: { window: UsageWindow; now: number }) {
         kind,
         resetAt,
         budget: window.budget ?? PACED_BUDGET_PERCENTAGE[kind],
-        // Presence only ever moves a weekly window (`presence/presence-boost`).
-        multiplier: kind === PacedWindowKind.enum.weekly ? (window.presenceMultiplier ?? 1) : 1,
         absences: window.absences
       }
     : null;
@@ -429,119 +420,17 @@ function maySpendAt({ paced, used, rate, at }: { paced: PacedWindow; used: numbe
     return maySpend;
   }
 
-  // The presence boost never goes so fast that what is left of the budget
-  // would be gone within one payout time, and adds nothing inside the headroom,
-  // where only a pace that fits goes unslowed. The landing rate is no ceiling
-  // for it: a fresh burst allowance is already above that.
-  // The boost answers idle nobody foresaw, so a foretold absence takes it only
-  // as far as it is doubted.
-  const unforeseen = 1 + (paced.multiplier - 1) * (1 - confidence);
-  const multiplier = used < budget ? unforeseen : Math.min(1, unforeseen);
-  const ceiling = unspent / (PAYOUT_SHARE * length);
-  const boosted = Math.min(maySpend * multiplier, Math.max(maySpend, ceiling));
-  // What the absences ahead keep, at the floor of an even spread, is not spent
-  // before them: that is what guarantees they never stop.
-  const kept = ABSENT_RATE_SHARE * (budget / length) * absentTime(ahead);
-  return kept > 0 ? Math.min(boosted, Math.max(0, unspent - kept) / (PAYOUT_SHARE * length)) : boosted;
-}
-
-/** What a window lets its account spend now, presence aside, in percent per
- *  millisecond - null once it paces no one. */
-export function maySpendOf({ window, rate, now }: { window: UsageWindow; rate: number; now: number }) {
-  const paced = pacedWindow({
-    window: {
-      ...window,
-      presenceMultiplier: undefined,
-      absences: undefined
-    },
-    now
-  });
-  return paced === null
-    ? null
-    : maySpendAt({
-        paced,
-        used: window.utilization,
-        rate,
-        at: now
-      });
-}
-
-/** Why a window takes no presence multiplier. */
-export const BoostBar = {
-  LAST_STRETCH: "lastStretch",
-  RATIONED: "rationed",
-  HEADROOM: "headroom"
-} as const;
-
-export type BoostBar = (typeof BoostBar)[keyof typeof BoostBar];
-
-function barred(bar: BoostBar) {
-  return {
-    bar,
-    multiplier: 1
-  };
-}
-
-/** What a window's presence multiplier really does to what it may spend now:
- *  the factor, or why none applies. With no measured `rate`, only the last
- *  stretch by time is known. */
-export function presenceEffect({ window, rate, now }: { window: UsageWindow; rate: number | null; now: number }) {
-  const paced = pacedWindow({
-    window: {
-      ...window,
-      absences: undefined
-    },
-    now
-  });
-  const isLastStretch =
-    paced === null ||
-    (rate === null
-      ? paced.resetAt - now <= PAYOUT_SHARE * WINDOW_MS[paced.kind]
-      : isFinalStretch({
-          paced,
-          rate,
-          now
-        }));
-  if (paced === null || isLastStretch) {
-    return barred(BoostBar.LAST_STRETCH);
-  }
-
-  if (isRationedBudget(paced)) {
-    return barred(BoostBar.RATIONED);
-  }
-
-  const isFasterInHeadroom = window.utilization >= paced.budget && paced.multiplier > 1;
-  if (isFasterInHeadroom) {
-    return barred(BoostBar.HEADROOM);
-  }
-
-  if (rate === null) {
-    return {
-      bar: null,
-      multiplier: paced.multiplier
-    };
-  }
-
-  const check = {
-    used: window.utilization,
-    rate,
-    at: now
-  };
-  const plain = maySpendAt({
-    ...check,
-    paced: {
-      ...paced,
-      multiplier: 1
-    }
-  });
-  const applied = maySpendAt({
-    ...check,
-    paced
-  });
-  return {
-    bar: null,
-    multiplier: plain > 0 ? applied / plain : 1
-  };
+  // What is foretold after the moment under way keeps the floor's share of an
+  // even spread of what is left, and the burst allowance never spends into it:
+  // that is what guarantees an absence ahead still has something to work with.
+  const kept =
+    ABSENT_RATE_SHARE *
+    (unspent / left) *
+    absentTime({
+      ...ahead,
+      plan: weekly?.filter(absence => absence.start > at)
+    });
+  return kept > 0 ? Math.min(maySpend, (unspent - kept) / (PAYOUT_SHARE * length)) : maySpend;
 }
 
 /** The share of its spend at `rate` a window lets its account keep now: 1 is
