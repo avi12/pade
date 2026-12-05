@@ -124,6 +124,31 @@ The manifest goes last: an unpackaged copy sees a release only once it is on
 A patch release (`0.0.x`) is the default; a minor bump marks a release with a
 new feature users would notice.
 
+A failed step stops the release. After a successful one, old builds are pruned.
+
+## Build storage
+
+`node scripts/prune-builds.mjs [--dry-run]` removes what no build or agent will
+use again. It works on the main checkout from any worktree:
+
+- build units past the newest two of their kind, old incremental builds and
+  folders an older cargo wrote, in `src-tauri/target` and the shared
+  `target/worktree-check`;
+- agent worktrees that are unlocked, idle for a day, clean (untracked and
+  unknown ignored files included) and fully in `origin/main`, with their
+  `worktree-*` branches; the build dir of an idle unfinished one; folders a
+  removal left half done, when git already has every file in them.
+
+It holds cargo's own lock while it deletes (a profile being built is skipped),
+never follows a junction and skips locked files. `bun run app` runs the builds
+half first, for at most a few seconds; a release runs all of it.
+
+Worktrees under `.claude/worktrees` build into `target/worktree-check` through a
+`.cargo/config.toml` the script writes there, so they also wait for each other.
+The tracked `.cargo/config.toml` makes a build from another checkout recompile
+the workspace crates instead of reusing them. A release always builds into its
+own checkout's `src-tauri/target`.
+
 ## How installed copies update
 
 A packaged PADE updates through Windows: the `PADE.appinstaller` feed it was

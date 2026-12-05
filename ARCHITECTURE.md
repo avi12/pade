@@ -1859,4 +1859,9 @@ Above the unit layer, `bun run test:e2e` (`scripts/smoke.mjs`) is a focused
 boot-and-render gate over the real app via the WebView2 CDP port - see the
 script's header for its deliberate scope limits and current scenarios.
 
+Build storage is pruned by `scripts/prune-builds.mjs`, run by `bun run app`
+(builds only) and after a release, over one module per concern in
+`scripts/prune-builds/` (`layout`, `cargo-artifacts`, `cargo-lock`, `sweep`,
+`worktrees`, `orphans`, `share-target`).
+
 The release pipeline (`bun run release`, `docs/releasing.md`) is `scripts/release.mjs`, a thin entry that sequences one module per stage under `scripts/release-pipeline/` (`environment`, `version`, `signing`, `build`, `msix`, `release-files`, `github`, `update-manifest`); the directory is deliberately not named `release/`, which `.gitignore` excludes as the output folder.

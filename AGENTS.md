@@ -438,6 +438,18 @@ under `src-tauri/` except what `src-tauri/.taurignore` lists: `Cargo.toml`
 and `Cargo.lock`, so a release's version bump leaves the app running. After
 changing a dependency, restart `bun run app` by hand.
 
+### Build dirs
+
+The main checkout builds into `src-tauri/target`; agent worktrees under
+`.claude/worktrees` share `src-tauri/target/worktree-check`, so paths below
+(`target/release/pade.exe`) are there for them. `bun run app` and releases prune
+old builds by themselves; `node scripts/prune-builds.mjs --dry-run` shows what a
+full prune would remove (`docs/releasing.md`). A new workspace crate needs the
+`option_env!("PADE_CHECKOUT")` line the others have (`.cargo/config.toml`).
+
+Dev builds keep line tables for our crates and no debug info for dependencies;
+set `CARGO_PROFILE_DEV_DEBUG=full` to step through with a debugger.
+
 ### Build the frontend only
 
 ```powershell
