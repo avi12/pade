@@ -2,6 +2,7 @@
   import { windowFacts } from "@/lib/dashboard/agent-board";
   import type { BoardWindow } from "@/lib/dashboard/agent-board";
   import Icon from "@/lib/Icon.svelte";
+  import ProjectKindIcon from "@/lib/workspace/display/ProjectKindIcon.svelte";
   import AgentRow from "@/panels/dashboard/AgentRow.svelte";
   import ChangedFiles from "@/panels/dashboard/ChangedFiles.svelte";
 
@@ -16,7 +17,7 @@
 
 <section class="card">
   <button class="title card-label" data-tooltip={board.project} onclick={() => onfocus()} type="button">
-    <Icon name="folder" size={15} />
+    <ProjectKindIcon path={board.project} />
     <span class="project">{board.projectLabel}</span>
     <Icon name="external" size={13} />
   </button>
@@ -60,6 +61,7 @@
     font-size: 0.875rem;
     text-align: start;
     cursor: pointer;
+    --project-kind-icon-size: 1rem;
 
     &:hover,
     &:focus-visible {

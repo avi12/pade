@@ -8,6 +8,7 @@
   import { collapseRow, expandRow } from "@/lib/ui/motion";
   import { displayName } from "@/lib/util/paths";
   import { nameError } from "@/lib/validate";
+  import ProjectKindIcon from "@/lib/workspace/display/ProjectKindIcon.svelte";
   import RootedName from "@/lib/workspace/display/RootedName.svelte";
   import HomeProjectMenu from "@/panels/picker/home-menu/HomeProjectMenu.svelte";
   import {
@@ -232,7 +233,11 @@
               popovertarget={PROJECT_MENU_ID}
               type="button"
             >
-              <Icon name="folder" size={15} />
+              {#if selectedPath}
+                <ProjectKindIcon path={selectedPath} />
+              {:else}
+                <Icon name="folder" size={15} />
+              {/if}
               <span class="current">
                 <RootedName name={trigger.name} prefix={trigger.prefix} />
               </span>
@@ -360,6 +365,7 @@
     padding-block: var(--field-padding-block);
     padding-inline: var(--field-padding-inline);
     transition: border-color 150ms var(--ease);
+    --project-kind-icon-size: 1rem;
 
     &:disabled {
       opacity: 0.6;

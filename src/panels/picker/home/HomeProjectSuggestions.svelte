@@ -1,7 +1,7 @@
 <script lang="ts">
-  import Icon from "@/lib/Icon.svelte";
   import { popoverOpenWhen } from "@/lib/ui/popover-open";
   import { isTemporaryWorkspace, projectRootPrefix } from "@/lib/util/paths";
+  import ProjectKindIcon from "@/lib/workspace/display/ProjectKindIcon.svelte";
   import RootedName from "@/lib/workspace/display/RootedName.svelte";
   import TempBadge from "@/lib/workspace/display/TempBadge.svelte";
   import type { ProjectOption } from "@/panels/picker/home/project-suggestions";
@@ -46,7 +46,7 @@
           role="option"
           type="button"
         >
-          <Icon name="folder" size={15} />
+          <ProjectKindIcon path={project.path} />
           <span class="typeahead-text">
             <RootedName name={project.name} prefix={projectRootPrefix(project.path)} />
           </span>
@@ -61,6 +61,8 @@
 
 <style>
   ul {
+    --project-kind-icon-size: 1rem;
+
     display: flex;
     flex-direction: column;
     gap: 2px;
