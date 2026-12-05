@@ -136,8 +136,8 @@ Reuse existing modules: `usage_pace`, `load_shedding`, `account_round`, `subagen
 
 ## Shadow comparison and summary (as built)
 
-- The engine ports neither the presence boost nor the spacing of work over a calendar event
-  (`engine/event-spacing`), so its decisions differ from the TypeScript's while either acts. The TypeScript is
+- The engine ports neither the presence boost nor the planning around foretold absences
+  (`engine/absence-plan`), so its decisions differ from the TypeScript's while either acts. The TypeScript is
   authoritative; the golden fixtures cover neither.
 - `Decision::RestoreChoice` (back on the user's own model and effort) and `Decision::Throttle` have no `ObservedKind`:
   the TypeScript records nothing for them, so neither is compared.
