@@ -14,7 +14,8 @@
 // With "work more while I'm away" on, a weekly window's may spend is multiplied
 // by its presence multiplier (`presence/presence-boost`): above 1 while the user
 // is away, below it while here - never in the last stretch before the reset or
-// once rationed, and never past what lands on the limit.
+// once rationed, and never so fast that what is left of the budget would be
+// gone within one payout time.
 //
 // The budget is the whole of a session window, but the weekly one keeps a
 // headroom spare: its even spend climbs to the user's weekly target (90% unless
@@ -395,10 +396,13 @@ function maySpendAt({ paced, used, rate, at }: { paced: PacedWindow; used: numbe
     return maySpend;
   }
 
-  // The presence boost never adds spend past what lands on the limit, and none
-  // at all inside the headroom, where only a pace that fits goes unslowed.
+  // The presence boost never goes so fast that what is left of the budget
+  // would be gone within one payout time, and adds nothing inside the headroom,
+  // where only a pace that fits goes unslowed. The landing rate is no ceiling
+  // for it: a fresh burst allowance is already above that.
   const multiplier = used < budget ? paced.multiplier : Math.min(1, paced.multiplier);
-  return Math.min(maySpend * multiplier, Math.max(maySpend, landing));
+  const ceiling = Math.max(0, budget - used) / (PAYOUT_SHARE * length);
+  return Math.min(maySpend * multiplier, Math.max(maySpend, ceiling));
 }
 
 /** What a window lets its account spend now, presence aside, in percent per

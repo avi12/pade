@@ -439,8 +439,9 @@ writes.
   `(1 + boost * away now) / (1 + boost * share of the rest of the window you
   are expected away)` times as much, so it runs faster while you are away
   (Windows says inactive, or the session is locked), slower while you are at
-  the computer, and the week's total and target stay put. Never past what lands
-  on the limit, never faster inside the headroom, never in the last stretch
+  the computer, and the week's total and target stay put. Never so fast that what
+  is left of the target would be gone within eight hours, never faster inside the
+  headroom, never in the last stretch
   before a reset or on a rationed week - the card shows a percentage only while
   one applies. While the measured pace is past even the boosted allowance the
   boost is off (multiplier 1) until the pace fits the plain allowance again. Presence is Windows' own verdict

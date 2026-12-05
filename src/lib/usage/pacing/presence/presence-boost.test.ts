@@ -258,6 +258,21 @@ describe("pacing under the presence boost", () => {
     }
   });
 
+  it("applies in full with the burst allowance untouched", () => {
+    const onPace = {
+      utilization: 45,
+      resetsIn: 3.5 * DAY_MS
+    };
+    const plain = keepOf({ window: usageWindow(onPace) }) ?? 0;
+    const boosted = keepOf({
+      window: usageWindow({
+        ...onPace,
+        multiplier: 1.1
+      })
+    });
+    expect(boosted).toBeCloseTo(plain * 1.1);
+  });
+
   it("changes nothing for a 5-hour window, a rationed week or the last stretch", () => {
     const untouched = [
       {
