@@ -1,8 +1,12 @@
-//! The one place the sources of "when is the user away" are merged: the
-//! calendar's busy stretches, which are known, otherwise the habit of the week
-//! from whichever sources of it there are (`habit` combines them), and what the
-//! live signal says of the moment. Each absence carries how much it is
-//! believed. A source that is missing or distrusted just contributes nothing.
+//! The one place the sources of "when is the user away" are merged. Each source
+//! says here, away with a confidence, or nothing, and they are asked in one
+//! order: the checks Windows Update makes, use of PADE, Windows' presence of
+//! this session, the calendar, then the habit of the week (`habit` combines its
+//! sources). The first with an opinion decides. The first three read the moment
+//! and the last two foretell any time; within each kind a later source only
+//! stands in for a silent earlier one, and when the moment and the foretelling
+//! agree on away, the belief is stronger than either. A source that is missing,
+//! failing or distrusted says nothing.
 
 use std::time::Duration;
 
@@ -44,16 +48,66 @@ pub(crate) struct Absence {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct Forecast {
+    /// `None` while nothing says whether the user is here.
+    pub(crate) is_present: Option<bool>,
     /// In order, none overlapping.
     pub(crate) absences: Vec<Absence>,
 }
 
-/// What is known of the user right now.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Live {
-    Present,
-    Away { lasted: Duration },
+/// One source's belief that the user is away.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Away {
+    pub(crate) confidence: Fraction,
+    pub(crate) source: AbsenceSource,
+}
+
+/// What a source says of a time; one with nothing to say is `None`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Opinion {
+    Here,
+    Away(Away),
+}
+
+impl Opinion {
+    /// What the moment says once the user has been away for `lasted`: believed
+    /// the more the longer, one slot of it counting as one observation - so a
+    /// short break barely changes anything, and nothing is guessed about when
+    /// it ends.
+    pub(crate) fn away_for(lasted: Duration) -> Self {
+        let slots = lasted.as_secs_f64() / SLOT.as_secs_f64();
+        let seen = Evidence {
+            observed: slots,
+            away: slots,
+        };
+        Self::Away(Away {
+            confidence: Fraction::new(seen.believed_away()),
+            source: AbsenceSource::Live,
+        })
+    }
+}
+
+/// The first of the sources, in their order, with something to say.
+pub(crate) fn first_opinion(sources: impl IntoIterator<Item = Option<Opinion>>) -> Option<Opinion> {
+    sources.into_iter().flatten().next()
+}
+
+/// The moment against what was foretold of it. The moment decides; a foretold
+/// absence it agrees with only makes the belief stronger, and gives it its name.
+fn resolve(live: Option<Opinion>, foretold: Option<Away>) -> Option<Opinion> {
+    let Some(live) = live else {
+        return foretold.map(Opinion::Away);
+    };
+    let (Opinion::Away(seen), Some(foretold)) = (live, foretold) else {
+        return Some(live);
+    };
+
+    let believed = foretold.confidence.get();
+    Some(Opinion::Away(Away {
+        confidence: Fraction::new(believed + (1.0 - believed) * seen.confidence.get()),
+        source: foretold.source,
+    }))
 }
 
 /// What each source has to say; an absent one is empty.
@@ -64,7 +118,8 @@ pub(crate) struct Sources<'source> {
     pub(crate) event_present_share: f64,
     /// The sources of the weekly habit there are.
     pub(crate) habits: &'source [&'source dyn Habit],
-    pub(crate) live: Option<Live>,
+    /// What the moment says.
+    pub(crate) live: Option<Opinion>,
 }
 
 /// The parts of `from..until` the calendar leaves free.
@@ -89,51 +144,48 @@ fn is_under_way(absence: &Absence, now: Duration) -> bool {
     absence.start <= now && now < absence.end
 }
 
-/// Let the live signal speak of the moment. Present, whatever is under way is
-/// not happening. Away, the next slot is believed away the more the longer it
-/// has lasted, one slot of it counting as one observation - so a short break
-/// barely changes anything, and nothing is guessed about when it ends.
-fn correct(absences: &mut Vec<Absence>, live: Live, now: Duration) {
+/// Let the moment speak. Here, whatever is under way is not happening; away, it
+/// is believed for the next slot only; silent, what was foretold stands.
+/// Returns whether the user is here, as far as anything says.
+fn correct(absences: &mut Vec<Absence>, live: Option<Opinion>, now: Duration) -> Option<bool> {
     let current = absences
         .iter()
         .position(|absence| is_under_way(absence, now));
-    let foretold = current.map(|index| absences.remove(index));
-    let Live::Away { lasted } = live else {
-        return;
+    let foretold = current.and_then(|index| absences.get(index).copied());
+    let believed = foretold.map(|absence| Away {
+        confidence: absence.confidence,
+        source: absence.source,
+    });
+    let verdict = resolve(live, believed);
+    let is_here = verdict.map(|opinion| opinion == Opinion::Here);
+    if live.is_none() {
+        return is_here;
+    }
+
+    if let Some(index) = current {
+        absences.remove(index);
+    }
+    let Some(Opinion::Away(away)) = verdict else {
+        return is_here;
     };
 
-    let slots = lasted.as_secs_f64() / SLOT.as_secs_f64();
-    let seen = Evidence {
-        observed: slots,
-        away: slots,
-    }
-    .believed_away();
     let next_start = absences
         .iter()
         .map(|absence| absence.start)
         .filter(|&start| start > now)
         .min();
     let slot_end = now.saturating_add(SLOT);
-    let (believed, source, end) = match foretold {
-        Some(absence) => (
-            absence.confidence.get(),
-            absence.source,
-            absence.end.min(slot_end),
-        ),
-        None => (
-            0.0,
-            AbsenceSource::Live,
-            next_start.map_or(slot_end, |start| start.min(slot_end)),
-        ),
+    let end = match foretold {
+        Some(absence) => absence.end.min(slot_end),
+        None => next_start.map_or(slot_end, |start| start.min(slot_end)),
     };
-    let confidence = Fraction::new(believed + (1.0 - believed) * seen);
-    let is_believed = confidence.get() > 0.0;
+    let is_believed = away.confidence.get() > 0.0;
     if is_believed {
         absences.push(Absence {
             start: now,
             end,
-            confidence,
-            source,
+            confidence: away.confidence,
+            source: away.source,
         });
     }
     let rest = foretold.filter(|absence| absence.end > end);
@@ -144,6 +196,7 @@ fn correct(absences: &mut Vec<Absence>, live: Live, now: Duration) {
         });
     }
     absences.sort_by_key(|absence| absence.start);
+    is_here
 }
 
 /// Add `next`, as part of the last absence when it only carries that one on.
@@ -162,7 +215,7 @@ fn push_joined(absences: &mut Vec<Absence>, next: Absence) {
 
 /// Merge the sources over the time from `from`, which is now, to `until`.
 /// Within a calendar stretch the calendar speaks; elsewhere the habit does; the
-/// live signal has the last word on the moment.
+/// moment is resolved against whichever spoke of it.
 pub(crate) fn forecast(sources: Sources<'_>, from: Duration, until: Duration) -> Forecast {
     let until = until.min(from.saturating_add(LONGEST_LOOK_AHEAD));
     let event_away = Fraction::new(1.0 - sources.event_present_share);
@@ -196,10 +249,11 @@ pub(crate) fn forecast(sources: Sources<'_>, from: Duration, until: Duration) ->
     }
 
     absences.sort_by_key(|absence| absence.start);
-    if let Some(live) = sources.live {
-        correct(&mut absences, live, from);
+    let is_present = correct(&mut absences, sources.live, from);
+    Forecast {
+        is_present,
+        absences,
     }
-    Forecast { absences }
 }
 
 #[cfg(test)]

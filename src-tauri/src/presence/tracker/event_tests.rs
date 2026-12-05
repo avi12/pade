@@ -15,7 +15,6 @@ const RESET: Duration = Duration::from_hours(3);
 const SECOND: u32 = 2;
 const THIRD: u32 = 3;
 const FOURTH: u32 = 4;
-const FIFTH: u32 = 5;
 const SIXTH: u32 = 6;
 /// One hour here over two observed and the one assumed away.
 const ONE_OF_THREE_HOURS: f64 = 1.0 / 3.0;
@@ -48,15 +47,104 @@ fn with_event(signal: PresenceSignal) -> Tracker {
 fn is_present_at(tracker: &mut Tracker, elapsed: Duration) -> Option<bool> {
     tracker
         .reading(START + elapsed, None, moment(elapsed))
+        .forecast
         .is_present
 }
 
 #[test]
-fn an_event_is_away_whatever_windows_says_and_windows_decides_around_it() {
+fn windows_saying_here_beats_the_event_under_way() {
     let mut tracker = with_event(PRESENT);
-    assert_eq!(is_present_at(&mut tracker, MINUTE), Some(true));
+    let reading = tracker.reading(START + RESET, None, moment(HOUR + MINUTE));
+    assert_eq!(reading.forecast.is_present, Some(true));
+    assert_eq!(reading.forecast.absences.len(), 0);
+}
+
+#[test]
+fn an_event_ahead_is_foretold_while_windows_says_here() {
+    let mut tracker = with_event(PRESENT);
+    let reading = tracker.reading(START + RESET, None, moment(MINUTE));
+    let starts: Vec<_> = reading
+        .forecast
+        .absences
+        .iter()
+        .map(|absence| absence.start)
+        .collect();
+    assert_eq!(starts, vec![START + HOUR]);
+}
+
+#[test]
+fn windows_away_in_an_event_is_away() {
+    let mut tracker = with_event(INACTIVE);
     assert_eq!(is_present_at(&mut tracker, HOUR + MINUTE), Some(false));
+}
+
+#[test]
+fn a_locked_pc_is_away_whatever_else_says() {
+    let mut tracker = with_event(PRESENT);
+    tracker.signal(PresenceSignal::Lock(SessionLock::Locked), moment(HOUR));
+    tracker.note_activity_signs(true, moment(HOUR + MINUTE));
+    assert_eq!(is_present_at(&mut tracker, HOUR + MINUTE), Some(false));
+}
+
+#[test]
+fn a_locked_pc_is_away_even_while_the_signal_is_untrusted() {
+    let mut tracker = Tracker::new(Memory::default());
+    tracker.fail_registration();
+    tracker.signal(
+        PresenceSignal::Lock(SessionLock::Locked),
+        moment(Duration::ZERO),
+    );
+    assert_eq!(is_present_at(&mut tracker, MINUTE), Some(false));
+}
+
+#[test]
+fn an_activity_sign_means_here_in_an_event_and_past_its_end() {
+    let mut tracker = with_event(INACTIVE);
+    for elapsed in [HOUR + MINUTE, HOUR * 2 + MINUTE] {
+        tracker.note_activity_signs(true, moment(elapsed));
+        let reading = tracker.reading(START + RESET, None, moment(elapsed));
+        assert_eq!(reading.forecast.is_present, Some(true));
+        assert_eq!(reading.forecast.absences.len(), 0);
+    }
+}
+
+#[test]
+fn leaving_after_a_call_starts_from_nothing_and_returning_drops_it() {
+    let mut tracker = Tracker::new(Memory::default());
+    tracker.signal(INACTIVE, moment(Duration::ZERO));
+    tracker.note_activity_signs(true, moment(MINUTE));
+    tracker.note_activity_signs(false, moment(HOUR));
+    let mut believed = |elapsed: Duration| {
+        let reading = tracker.reading(START + RESET, None, moment(elapsed));
+        let first = reading.forecast.absences.first();
+        first.map_or(0.0, |absence| absence.confidence.get())
+    };
+    assert!(believed(HOUR).abs() < TOLERANCE);
+    let soon = believed(HOUR + MINUTE);
+    assert!(soon > 0.0 && soon < believed(HOUR + MINUTE * SIXTH));
+    tracker.signal(PRESENT, moment(HOUR * 2));
     assert_eq!(is_present_at(&mut tracker, HOUR * 2), Some(true));
+}
+
+#[test]
+fn the_whole_pcs_presence_counts_once_it_has_been_seen_to_change() {
+    const MACHINE_PRESENT: PresenceSignal = PresenceSignal::MachineActivity(UserActivity::Present);
+    let mut tracker = Tracker::new(Memory::default());
+    tracker.signal(INACTIVE, moment(Duration::ZERO));
+    tracker.signal(MACHINE_PRESENT, moment(Duration::ZERO));
+    assert_eq!(is_present_at(&mut tracker, MINUTE), Some(false));
+    let machine_inactive = PresenceSignal::MachineActivity(UserActivity::Inactive);
+    tracker.signal(machine_inactive, moment(MINUTE));
+    tracker.signal(MACHINE_PRESENT, moment(MINUTE));
+    assert_eq!(is_present_at(&mut tracker, MINUTE), Some(true));
+}
+
+#[test]
+fn an_untrusted_signal_leaves_activity_signs_unheard() {
+    let mut tracker = Tracker::new(Memory::default());
+    tracker.fail_registration();
+    tracker.note_activity_signs(true, moment(MINUTE));
+    assert_eq!(is_present_at(&mut tracker, MINUTE), None);
 }
 
 #[test]
@@ -110,7 +198,7 @@ fn an_event_is_away_while_the_signal_is_untrusted() {
 
 #[test]
 fn input_during_an_event_means_here_until_windows_says_inactive() {
-    let mut tracker = with_event(PRESENT);
+    let mut tracker = with_event(INACTIVE);
     tracker.note_input(moment(HOUR + MINUTE));
     assert_eq!(
         is_present_at(&mut tracker, HOUR + MINUTE * SECOND),
@@ -121,16 +209,11 @@ fn input_during_an_event_means_here_until_windows_says_inactive() {
         is_present_at(&mut tracker, HOUR + MINUTE * FOURTH),
         Some(false)
     );
-    tracker.signal(PRESENT, moment(HOUR + MINUTE * FIFTH));
-    assert_eq!(
-        is_present_at(&mut tracker, HOUR + MINUTE * SIXTH),
-        Some(false)
-    );
 }
 
 #[test]
 fn input_before_an_event_says_nothing_about_it() {
-    let mut tracker = with_event(PRESENT);
+    let mut tracker = with_event(INACTIVE);
     tracker.note_input(moment(MINUTE));
     assert_eq!(is_present_at(&mut tracker, HOUR + MINUTE), Some(false));
 }

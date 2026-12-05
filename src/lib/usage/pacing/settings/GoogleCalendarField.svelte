@@ -130,7 +130,7 @@
   {#if note}
     <output class="note">{note}</output>
   {/if}
-  <span class="note">Reads only when your main calendar is busy. During an event you're away, unless you use PADE</span>
+  <span class="note">Reads only when your main calendar is busy. An event counts as away only when Windows doesn't see you here</span>
 </div>
 
 <style>

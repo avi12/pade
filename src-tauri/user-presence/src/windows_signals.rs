@@ -5,7 +5,7 @@ use std::ffi::c_void;
 use std::sync::{mpsc, OnceLock};
 use std::time::Duration;
 
-use windows::core::{w, PWSTR};
+use windows::core::{w, GUID, PWSTR};
 use windows::Win32::Foundation::{ERROR_SUCCESS, HANDLE, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Power::{
@@ -15,7 +15,9 @@ use windows::Win32::System::RemoteDesktop::{
     WTSFreeMemory, WTSQuerySessionInformationW, WTSRegisterSessionNotification, WTSSessionInfoEx,
     NOTIFY_FOR_THIS_SESSION, WTSINFOEXW, WTS_CURRENT_SESSION,
 };
-use windows::Win32::System::SystemServices::GUID_SESSION_USER_PRESENCE;
+use windows::Win32::System::SystemServices::{
+    GUID_GLOBAL_USER_PRESENCE, GUID_SESSION_USER_PRESENCE,
+};
 use windows::Win32::System::WindowsProgramming::QueryUnbiasedInterruptTime;
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, RegisterClassW,
@@ -50,7 +52,13 @@ pub(crate) fn watch(listener: Listener) -> Result<(), WatchError> {
     }
 
     watch_lock()?;
-    watch_presence()
+    watch_presence(&GUID_SESSION_USER_PRESENCE, on_session_presence)?;
+    // Documented for services only, so the watch stands without it.
+    if let Err(error) = watch_presence(&GUID_GLOBAL_USER_PRESENCE, on_machine_presence) {
+        eprintln!("[pade] presence: the whole PC's presence is unavailable: {error:?}");
+    }
+
+    Ok(())
 }
 
 pub(crate) fn awake_time() -> Duration {
@@ -64,27 +72,51 @@ pub(crate) fn awake_time() -> Duration {
     Duration::from_nanos(ticks.saturating_mul(NANOSECONDS_PER_TICK))
 }
 
-unsafe extern "system" fn on_power_setting(
-    _context: *const c_void,
-    _kind: u32,
-    setting: *const c_void,
-) -> u32 {
+/// The presence a power setting notification carries.
+///
+/// # Safety
+///
+/// `setting` is null or the `POWERBROADCAST_SETTING` Windows passed to the
+/// callback now running.
+unsafe fn activity_of(setting: *const c_void) -> Option<UserActivity> {
     let setting = setting.cast::<POWERBROADCAST_SETTING>();
     if setting.is_null() {
-        return ERROR_SUCCESS.0;
+        return None;
     }
 
     // SAFETY: Windows passes a `POWERBROADCAST_SETTING` that lives for the call.
     let length = unsafe { (*setting).DataLength };
     let is_a_value = usize::try_from(length).is_ok_and(|length| length >= size_of::<u32>());
     if !is_a_value {
-        return ERROR_SUCCESS.0;
+        return None;
     }
 
     // SAFETY: `Data` holds `DataLength` bytes, checked above to cover a u32.
     let value = unsafe { (&raw const (*setting).Data).cast::<u32>().read_unaligned() };
-    if let Some(activity) = UserActivity::from_value(value) {
+    UserActivity::from_value(value)
+}
+
+unsafe extern "system" fn on_session_presence(
+    _context: *const c_void,
+    _kind: u32,
+    setting: *const c_void,
+) -> u32 {
+    // SAFETY: this is the callback's own argument.
+    if let Some(activity) = unsafe { activity_of(setting) } {
         tell(PresenceSignal::Activity(activity));
+    }
+
+    ERROR_SUCCESS.0
+}
+
+unsafe extern "system" fn on_machine_presence(
+    _context: *const c_void,
+    _kind: u32,
+    setting: *const c_void,
+) -> u32 {
+    // SAFETY: this is the callback's own argument.
+    if let Some(activity) = unsafe { activity_of(setting) } {
+        tell(PresenceSignal::MachineActivity(activity));
     }
 
     ERROR_SUCCESS.0
@@ -92,9 +124,12 @@ unsafe extern "system" fn on_power_setting(
 
 /// Registered with a callback rather than a window; Windows sends the current
 /// value at once. The parameters are leaked, as the watch never ends.
-fn watch_presence() -> Result<(), WatchError> {
+fn watch_presence(
+    setting: &GUID,
+    callback: unsafe extern "system" fn(*const c_void, u32, *const c_void) -> u32,
+) -> Result<(), WatchError> {
     let parameters = Box::leak(Box::new(DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS {
-        Callback: Some(on_power_setting),
+        Callback: Some(callback),
         Context: std::ptr::null_mut(),
     }));
     let recipient = HANDLE(std::ptr::from_mut(parameters).cast());
@@ -104,7 +139,7 @@ fn watch_presence() -> Result<(), WatchError> {
     // valid for the call.
     let answer = unsafe {
         PowerSettingRegisterNotification(
-            &GUID_SESSION_USER_PRESENCE,
+            setting,
             DEVICE_NOTIFY_CALLBACK,
             recipient,
             &raw mut registration,

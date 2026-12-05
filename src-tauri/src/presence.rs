@@ -1,9 +1,10 @@
 //! Whether the person is at the computer, and how often they are at each hour of
 //! the week - what pacing's "work more while I'm here" reads.
 //!
-//! Windows decides who is present (the `user-presence` crate subscribes to its
-//! verdict and the session lock), a connected calendar adds busy times (`busy`,
-//! filled by `crate::calendar`); `tracker` judges whether to believe it,
+//! Windows says who is present (the `user-presence` crate subscribes to its
+//! verdicts and the session lock, and reads Windows Update's other signs), a
+//! connected calendar adds busy times (`busy`, filled by `crate::calendar`);
+//! `tracker` judges whether to believe it, `forecast` resolves the sources,
 //! `book` learns the hours and `windows_history` reads the ones Windows kept.
 //! This file is the wiring: one tracker for the app, the file under the PADE
 //! data directory, and the commands.
@@ -95,7 +96,10 @@ pub(crate) fn presence_reading(
     // A registry value of under a kilobyte, so the command stays synchronous.
     let history = presence.history().for_forecast(until.0, now.wall);
     let history = history.as_deref().map(|history| -> &dyn Habit { history });
-    presence.tracker().reading(until.0, history, now)
+    let has_activity_signs = user_presence::has_activity_signs();
+    let mut tracker = presence.tracker();
+    tracker.note_activity_signs(has_activity_signs, now);
+    tracker.reading(until.0, history, now)
 }
 
 /// The user typed or clicked in a PADE window.

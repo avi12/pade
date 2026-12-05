@@ -447,9 +447,11 @@ writes.
   little data lends little and none changes nothing. A missing, disconnected or
   distrusted source adds nothing, and an empty forecast is plain even pacing
   through the same arithmetic.
-  **What you are doing now** is evidence about the same forecast. Here (Windows,
-  or typing in PADE): what is under way is dropped and the pace is that of a
-  present hour at the next scan. Away: the next quarter hour is believed away
+  **What you are doing now** is evidence about the same forecast. Each source
+  says here, away with a confidence, or nothing, asked in one order (below);
+  the first with an opinion decides. Here: what is under way, an event
+  included, is dropped and the pace is that of a present hour at the next scan.
+  Away: the next quarter hour is believed away
   `time away / (time away + 15 minutes)` more - one quarter hour of it counting
   as one observation, by the rule the habit is believed by - so there is no step
   for a coffee break to trip: the pace eases a little each scan (by 2 minutes at
@@ -470,8 +472,29 @@ writes.
   card says "Using more now: you're away tomorrow from HH:MM" ("you're usually
   away" when it is the hours), "Spreading work over your event until HH:MM", or
   "Spreading work while you're away".
-  Presence is Windows' own verdict (`GUID_SESSION_USER_PRESENCE`) plus the
-  session lock - no idle threshold of PADE's - and how often you are there is
+  **The sources, in order.** (1) The checks Windows Update itself makes before
+  it takes the PC to be free to restart, mirrored from its defer check as far
+  as a normal user's process can: a locked PC is away whatever else holds;
+  otherwise here when the whole PC's user presence
+  (`GUID_GLOBAL_USER_PRESENCE`) is present, an app requires the display to stay
+  on (`SystemExecutionState`, display bit), Windows' notification state is
+  busy, full screen, presentation, app or quiet time, or the phone call or game
+  state is up. The system-required bit (builds and PADE's own agents hold it),
+  battery and AC power, and the servicing block request are about whether a
+  restart is safe, not about a person, and are not read. PADE never asks for
+  the display itself, and a full screen window of its own is not counted. The
+  phone call and game states are undocumented (WNF): a failed read or an
+  unexpected size counts for nothing and is logged once. The global presence is
+  documented for services only, so it is believed only once it has reported
+  something other than present. (2) Typing or clicking in PADE during an event.
+  (3) This session's presence (`GUID_SESSION_USER_PRESENCE`). (4) The
+  calendar. (5) The habit of the week. The first three read the moment, the
+  last two foretell any time; within each kind a later source only stands in
+  for a silent earlier one, and a moment away that the calendar or the habit
+  also foretold away is believed more than either. A silent, failing or
+  distrusted source says nothing, and with all of them silent pacing is plain
+  even pacing. There is no idle threshold of PADE's, and how often you are
+  there is
   learned per hour of the week (recent weeks weigh more), storing presence
   only, in `%LOCALAPPDATA%\pade\presence-hours.json`. While the signal can't
   be trusted (not registered, no value yet, a day of PADE running without one
@@ -493,10 +516,11 @@ writes.
   start and connect, every 5 minutes, when the PC wakes, when a busy time starts
   or ends, and on **Sync now**; every sync restarts the 5 minutes, one runs at a
   time, and the button is disabled meanwhile. The card says when it last synced.
-  During a busy time the user is **away**, whatever Windows says or
-  whether it can be trusted - except that typing or clicking in PADE then means
-  here until Windows next reports inactive or locked, or the event ends. Outside
-  events Windows decides. Offline, refused or failed reads drop the busy times (as if not
+  A busy time counts as **away** only as far as nothing says you are here: an
+  event is not a sign you left the PC (an online meeting). Typing or clicking
+  in PADE during it means here until Windows next reports inactive or locked,
+  or the event ends. Times ahead are the calendar's and the habit's alone.
+  Offline, refused or failed reads drop the busy times (as if not
   connected) and retry with backoff (1 minute doubling to 5); being rate
   limited (403 or 429) keeps them and holds every sync, the button included,
   for 5 minutes doubling to an hour; an expired

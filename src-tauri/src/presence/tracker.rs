@@ -6,10 +6,10 @@
 //! can), time away when the person is back. While the signal cannot be trusted
 //! the stretches are dropped and pacing runs as usual.
 //!
-//! A connected calendar's busy time counts as away whatever Windows says,
-//! unless the user types or clicks in PADE during it; outside it Windows alone
-//! decides. How much of that time Windows saw them at the computer is learned,
-//! for the prediction of the events ahead.
+//! What the sources say of the moment is gathered here and resolved against the
+//! calendar and the habits in `forecast`. How much of a connected calendar's
+//! busy time Windows saw them at the computer is learned, for the prediction of
+//! the events ahead.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -20,7 +20,7 @@ use user_presence::{PresenceSignal, SessionLock, UserActivity};
 use crate::presence::book::{by_hour, EpochHour, EventHabit, HourBook};
 use crate::presence::busy::BusyTimes;
 use crate::presence::clock::Moment;
-use crate::presence::forecast::{forecast, Forecast, Live, Sources};
+use crate::presence::forecast::{forecast, Forecast, Sources};
 use crate::presence::habit::Habit;
 
 /// Reporting present this long, PADE running, without one inactive period means
@@ -43,13 +43,10 @@ pub(crate) enum Distrust {
     Contradicted,
 }
 
-/// What a window is told.
 /// What a window is told, the same shape whatever can be known.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct PresenceReading {
-    /// `None` while nothing says whether the user is here.
-    pub(crate) is_present: Option<bool>,
     /// Why Windows' signal is not used right now.
     pub(crate) distrust: Option<Distrust>,
     #[serde(flatten)]
@@ -89,8 +86,13 @@ pub(crate) struct Tracker {
     busy: BusyTimes,
     /// The user used PADE during the event under way.
     is_here_in_event: bool,
-    /// Since when, on the wall clock, Windows has said anything but present.
+    /// Since when, on the wall clock, the moment has said away.
     away_since: Option<Duration>,
+    machine_activity: Option<UserActivity>,
+    /// The whole PC's presence has said something other than present, so it is
+    /// known to report changes.
+    is_machine_proven: bool,
+    has_activity_signs: bool,
 }
 
 impl Tracker {
@@ -107,6 +109,9 @@ impl Tracker {
             busy: BusyTimes::default(),
             is_here_in_event: false,
             away_since: None,
+            machine_activity: None,
+            is_machine_proven: false,
+            has_activity_signs: false,
         }
     }
 
@@ -282,35 +287,22 @@ impl Tracker {
                 self.memory.unproven = Duration::ZERO;
                 self.learn(true, now);
             }
+            PresenceSignal::MachineActivity(activity) => {
+                self.machine_activity = Some(activity);
+                self.is_machine_proven |= activity != UserActivity::Present;
+            }
         }
         if self.is_present() {
-            self.away_since = None;
             self.learn(false, now);
-        } else {
-            self.away_since.get_or_insert(now.wall);
         }
+        self.time_absence(now);
     }
 
-    /// What is known of the user right now: PADE's own use during an event, else
-    /// Windows' verdict while it is believed.
-    fn live(&self, is_in_event: bool, is_trusted: bool, now: Duration) -> Option<Live> {
-        let is_here_in_event = is_in_event && self.is_here_in_event;
-        if is_here_in_event {
-            return Some(Live::Present);
-        }
-        if !is_trusted {
-            return None;
-        }
-        if !self.is_present() {
-            let lasted = self
-                .away_since
-                .map_or(Duration::ZERO, |since| now.saturating_sub(since));
-            return Some(Live::Away { lasted });
-        }
-
-        // Windows seeing them here says nothing against an event, which counts
-        // as away unless PADE itself is used.
-        (!is_in_event).then_some(Live::Present)
+    /// What `user_presence::has_activity_signs` reads right now.
+    pub(crate) fn note_activity_signs(&mut self, has_activity_signs: bool, now: Moment) {
+        self.advance(now);
+        self.has_activity_signs = has_activity_signs;
+        self.time_absence(now);
     }
 
     /// The user typed or clicked in PADE.
@@ -333,13 +325,7 @@ impl Tracker {
         now: Moment,
     ) -> PresenceReading {
         self.advance(now);
-        let is_in_event = self.busy.contains(now.wall);
         let distrust = self.distrust();
-        let is_present = if is_in_event {
-            Some(self.is_here_in_event)
-        } else {
-            distrust.is_none().then(|| self.is_present())
-        };
         // The learned hours come from the signal, so they go with it; Windows'
         // history is a source of its own.
         let learned: Option<&dyn Habit> = distrust.is_none().then_some(&self.memory.book);
@@ -348,15 +334,16 @@ impl Tracker {
             calendar: &self.busy,
             event_present_share: self.memory.events.present_share(now.wall),
             habits: &habits,
-            live: self.live(is_in_event, distrust.is_none(), now.wall),
+            live: self.live(now.wall),
         };
         PresenceReading {
-            is_present,
             distrust,
             forecast: forecast(sources, now.wall, until),
         }
     }
 }
+
+mod live;
 
 #[cfg(test)]
 mod event_tests;

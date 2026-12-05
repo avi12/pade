@@ -1,7 +1,7 @@
 //! What Windows says about whether the person is at the computer.
 //!
 //! Nothing here decides anything: there is no idle threshold.
-//! `GUID_SESSION_USER_PRESENCE` says what Windows
+//! `GUID_SESSION_USER_PRESENCE` and `GUID_GLOBAL_USER_PRESENCE` say what Windows
 //! thinks of the user, the session notification says whether the session is
 //! locked (which presence does not cover: locking is itself input),
 //! [`has_activity_signs`] reads on demand the other signs Windows Update holds a
@@ -60,8 +60,10 @@ pub enum SessionLock {
 /// One thing Windows told us.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PresenceSignal {
-    /// A user presence notification; the current value arrives on registering.
+    /// This session's user presence; the current value arrives on registering.
     Activity(UserActivity),
+    /// The whole PC's user presence, the one Windows Update reads.
+    MachineActivity(UserActivity),
     /// The session's lock state; the current one is sent on registering.
     Lock(SessionLock),
 }

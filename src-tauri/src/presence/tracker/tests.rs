@@ -39,7 +39,7 @@ fn reason_at(tracker: &mut Tracker, elapsed: Duration) -> Option<Distrust> {
 }
 
 fn is_present_at(tracker: &mut Tracker, elapsed: Duration) -> Option<bool> {
-    read(tracker, elapsed).is_present
+    read(tracker, elapsed).forecast.is_present
 }
 
 /// What the book expects of the hour the test started in, a week on.
