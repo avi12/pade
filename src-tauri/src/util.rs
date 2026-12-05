@@ -24,7 +24,7 @@ pub(crate) mod validated;
 pub(crate) use self::blocking::{off_worker, off_worker_or_default};
 pub(crate) use self::concurrent::{joined, map_concurrently, map_then_in_order};
 pub(crate) use self::digest::{instance_key, short_digest};
-pub(crate) use self::encoding::{lowercase_hex, percent_encode};
+pub(crate) use self::encoding::{base64_encode, lowercase_hex, percent_encode};
 pub(crate) use self::executables::{find_in, is_on_path, resolve, search_directories};
 pub(crate) use self::files::{newest_in_tail, write_if_stale};
 pub(crate) use self::ipc::{

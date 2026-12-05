@@ -1,9 +1,13 @@
-//! Percent and hexadecimal encoding, one encoder for every `%XX` need.
+//! Percent, hexadecimal and base64 encoding, one home for each.
 
 const NIBBLE_BITS: u64 = 4;
 const NIBBLE_MASK: u8 = 0x0f;
 const LAST_DECIMAL_NIBBLE: u8 = 9;
 const FIRST_LETTER_NIBBLE: u8 = 10;
+const SEXTET_MASK: u8 = 0x3f;
+const BASE64_INPUT_CHUNK: usize = 3;
+const BASE64_OUTPUT_CHUNK: usize = 4;
+const SEXTET_BITS: u64 = 6;
 
 /// Percent-encode `value` per RFC 3986: the unreserved set (`A–Z a–z 0–9 - _ . ~`)
 /// and any bytes in `extra` stay literal, everything else becomes `%XX`. Callers
@@ -42,5 +46,67 @@ fn hex_nibble(nibble: u8) -> u8 {
     match nibble {
         0..=LAST_DECIMAL_NIBBLE => b'0' + nibble,
         _ => b'A' + (nibble - FIRST_LETTER_NIBBLE),
+    }
+}
+
+/// Standard-alphabet (RFC 4648) base64 for the data URLs - a few lines of std
+/// rather than a new dependency (the only base64 the backend needs). Encodes
+/// each three input bytes into four characters, padding a final partial group
+/// with `=`.
+pub(crate) fn base64_encode(bytes: &[u8]) -> String {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    const PAD: char = '=';
+    let sextet = |value: u8| {
+        char::from(
+            ALPHABET
+                .get(usize::from(value & SEXTET_MASK))
+                .copied()
+                .unwrap_or(b'='),
+        )
+    };
+
+    let mut encoded =
+        String::with_capacity(bytes.len().div_ceil(BASE64_INPUT_CHUNK) * BASE64_OUTPUT_CHUNK);
+    for chunk in bytes.chunks(BASE64_INPUT_CHUNK) {
+        let first = chunk.first().copied().unwrap_or(0);
+        let second = chunk.get(1).copied().unwrap_or(0);
+        let third = chunk.get(2).copied().unwrap_or(0);
+        encoded.push(sextet(first >> 2));
+        encoded.push(sextet((first << NIBBLE_BITS) | (second >> NIBBLE_BITS)));
+        encoded.push({
+            let has_second_byte = chunk.len() > 1;
+            if has_second_byte {
+                sextet((second << 2) | (third >> SEXTET_BITS))
+            } else {
+                PAD
+            }
+        });
+        encoded.push({
+            let has_third_byte = chunk.len() > 2;
+            if has_third_byte {
+                sextet(third)
+            } else {
+                PAD
+            }
+        });
+    }
+    encoded
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::util::encoding::*;
+
+    /// The RFC 4648 test vectors - proof the hand-rolled encoder pads partial
+    /// groups correctly (the case a data URL depends on).
+    #[test]
+    fn base64_encode_matches_the_rfc_vectors() {
+        assert_eq!(base64_encode(b""), "");
+        assert_eq!(base64_encode(b"f"), "Zg==");
+        assert_eq!(base64_encode(b"fo"), "Zm8=");
+        assert_eq!(base64_encode(b"foo"), "Zm9v");
+        assert_eq!(base64_encode(b"foob"), "Zm9vYg==");
+        assert_eq!(base64_encode(b"fooba"), "Zm9vYmE=");
+        assert_eq!(base64_encode(b"foobar"), "Zm9vYmFy");
     }
 }

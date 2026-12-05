@@ -27,17 +27,11 @@ use tungstenite::stream::MaybeTlsStream;
 use tungstenite::{client::IntoClientRequest, Message, WebSocket};
 
 use crate::agents::naming::{run_agent_reply, session_naming_prompt, NAME_TIMEOUT};
+use crate::util::base64_encode;
 use frame::Frame;
 
 mod frame;
 
-const BASE64_INPUT_CHUNK: usize = 3;
-const BASE64_OUTPUT_CHUNK: usize = 4;
-const FIRST_BYTE_SHIFT: usize = 16;
-const BITS_PER_BYTE: usize = 8;
-const FIRST_SEXTET_SHIFT: usize = 18;
-const BITS_PER_SEXTET: usize = 6;
-const SEXTET_MASK: u32 = 0x3f;
 const HTTP_UNAUTHORIZED: u16 = 401;
 
 const HUB: &str = "wss://substrate.office.com";
@@ -74,9 +68,6 @@ const SOCKET_READ_TIMEOUT: Duration = Duration::from_secs(8);
 const SIGNALR_RESULT: u64 = 2;
 const SIGNALR_COMPLETION: u64 = 3;
 const SIGNALR_CLOSE: u64 = 7;
-
-const BASE64_ALPHABET: &[u8; 64] =
-    b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
 /// A token and when it was minted.
 static TOKEN: Mutex<Option<(String, Instant)>> = Mutex::new(None);
@@ -191,26 +182,7 @@ fn windows_token() -> Option<String> {
 /// PowerShell's `-EncodedCommand` form: the script as UTF-16LE, in base64.
 fn encode_command(script: &str) -> String {
     let bytes: Vec<u8> = script.encode_utf16().flat_map(u16::to_le_bytes).collect();
-    let mut encoded =
-        String::with_capacity(bytes.len().div_ceil(BASE64_INPUT_CHUNK) * BASE64_OUTPUT_CHUNK);
-    for chunk in bytes.chunks(BASE64_INPUT_CHUNK) {
-        let group = chunk.iter().enumerate().fold(0u32, |bits, (i, byte)| {
-            bits | u32::from(*byte) << (FIRST_BYTE_SHIFT - BITS_PER_BYTE * i)
-        });
-        for i_sextet in 0..=chunk.len() {
-            let index = usize::try_from(
-                (group >> (FIRST_SEXTET_SHIFT - BITS_PER_SEXTET * i_sextet)) & SEXTET_MASK,
-            )
-            .unwrap_or(0);
-            encoded.push(char::from(
-                BASE64_ALPHABET.get(index).copied().unwrap_or(b'='),
-            ));
-        }
-        for _ in chunk.len()..BASE64_INPUT_CHUNK {
-            encoded.push('=');
-        }
-    }
-    encoded
+    base64_encode(&bytes)
 }
 
 /// Bound each socket read so a quiet server can't hang the worker; the read loop

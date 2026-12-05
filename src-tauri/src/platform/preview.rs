@@ -10,12 +10,7 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 
 use crate::platform::media::{preview_clip, ClipError, PREVIEW_CLIP_MIME};
-
-const SEXTET_MASK: u8 = 0x3f;
-const BASE64_INPUT_CHUNK: usize = 3;
-const BASE64_OUTPUT_CHUNK: usize = 4;
-const NIBBLE_BITS: u64 = 4;
-const SEXTET_BITS: u64 = 6;
+use crate::util::base64_encode;
 
 /// Largest file the Change Feed will snapshot for a baseline or read for a live
 /// preview, and the largest committed document the commit view renders. A few
@@ -55,50 +50,6 @@ pub(crate) fn image_mime_type(path: &Path) -> Option<&'static str> {
         .iter()
         .find(|(name, _)| name.eq_ignore_ascii_case(extension))
         .map(|(_, mime)| *mime)
-}
-
-/// Standard-alphabet (RFC 4648) base64 for the data URLs - a few lines of std
-/// rather than a new dependency (the only base64 the backend needs). Encodes
-/// each three input bytes into four characters, padding a final partial group
-/// with `=`.
-fn base64_encode(bytes: &[u8]) -> String {
-    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    const PAD: char = '=';
-    let sextet = |value: u8| {
-        char::from(
-            ALPHABET
-                .get(usize::from(value & SEXTET_MASK))
-                .copied()
-                .unwrap_or(b'='),
-        )
-    };
-
-    let mut encoded =
-        String::with_capacity(bytes.len().div_ceil(BASE64_INPUT_CHUNK) * BASE64_OUTPUT_CHUNK);
-    for chunk in bytes.chunks(BASE64_INPUT_CHUNK) {
-        let first = chunk.first().copied().unwrap_or(0);
-        let second = chunk.get(1).copied().unwrap_or(0);
-        let third = chunk.get(2).copied().unwrap_or(0);
-        encoded.push(sextet(first >> 2));
-        encoded.push(sextet((first << NIBBLE_BITS) | (second >> NIBBLE_BITS)));
-        encoded.push({
-            let has_second_byte = chunk.len() > 1;
-            if has_second_byte {
-                sextet((second << 2) | (third >> SEXTET_BITS))
-            } else {
-                PAD
-            }
-        });
-        encoded.push({
-            let has_third_byte = chunk.len() > 2;
-            if has_third_byte {
-                sextet(third)
-            } else {
-                PAD
-            }
-        });
-    }
-    encoded
 }
 
 /// A `data:<mime>;base64,<bytes>` URL - the one shape every inline media preview
@@ -167,7 +118,7 @@ pub(crate) fn preview_text(bytes: Vec<u8>) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use crate::platform::preview::{base64_encode, image_mime_type, preview_text, FeedImage};
+    use crate::platform::preview::{image_mime_type, preview_text, FeedImage};
     use std::path::Path;
 
     #[test]
@@ -195,19 +146,6 @@ mod tests {
         assert_eq!(image_mime_type(Path::new("README")), None);
         // Only the final extension decides; a `.png` in the stem doesn't count.
         assert_eq!(image_mime_type(Path::new("archive.png.zip")), None);
-    }
-
-    /// The RFC 4648 test vectors - proof the hand-rolled encoder pads partial
-    /// groups correctly (the case a data URL depends on).
-    #[test]
-    fn base64_encode_matches_the_rfc_vectors() {
-        assert_eq!(base64_encode(b""), "");
-        assert_eq!(base64_encode(b"f"), "Zg==");
-        assert_eq!(base64_encode(b"fo"), "Zm8=");
-        assert_eq!(base64_encode(b"foo"), "Zm9v");
-        assert_eq!(base64_encode(b"foob"), "Zm9vYg==");
-        assert_eq!(base64_encode(b"fooba"), "Zm9vYmE=");
-        assert_eq!(base64_encode(b"foobar"), "Zm9vYmFy");
     }
 
     #[test]
