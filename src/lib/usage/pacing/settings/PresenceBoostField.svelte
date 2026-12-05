@@ -107,10 +107,3 @@
     </div>
   {/if}
 </div>
-
-<style>
-  .note {
-    color: var(--on-surface-variant);
-    font-size: 0.6563rem;
-  }
-</style>

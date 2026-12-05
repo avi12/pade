@@ -8,6 +8,7 @@
   import PacedSubagents from "@/lib/usage/pacing/badge/PacedSubagents.svelte";
   import { isPacingOn, spokenTime } from "@/lib/usage/pacing/engine/pacing-policy";
   import { reportedPacedKinds, windowName } from "@/lib/usage/pacing/engine/usage-pace";
+  import GoogleCalendarField from "@/lib/usage/pacing/settings/GoogleCalendarField.svelte";
   import PacingForecast from "@/lib/usage/pacing/settings/PacingForecast.svelte";
   import PresenceBoostField from "@/lib/usage/pacing/settings/PresenceBoostField.svelte";
   import WeeklyTargetField from "@/lib/usage/pacing/settings/WeeklyTargetField.svelte";
@@ -94,6 +95,7 @@
     {#if shownKinds.includes("weekly")}
       <WeeklyTargetField {agent} />
       <PresenceBoostField {agent} />
+      <GoogleCalendarField {agent} />
     {/if}
 
     <PacedSubagents />
@@ -152,6 +154,11 @@
     color: var(--on-surface);
     font-weight: 600;
     font-size: 0.6875rem;
+  }
+
+  :where(.pacing) :global(.note) {
+    color: var(--on-surface-variant);
+    font-size: 0.6563rem;
   }
 
   /* A notch tighter than a Config switch, at the usage panel's scale. */

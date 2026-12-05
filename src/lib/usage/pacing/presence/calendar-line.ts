@@ -1,0 +1,139 @@
+// What the pacing card says about the Google Calendar connection.
+
+import {
+  CalendarConnectOutcome,
+  CalendarDisconnectOutcome,
+  CalendarProblem,
+  CalendarState,
+  CalendarSyncRequest
+} from "@/lib/types/calendar";
+import type { CalendarStatus } from "@/lib/types/calendar";
+import { spokenTime } from "@/lib/usage/pacing/engine/pacing-policy";
+
+const PROBLEM_LINES: Record<CalendarProblem, string> = {
+  [CalendarProblem.enum.offline]: "Can't reach Google, so only Windows counts for now",
+  [CalendarProblem.enum.expired]: "Google ended the connection, connect again",
+  [CalendarProblem.enum.rateLimited]: "Google asked PADE to slow down, trying again later",
+  [CalendarProblem.enum.refused]: "Google refused the request, so only Windows counts for now",
+  [CalendarProblem.enum.failed]: "Google didn't answer properly, so only Windows counts for now"
+};
+
+const LIST = new Intl.ListFormat("en");
+
+/** What a connect adds to the card; empty when the status line says it all. */
+export const CONNECT_NOTES: Record<CalendarConnectOutcome, string> = {
+  [CalendarConnectOutcome.enum.connected]: "",
+  [CalendarConnectOutcome.enum.cancelled]: "",
+  [CalendarConnectOutcome.enum.unconfigured]: "Add the two Google client keys to the .env first",
+  [CalendarConnectOutcome.enum.noBrowser]: "Couldn't open your browser",
+  [CalendarConnectOutcome.enum.timedOut]: "Sign-in took too long, try again",
+  [CalendarConnectOutcome.enum.declined]: "Google sign-in was declined",
+  [CalendarConnectOutcome.enum.noListener]: "Couldn't listen for Google's answer",
+  [CalendarConnectOutcome.enum.offline]: "Couldn't reach Google",
+  [CalendarConnectOutcome.enum.refused]: "Google didn't finish the sign-in, try again",
+  [CalendarConnectOutcome.enum.notSaved]: "Couldn't save the connection"
+};
+
+export const DISCONNECT_NOTES: Record<CalendarDisconnectOutcome, string> = {
+  [CalendarDisconnectOutcome.enum.revoked]: "",
+  [CalendarDisconnectOutcome.enum.notRevoked]:
+    "Removed here, but Google didn't confirm. Remove PADE at myaccount.google.com/connections",
+  [CalendarDisconnectOutcome.enum.notDeleted]: "Couldn't delete the connection"
+};
+
+/** The connection's syncing, or null without one. */
+export function calendarSyncOf(status: CalendarStatus) {
+  return "sync" in status ? status.sync : null;
+}
+
+/** When the calendar was last read and, after a rate limit, when it is next. */
+export function syncLine({ status, now }: { status: CalendarStatus; now: number }) {
+  const sync = calendarSyncOf(status);
+  if (sync === null) {
+    return "";
+  }
+
+  if (sync.isSyncing) {
+    return "Syncing";
+  }
+
+  const parts = [];
+  if (sync.syncedAt !== null) {
+    const time = spokenTime({
+      time: sync.syncedAt,
+      now
+    });
+    parts.push(`Last synced ${time}`);
+  }
+
+  if (sync.retryAt !== null && sync.retryAt > now) {
+    const time = spokenTime({
+      time: sync.retryAt,
+      now
+    });
+    parts.push(`next try ${time}`);
+  }
+
+  return parts.join(", ");
+}
+
+/** What pressing "Sync now" adds; empty when the sync line says it all. */
+export const SYNC_NOTES: Record<CalendarSyncRequest, string> = {
+  [CalendarSyncRequest.enum.started]: "",
+  [CalendarSyncRequest.enum.alreadySyncing]: "",
+  [CalendarSyncRequest.enum.backingOff]: "Google asked PADE to wait, so it can't sync yet",
+  [CalendarSyncRequest.enum.notConnected]: "There is no connection to sync"
+};
+
+export function calendarLine({ status, now }: { status: CalendarStatus; now: number }) {
+  if (status.state === CalendarState.enum.disconnected) {
+    return "Not connected";
+  }
+
+  if (status.state === CalendarState.enum.unconfigured) {
+    return `Add ${LIST.format(status.missing)} to %APPDATA%\\pade\\.env to connect`;
+  }
+
+  if (status.state === CalendarState.enum.connecting) {
+    return "Finish signing in in your browser";
+  }
+
+  if (status.state === CalendarState.enum.reading) {
+    return "Connected - reading your busy times";
+  }
+
+  if (status.state === CalendarState.enum.unavailable) {
+    return PROBLEM_LINES[status.problem];
+  }
+
+  const { next } = status;
+  const isNothingAhead = next === null || next.end <= now;
+  if (isNothingAhead) {
+    return "Connected - nothing coming up";
+  }
+
+  const isUnderWay = next.start <= now;
+  const time = spokenTime({
+    time: isUnderWay ? next.end : next.start,
+    now
+  });
+  return isUnderWay ? `Connected - busy until ${time}` : `Connected - next event ${time}`;
+}
+
+/** Whether there is a connection to disconnect. */
+export function isCalendarConnected(status: CalendarStatus) {
+  if (status.state === CalendarState.enum.unconfigured) {
+    return status.isConnected;
+  }
+
+  return status.state !== CalendarState.enum.disconnected && status.state !== CalendarState.enum.connecting;
+}
+
+/** Whether connecting is the way forward: no connection, or an ended one. */
+export function isCalendarConnectable(status: CalendarStatus) {
+  if (status.state === CalendarState.enum.unavailable) {
+    return status.problem === CalendarProblem.enum.expired;
+  }
+
+  return status.state === CalendarState.enum.disconnected;
+}
