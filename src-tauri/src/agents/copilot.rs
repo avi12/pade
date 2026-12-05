@@ -108,10 +108,18 @@ pub(crate) fn suggest_session_name(transcript: &str) -> Result<String, NoReply> 
 /// Run one chat turn and return the reply text, or whether a failed one spent a
 /// chat. Session naming and the dashboard's summaries both ask here.
 pub(crate) fn run_chat(prompt: &str) -> Result<String, NoReply> {
+    run_chat_if(prompt, &|| true)
+}
+
+/// [`run_chat`], sent only if `may_send` still holds once the token is in hand:
+/// minting one takes seconds, in which the reason to ask can pass.
+pub(crate) fn run_chat_if(prompt: &str, may_send: &dyn Fn() -> bool) -> Result<String, NoReply> {
     if naming_pause().is_some() {
         return Err(NoReply::NotAsked);
     }
-    let token = cached_token().ok_or(NoReply::NotAsked)?;
+    let token = cached_token()
+        .filter(|_| may_send())
+        .ok_or(NoReply::NotAsked)?;
     chat(HUB, &token, prompt).map_err(|error| match error {
         ChatError::AllowanceSpent(reset) => {
             allowance::remember_spent(reset);
