@@ -3,15 +3,18 @@
 //!
 //! Windows decides who is present (the `user-presence` crate subscribes to its
 //! verdict and the session lock), a connected calendar adds busy times (`busy`,
-//! filled by `crate::calendar`); `tracker` judges whether to believe it and
-//! `book` learns the hours. This file is the wiring: one tracker for the app,
-//! the file under the PADE data directory, and the two commands.
+//! filled by `crate::calendar`); `tracker` judges whether to believe it,
+//! `book` learns the hours and `windows_history` reads the ones Windows kept.
+//! This file is the wiring: one tracker for the app, the file under the PADE
+//! data directory, and the commands.
 
 mod book;
 pub(crate) mod busy;
 pub(crate) mod clock;
 mod forecast;
+mod habit;
 mod tracker;
+mod windows_history;
 
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -22,7 +25,9 @@ use tauri::{AppHandle, Manager, State};
 
 use crate::presence::busy::{BusyInterval, BusyTimes};
 use crate::presence::clock::Moment;
+use crate::presence::habit::Habit;
 use crate::presence::tracker::{Memory, PresenceReading, Tracker};
+use crate::presence::windows_history::HistoryCache;
 use crate::util::{
     duration_from_milliseconds, pade_data_directory, read_json, write_json_atomically,
 };
@@ -32,13 +37,21 @@ const PRESENCE_FILE_NAME: &str = "presence-hours.json";
 /// polled: its changes arrive as events.
 const SAVE_PERIOD: Duration = Duration::from_secs(60);
 
-/// The app's one tracker. The lock is only held for in-memory work.
+/// The app's one tracker and the last reading of Windows' history. The tracker's
+/// lock is only held for in-memory work.
 #[derive(Debug)]
-pub(crate) struct Presence(Mutex<Tracker>);
+pub(crate) struct Presence {
+    tracker: Mutex<Tracker>,
+    history: Mutex<HistoryCache>,
+}
 
 impl Presence {
     fn tracker(&self) -> MutexGuard<'_, Tracker> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.tracker.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn history(&self) -> MutexGuard<'_, HistoryCache> {
+        self.history.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// What the connected calendar says is busy; empty without one.
@@ -80,9 +93,13 @@ pub(crate) fn presence_reading(
     shortest_absence: Milliseconds,
     presence: State<'_, Presence>,
 ) -> PresenceReading {
+    let now = Moment::now();
+    // A registry value of under a kilobyte, so the command stays synchronous.
+    let history = presence.history().for_forecast(until.0, now.wall);
+    let history = history.as_deref().map(|history| -> &dyn Habit { history });
     presence
         .tracker()
-        .reading(until.0, shortest_absence.0, Moment::now())
+        .reading(until.0, shortest_absence.0, history, now)
 }
 
 /// The user typed or clicked in a PADE window.
@@ -169,7 +186,10 @@ async fn run(app: AppHandle) {
 
 /// Manage the tracker, with what the last run learned, and start watching.
 pub(crate) fn init(app: &AppHandle) {
-    app.manage(Presence(Mutex::new(Tracker::new(load()))));
+    app.manage(Presence {
+        tracker: Mutex::new(Tracker::new(load())),
+        history: Mutex::default(),
+    });
     tauri::async_runtime::spawn(run(app.clone()));
 }
 

@@ -460,8 +460,12 @@ writes.
   weekly reset, each with how much it is believed: a calendar busy time of 30
   minutes or more (overlapping and adjacent ones as one; believed by the share
   of event time you were seen away, fully until observed), and outside calendar
-  time each hour of the week as far as it was seen away - `seen away /
-  (observed + 1)`, so little data lends little and none changes nothing. A
+  time each quarter hour of the week as far as it was seen away - `weeks seen
+  away / (weeks observed + 1)`, so little data lends little and none changes
+  nothing. Two sources tell the habit: the hours PADE learned, and Windows' own
+  usage history (below). They watch the same weeks, so their weeks are never
+  added up: the away share is the two shares weighed by how many weeks each saw,
+  believed as far as the one that saw more. A
   missing, disconnected or distrusted source adds nothing, and an empty forecast
   is plain even pacing through the same arithmetic. While you are here, what is
   under way is dropped from it.
@@ -478,6 +482,25 @@ writes.
   once none is foretold. The card says "Using more now: you're away tomorrow from
   HH:MM" ("you're usually away" when it is the hours), or "Spreading work over
   your event until HH:MM".
+  **Windows' usage history** (under that switch, read only while it is on):
+  the one registry value `PfIuHistory` under
+  `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Superfetch`, readable
+  without elevation, holding four weeks of quarter hours on the local clock.
+  PADE keeps only a weekly count per quarter hour (recorded weeks, idle weeks),
+  in memory, re-read at most hourly; nothing leaves the PC and nothing is saved.
+  It lags by hours, so it shapes the pattern only, never whether you are here
+  now, and it stands whether or not the live signal is trusted. **It is
+  undocumented** - the format and meaning are inferred - and may stop working
+  with any Windows update: anything unexpected (value missing, magic, size,
+  CRC32, version, dates, not updated for two weeks, never in use) means it adds
+  nothing, with one log line. The card says "Your usual hours include Windows'
+  own usage history" while it is part of the forecast.
+  Layout: `MAM\x84`, u32 expanded length (5604), u32 CRC32 of the value with
+  that field zeroed, raw XPRESS-Huffman data (expanded with the Windows
+  Compression API). Expanded: u32 version 6, `SYSTEMTIME` of the first record,
+  `SYSTEMTIME` of the last update, 28 days x 96 u16 quarter hours (newest day
+  first, each from local midnight; bit `0x1` not recorded, bit `0x2` in use),
+  192 bytes not decoded.
   **Google Calendar** (optional, under that switch; setup in
   `docs/google-calendar-setup.md`): the user's own Desktop OAuth client comes
   from the `PADE_GOOGLE_CLIENT_ID` and `PADE_GOOGLE_CLIENT_SECRET` keys of

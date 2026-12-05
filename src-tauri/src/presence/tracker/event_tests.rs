@@ -45,7 +45,7 @@ fn with_event(signal: PresenceSignal) -> Tracker {
 
 fn is_present_at(tracker: &mut Tracker, elapsed: Duration) -> Option<bool> {
     tracker
-        .reading(START + elapsed, HOUR, moment(elapsed))
+        .reading(START + elapsed, HOUR, None, moment(elapsed))
         .is_present
 }
 
@@ -63,7 +63,7 @@ fn the_reading_foretells_the_calendar_whatever_windows_says() {
     tracker.fail_registration();
     tracker.set_busy(event(), moment(Duration::ZERO));
     let mut starts = |until: Duration, shortest: Duration| {
-        let reading = tracker.reading(START + until, shortest, moment(MINUTE));
+        let reading = tracker.reading(START + until, shortest, None, moment(MINUTE));
         reading
             .forecast
             .absences

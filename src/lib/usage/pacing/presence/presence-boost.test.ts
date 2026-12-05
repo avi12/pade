@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { AbsenceSource } from "@/lib/types/absence";
 import { PresenceDistrust } from "@/lib/types/presence";
 import type { PresenceReading } from "@/lib/types/presence";
 import { CreditsState, UsageWindowKind } from "@/lib/types/usage";
@@ -9,6 +10,7 @@ import {
   isPaceTooHigh,
   presenceMultiplier,
   presenceStatus,
+  windowsHistoryNote,
   withPresenceBoost
 } from "@/lib/usage/pacing/presence/presence-boost";
 
@@ -416,5 +418,27 @@ describe("a pace too high for the boost", () => {
         isTooHigh: true
       })
     ).toMatch(/pace is too high/);
+  });
+});
+
+describe("windowsHistoryNote", () => {
+  const absence = {
+    start: NOW,
+    end: NOW + HOUR_MS,
+    confidence: 0.5
+  };
+
+  it("says so only when Windows' history is part of the forecast", () => {
+    const own = {
+      ...absence,
+      source: AbsenceSource.enum.habit
+    };
+    const windows = {
+      ...absence,
+      source: AbsenceSource.enum.windowsHistory
+    };
+    expect(windowsHistoryNote([own])).toBeNull();
+    expect(windowsHistoryNote([own, windows])).toContain("Windows");
+    expect(windowsHistoryNote()).toBeNull();
   });
 });

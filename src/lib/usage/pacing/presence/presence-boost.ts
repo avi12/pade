@@ -67,14 +67,26 @@ export function plannedAbsences({ reading, now }: { reading: PresenceReading; no
     : reading.absences;
 }
 
-/** The absences of one source that follow on from each other, as one. */
+function isCalendarAbsence({ source }: Pick<Absence, "source">) {
+  return source === AbsenceSource.enum.calendar;
+}
+
+/** What the card says once Windows' own history is part of the forecast. */
+export function windowsHistoryNote(plan: AbsencePlan = []) {
+  const isUsed = plan.some(absence => absence.source === AbsenceSource.enum.windowsHistory);
+  return isUsed ? "Your usual hours include Windows' own usage history" : null;
+}
+
+/** The calendar's absences, or the habit's, that follow on from each other, as
+ *  one. */
 function runs(plan: AbsencePlan) {
   /** Each run, with its length counted by how much it is believed. */
   const merged: (Pick<Absence, "start" | "end" | "source"> & Record<"weighed", number>)[] = [];
   for (const absence of plan) {
     const last = merged.at(-1);
     const weighed = (absence.end - absence.start) * absence.confidence;
-    const isFollowingOn = last !== undefined && last.source === absence.source && last.end >= absence.start;
+    const isFollowingOn =
+      last !== undefined && isCalendarAbsence(last) === isCalendarAbsence(absence) && last.end >= absence.start;
     if (isFollowingOn) {
       last.end = absence.end;
       last.weighed += weighed;
@@ -122,7 +134,7 @@ export function absenceStatus({ plan = [], resetAt, now }: { plan?: AbsencePlan;
       time: current.end,
       now
     });
-    return current.source === AbsenceSource.enum.calendar
+    return isCalendarAbsence(current)
       ? `Spreading work over your event until ${until}`
       : `Spreading work: you're usually away until ${until}`;
   }
@@ -137,7 +149,7 @@ export function absenceStatus({ plan = [], resetAt, now }: { plan?: AbsencePlan;
     time: biggest.start,
     now
   });
-  return biggest.source === AbsenceSource.enum.calendar
+  return isCalendarAbsence(biggest)
     ? `Using more now: you're away ${when}`
     : `Using more now: you're usually away ${when}`;
 }

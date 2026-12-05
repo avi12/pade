@@ -1,4 +1,5 @@
 use crate::presence::clock::Moment;
+use crate::presence::habit::Habit;
 use crate::presence::tracker::*;
 
 const MINUTE: Duration = Duration::from_secs(60);
@@ -30,7 +31,7 @@ fn watching(signal: PresenceSignal) -> Tracker {
 }
 
 fn read(tracker: &mut Tracker, elapsed: Duration) -> PresenceReading {
-    tracker.reading(START + elapsed + HOUR, HOUR, moment(elapsed))
+    tracker.reading(START + elapsed + HOUR, HOUR, None, moment(elapsed))
 }
 
 fn reason_at(tracker: &mut Tracker, elapsed: Duration) -> Option<Distrust> {
@@ -43,8 +44,7 @@ fn is_present_at(tracker: &mut Tracker, elapsed: Duration) -> Option<bool> {
 
 /// What the book expects of the hour the test started in, a week on.
 fn learned_share(tracker: &Tracker) -> f64 {
-    let hour = by_hour(START + WEEK, HOUR).next().expect("an hour").0;
-    let away = tracker.memory.book.away(hour);
+    let away = tracker.memory.book.evidence(START + WEEK).away_share();
     1.0 - away.learned - away.assumed
 }
 

@@ -21,6 +21,7 @@ use crate::presence::book::{by_hour, EpochHour, EventHabit, HourBook};
 use crate::presence::busy::BusyTimes;
 use crate::presence::clock::Moment;
 use crate::presence::forecast::{forecast, Forecast, Sources};
+use crate::presence::habit::Habit;
 
 /// Reporting present this long, PADE running, without one inactive period means
 /// Windows is not going to report one.
@@ -301,6 +302,7 @@ impl Tracker {
         &mut self,
         until: Duration,
         shortest_absence: Duration,
+        history: Option<&dyn Habit>,
         now: Moment,
     ) -> PresenceReading {
         self.advance(now);
@@ -312,11 +314,15 @@ impl Tracker {
             distrust.is_none().then(|| self.is_present())
         };
         let (planned, short) = self.busy.split_by_length(shortest_absence);
+        // The learned hours come from the signal, so they go with it; Windows'
+        // history is a source of its own.
+        let learned: Option<&dyn Habit> = distrust.is_none().then_some(&self.memory.book);
+        let habits: Vec<&dyn Habit> = learned.into_iter().chain(history).collect();
         let sources = Sources {
             planned: &planned,
             short: &short,
             event_present_share: self.memory.events.present_share(now.wall),
-            habit: distrust.is_none().then_some(&self.memory.book),
+            habits: &habits,
         };
         PresenceReading {
             is_present,

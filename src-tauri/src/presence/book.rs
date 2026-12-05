@@ -1,6 +1,8 @@
 //! The share of each hour of the week the person is at the computer, learned
 //! with recent weeks weighing more. Presence only: nothing about what is done.
 //!
+//! Its hours are one source of the weekly habit (`habit`).
+//!
 //! Hours are counted in UTC, so a daylight saving change moves a habit by an
 //! hour until the decay catches up with it.
 
@@ -9,18 +11,17 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
+use crate::presence::forecast::AbsenceSource;
+use crate::presence::habit::{Evidence, Habit, PRIOR_WEIGHT};
+
 const SECONDS_PER_HOUR: u64 = 3600;
 const HOURS_PER_WEEK: u64 = 7 * 24;
+const QUARTERS_PER_HOUR: u64 = 4;
 /// What a week's observations are worth a week later: half after two weeks.
 const WEEKLY_DECAY: f64 = std::f64::consts::FRAC_1_SQRT_2;
-/// The share assumed of an hour nothing is known about.
-const PRIOR_SHARE: f64 = 0.33;
 /// The share of a calendar event assumed spent at the computer until events
 /// were observed: none, an event is time away.
 const EVENT_PRIOR_SHARE: f64 = 0.0;
-/// How many observed hours that assumption weighs as much as.
-const PRIOR_HOURS: f64 = 1.0;
-
 /// An hour since the Unix epoch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(transparent)]
@@ -40,11 +41,13 @@ impl EpochHour {
     }
 }
 
-/// A span since the epoch, cut where the hours change.
-pub(crate) fn by_hour(
+/// A span since the epoch, cut at every multiple of `step`: each part's start
+/// and length.
+fn cut(
     from: Duration,
     span: Duration,
-) -> impl Iterator<Item = (EpochHour, Duration)> {
+    step: Duration,
+) -> impl Iterator<Item = (Duration, Duration)> {
     let end = from.saturating_add(span);
     let mut start = from;
     std::iter::from_fn(move || {
@@ -53,12 +56,34 @@ pub(crate) fn by_hour(
             return None;
         }
 
-        let hour = start.as_secs() / SECONDS_PER_HOUR;
-        let next = Duration::from_secs(hour.saturating_add(1).saturating_mul(SECONDS_PER_HOUR));
-        let part = next.min(end).saturating_sub(start);
+        let index = start.as_secs() / step.as_secs();
+        let next = Duration::from_secs(index.saturating_add(1).saturating_mul(step.as_secs()));
+        let part = (start, next.min(end).saturating_sub(start));
         start = next;
-        Some((EpochHour(hour), part))
+        Some(part)
     })
+}
+
+/// A span since the epoch, cut where the hours change.
+pub(crate) fn by_hour(
+    from: Duration,
+    span: Duration,
+) -> impl Iterator<Item = (EpochHour, Duration)> {
+    cut(from, span, Duration::from_secs(SECONDS_PER_HOUR))
+        .map(|(start, part)| (EpochHour::containing(start), part))
+}
+
+/// A span since the epoch, cut where the quarter hours change - which is where
+/// they change on every local clock too.
+pub(crate) fn by_quarter_hour(
+    from: Duration,
+    span: Duration,
+) -> impl Iterator<Item = (Duration, Duration)> {
+    cut(
+        from,
+        span,
+        Duration::from_secs(SECONDS_PER_HOUR / QUARTERS_PER_HOUR),
+    )
 }
 
 /// What is known of one hour of the week, as of the week it was last added to.
@@ -95,16 +120,15 @@ impl Slot {
     /// assumption by how much was learned.
     fn share(self, week: u64, prior: f64) -> f64 {
         let known = self.aged_to(week);
-        (known.present_hours + prior * PRIOR_HOURS) / (known.observed_hours + PRIOR_HOURS)
+        (known.present_hours + prior * PRIOR_WEIGHT) / (known.observed_hours + PRIOR_WEIGHT)
     }
 
-    /// The same blend of the time away, kept in its two parts.
-    fn away(self, week: u64, prior: f64) -> AwayShare {
+    /// What was seen of it: an hour a week, so the hours count weeks.
+    fn evidence(self, week: u64) -> Evidence {
         let known = self.aged_to(week);
-        let weight = known.observed_hours + PRIOR_HOURS;
-        AwayShare {
-            learned: (known.observed_hours - known.present_hours) / weight,
-            assumed: (1.0 - prior) * PRIOR_HOURS / weight,
+        Evidence {
+            observed: known.observed_hours,
+            away: known.observed_hours - known.present_hours,
         }
     }
 }
@@ -128,15 +152,6 @@ impl EventHabit {
     }
 }
 
-/// How likely the user is away in an hour: the part observation shows, which
-/// grows with how much was observed and can be planned on, and the part still
-/// assumed, which can't.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct AwayShare {
-    pub(crate) learned: f64,
-    pub(crate) assumed: f64,
-}
-
 /// Every hour of the week something is known of.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(transparent)]
@@ -152,20 +167,27 @@ impl HourBook {
             .or_default()
             .add(hour.week(), span, is_present);
     }
+}
 
-    /// How likely the person is away in `hour`.
-    pub(crate) fn away(&self, hour: EpochHour) -> AwayShare {
+impl Habit for HourBook {
+    fn source(&self) -> AbsenceSource {
+        AbsenceSource::Habit
+    }
+
+    fn evidence(&self, time: Duration) -> Evidence {
+        let hour = EpochHour::containing(time);
         self.slots
             .get(&hour.slot())
             .copied()
             .unwrap_or_default()
-            .away(hour.week(), PRIOR_SHARE)
+            .evidence(hour.week())
     }
 }
 
 #[cfg(test)]
 mod tests {
     use crate::presence::book::*;
+    use crate::presence::habit::{AwayShare, PRIOR_PRESENT_SHARE};
 
     const HOUR: Duration = Duration::from_secs(SECONDS_PER_HOUR);
     const WEEK: Duration = Duration::from_secs(HOURS_PER_WEEK * SECONDS_PER_HOUR);
@@ -177,23 +199,27 @@ mod tests {
         EpochHour(time.as_secs() / SECONDS_PER_HOUR)
     }
 
+    fn away_share(book: &HourBook, time: Duration) -> AwayShare {
+        book.evidence(time).away_share()
+    }
+
     fn present_share(book: &HourBook, time: Duration) -> f64 {
-        let away = book.away(hour_at(time));
+        let away = away_share(book, time);
         1.0 - away.learned - away.assumed
     }
 
     #[test]
     fn an_unknown_hour_is_all_assumption() {
-        let away = HourBook::default().away(hour_at(START));
+        let away = away_share(&HourBook::default(), START);
         assert!(away.learned.abs() < TOLERANCE);
-        assert!((away.assumed - (1.0 - PRIOR_SHARE)).abs() < TOLERANCE);
+        assert!((away.assumed - (1.0 - PRIOR_PRESENT_SHARE)).abs() < TOLERANCE);
     }
 
     #[test]
     fn learning_blends_with_the_assumption() {
         let mut book = HourBook::default();
         book.learn(hour_at(START), HOUR, true);
-        let expected = f64::midpoint(1.0, PRIOR_SHARE);
+        let expected = f64::midpoint(1.0, PRIOR_PRESENT_SHARE);
         assert!((present_share(&book, START) - expected).abs() < TOLERANCE);
     }
 
@@ -201,9 +227,9 @@ mod tests {
     fn what_was_seen_away_grows_with_how_often_it_was_seen() {
         let mut book = HourBook::default();
         book.learn(hour_at(START), HOUR, false);
-        let once = book.away(hour_at(START)).learned;
+        let once = away_share(&book, START).learned;
         book.learn(hour_at(START + WEEK), HOUR, false);
-        assert!(book.away(hour_at(START + WEEK)).learned > once);
+        assert!(away_share(&book, START + WEEK).learned > once);
         assert!((once - 0.5).abs() < TOLERANCE);
     }
 

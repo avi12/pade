@@ -1,15 +1,17 @@
 //! The one place the sources of "when will the user be away" are merged: the
-//! calendar's long busy stretches, which are known, and otherwise the learned
-//! hours of the week. Each absence carries how much it is believed. A source
-//! that is missing or distrusted just contributes nothing.
+//! calendar's long busy stretches, which are known, and otherwise the habit of
+//! the week, from whichever sources of it there are (`habit` combines them).
+//! Each absence carries how much it is believed. A source that is missing or
+//! distrusted just contributes nothing.
 
 use std::time::Duration;
 
 use serde::{Serialize, Serializer};
 
 use crate::pacing::units::Fraction;
-use crate::presence::book::{by_hour, HourBook};
+use crate::presence::book::by_quarter_hour;
 use crate::presence::busy::BusyTimes;
+use crate::presence::habit::{combined, Habit};
 use crate::util::whole_milliseconds;
 
 /// As far ahead as a forecast looks: past any weekly reset.
@@ -21,6 +23,7 @@ const LONGEST_LOOK_AHEAD: Duration = Duration::from_hours(8 * 24);
 pub(crate) enum AbsenceSource {
     Calendar,
     Habit,
+    WindowsHistory,
 }
 
 fn as_milliseconds<S: Serializer>(time: &Duration, serializer: S) -> Result<S::Ok, S::Error> {
@@ -49,7 +52,7 @@ pub(crate) struct Forecast {
 }
 
 /// What each source has to say; an absent one is empty.
-#[derive(Debug, Clone, Copy)]
+#[derive(Clone, Copy)]
 pub(crate) struct Sources<'source> {
     /// Calendar stretches long enough to plan around.
     pub(crate) planned: &'source BusyTimes,
@@ -57,8 +60,8 @@ pub(crate) struct Sources<'source> {
     pub(crate) short: &'source BusyTimes,
     /// The share of calendar time the user is expected at the computer.
     pub(crate) event_present_share: f64,
-    /// The learned hours, while Windows' signal is believed.
-    pub(crate) habit: Option<&'source HourBook>,
+    /// The sources of the weekly habit there are.
+    pub(crate) habits: &'source [&'source dyn Habit],
 }
 
 /// The parts of `from..until` that `busy` leaves free.
@@ -82,6 +85,20 @@ fn free_parts(busy: &[&BusyTimes], from: Duration, until: Duration) -> Vec<(Dura
         parts.push((start, until));
     }
     parts
+}
+
+/// Add `next`, as part of the last absence when it only carries that one on.
+fn push_joined(absences: &mut Vec<Absence>, next: Absence) {
+    match absences.last_mut() {
+        Some(last)
+            if last.end == next.start
+                && last.source == next.source
+                && last.confidence == next.confidence =>
+        {
+            last.end = next.end;
+        }
+        _ => absences.push(next),
+    }
 }
 
 /// Merge the sources over the time from `from` to `until`. Within a calendar
@@ -109,25 +126,22 @@ pub(crate) fn forecast(sources: Sources<'_>, from: Duration, until: Duration) ->
         counted = counted.saturating_add(short);
     }
 
-    let unlearned = HourBook::default();
-    let habit = sources.habit.unwrap_or(&unlearned);
     for (free_start, free_end) in free_parts(&[sources.planned, sources.short], from, until) {
-        let mut start = free_start;
-        for (hour, part) in by_hour(free_start, free_end.saturating_sub(free_start)) {
-            let away = habit.away(hour);
+        for (start, part) in by_quarter_hour(free_start, free_end.saturating_sub(free_start)) {
+            let (evidence, source) = combined(sources.habits, start);
+            let away = evidence.away_share();
             unplanned += away.assumed * part.as_secs_f64();
             counted = counted.saturating_add(part);
-            let end = start.saturating_add(part);
             let was_seen_away = away.learned > 0.0;
             if was_seen_away {
-                absences.push(Absence {
+                let absence = Absence {
                     start,
-                    end,
+                    end: start.saturating_add(part),
                     confidence: Fraction::new(away.learned),
-                    source: AbsenceSource::Habit,
-                });
+                    source,
+                };
+                push_joined(&mut absences, absence);
             }
-            start = end;
         }
     }
 

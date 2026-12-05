@@ -4,7 +4,7 @@
 import { z } from "@/lib/zod";
 
 /** Which source foretold an absence - for the card's wording only. */
-export const AbsenceSource = z.enum(["calendar", "habit"]);
+export const AbsenceSource = z.enum(["calendar", "habit", "windowsHistory"]);
 
 /** A stretch the user is expected away, in epoch milliseconds. */
 const Absence = z.object({

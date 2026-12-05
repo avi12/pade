@@ -1,5 +1,7 @@
+use crate::presence::book::{by_hour, HourBook};
 use crate::presence::busy::BusyInterval;
 use crate::presence::forecast::*;
+use crate::presence::habit::Habit;
 
 const HOUR: Duration = Duration::from_hours(1);
 const LOOK: Duration = Duration::from_hours(3);
@@ -21,11 +23,15 @@ fn away_in_the_second_hour() -> HourBook {
 }
 
 fn over_three_hours(planned: &BusyTimes, habit: Option<&HourBook>) -> Forecast {
+    let habits: Vec<&dyn Habit> = habit
+        .into_iter()
+        .map(|book| -> &dyn Habit { book })
+        .collect();
     let sources = Sources {
         planned,
         short: &BusyTimes::default(),
         event_present_share: 0.0,
-        habit,
+        habits: &habits,
     };
     forecast(sources, START, START + LOOK)
 }

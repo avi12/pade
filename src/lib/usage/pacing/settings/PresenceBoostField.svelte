@@ -18,7 +18,8 @@
     MAXIMUM_PRESENCE_BOOST_PERCENTAGE,
     MINIMUM_PRESENCE_BOOST_PERCENTAGE,
     PresenceBoostPercentage,
-    presenceStatus
+    presenceStatus,
+    windowsHistoryNote
   } from "@/lib/usage/pacing/presence/presence-boost";
   import { parseInput } from "@/lib/validate";
 
@@ -42,10 +43,11 @@
 
   const isOn = $derived(prefs.workMoreWhileAway === true);
   const percentage = $derived(presenceBoostPercentage());
+  const account = $derived(latestAccount(agent));
+  const weekly = $derived(account?.windows.find(window => window.kind === "weekly"));
+  const historyNote = $derived(windowsHistoryNote(weekly?.absences));
 
   const status = $derived.by(() => {
-    const account = latestAccount(agent);
-    const weekly = account?.windows.find(window => window.kind === "weekly");
     if (weekly === undefined) {
       return presenceStatus({
         reading: null,
@@ -112,5 +114,8 @@
         value={percentage}
       />
     </div>
+    {#if historyNote !== null}
+      <p class="note">{historyNote}</p>
+    {/if}
   {/if}
 </div>
