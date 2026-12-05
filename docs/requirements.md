@@ -771,6 +771,23 @@ writes.
   workspace listens to the existing filesystem feed until its first registered
   project marker appears; that same cached result updates language consumers,
   refreshes editor ranking once, and retires the detector without polling.
+- R1.10.1b3 ✅ **One fallback chain picks a row's icon**, in this order; the
+  first step with a usable picture wins, and an unreadable or invalid candidate
+  gives way to the next candidate, then the next step:
+  1. the icon the root's ecosystem declares;
+  2. in a workspace, the main app member's declared icon;
+  3. the README's header logo - the first image near the top that says logo or
+     icon, carries the project's name or is drawn small, and is not a badge or
+     screenshot; a GitHub link into this same repository reads the local file;
+  4. a tracked file that says it is the logo by its name or folder (logo, icon,
+     favicon, brand), conventional and shallow places first, vector preferred;
+     dependencies, build output, tests, examples, documentation, screenshots,
+     other brands' names, banner shapes and icon sets are excluded (a folder
+     that is no git checkout is believed only in conventional places);
+  5. the dominant language's logo;
+  6. the plain folder.
+- R1.10.1b4 ✅ An own icon fills the row's icon box; its fully transparent
+  margins are cut off first, without drawing beyond the box's device pixels.
 - R1.10.1b2 ✅ **A project row shows the project's own icon** where it declares
   one, over the language logo: WXT and browser extension icons, VS Code and
   IntelliJ plugin icons, Tauri / Electron / Wails app icons, Flutter, Android
