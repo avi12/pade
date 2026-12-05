@@ -165,6 +165,22 @@ fn a_day_present_without_an_inactive_period_falls_back_and_learns_nothing() {
 }
 
 #[test]
+fn leaving_and_sleeping_break_a_gap_and_returning_does_not() {
+    let mut tracker = watching(PRESENT);
+    tracker.signal(PRESENT, moment(MINUTE));
+    assert_eq!(tracker.breaks(moment(MINUTE)), 0);
+    tracker.signal(LOCKED, moment(MINUTE));
+    tracker.signal(UNLOCKED, moment(MINUTE));
+    tracker.signal(INACTIVE, moment(MINUTE));
+    assert_eq!(tracker.breaks(moment(MINUTE)), 2);
+    let woke = Moment {
+        wall: START + HOUR * SLEPT_HOURS,
+        awake: BOOT + MINUTE,
+    };
+    assert_eq!(tracker.breaks(woke), 3);
+}
+
+#[test]
 fn the_day_without_an_inactive_period_adds_up_across_restarts() {
     let mut tracker = watching(PRESENT);
     tracker.advance(moment(HOUR * ALMOST_A_DAY));

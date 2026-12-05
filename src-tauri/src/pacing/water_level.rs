@@ -31,6 +31,40 @@ pub fn water_level(loads: &[Load], budget: Load) -> Option<Load> {
     None
 }
 
+/// What the sessions pacing slows may keep once the ones it leaves alone have
+/// had theirs (`remainderKeep` in `engine/continued-charge.ts`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Remainder {
+    pub keep: Fraction,
+    /// The sessions left alone leave nothing.
+    pub is_crowded_out: bool,
+}
+
+/// The share of their own load the other sessions keep, when the account must
+/// shed `shed` of all its load: what the exempt ones spend comes off first.
+#[must_use]
+pub fn remainder_keep(shed: Fraction, exempt: Load, other: Load) -> Remainder {
+    let has_exempt = exempt.get() > 0.0;
+    if !has_exempt {
+        return Remainder {
+            keep: Fraction::new(1.0 - shed.get()),
+            is_crowded_out: false,
+        };
+    }
+
+    let spare = (1.0 - shed.get()) * (exempt.get() + other.get()) - exempt.get();
+    let has_others = other.get() > 0.0;
+    let keep = if has_others {
+        (spare / other.get()).clamp(0.0, 1.0)
+    } else {
+        1.0
+    };
+    Remainder {
+        keep: Fraction::new(keep),
+        is_crowded_out: spare <= 0.0,
+    }
+}
+
 /// The share of its own load each one keeps when the account may spend `keep` of
 /// all of them: 1 for a load at or under the level, level / load above.
 #[must_use]

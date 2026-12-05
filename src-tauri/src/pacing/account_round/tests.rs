@@ -33,6 +33,7 @@ fn session(id: &str) -> SessionReport {
         load: Load::new(STANDARD_LOAD),
         is_resting: false,
         is_unpaced: false,
+        is_exempt: false,
         over_pace: None,
         can_step_up: false,
         has_room: false,
@@ -371,4 +372,24 @@ fn writes_a_throttle_as_the_control_file_holds_it() {
         ..throttle
     };
     assert!(!is_throttling(&idle));
+}
+
+#[test]
+fn what_the_exempt_sessions_spend_comes_off_before_the_others_share() {
+    let continued = |load: f64| SessionReport {
+        load: Load::new(load),
+        is_exempt: true,
+        ..session("a")
+    };
+    let judged = || over_pace("b", STANDARD_LOAD, SHED);
+    let shared = round(vec![continued(STANDARD_LOAD), judged()]).plan.climb;
+    let kept = shared
+        .first()
+        .and_then(|climb| climb.keep)
+        .expect("a share");
+    assert!((kept.get() - (1.0 - SHED * 2.0)).abs() < 1e-9);
+    let crowded = round(vec![continued(STANDARD_LOAD * 3.0), judged()])
+        .plan
+        .climb;
+    assert!(crowded.first().is_some_and(|climb| climb.is_crowded_out));
 }

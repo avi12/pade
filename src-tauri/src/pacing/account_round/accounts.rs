@@ -18,7 +18,7 @@ use crate::pacing::subagent_steps::{
     SubagentStep,
 };
 use crate::pacing::units::{EpochMilliseconds, Fraction};
-use crate::pacing::water_level::keep_shares;
+use crate::pacing::water_level::{keep_shares, remainder_keep, Remainder};
 
 /// What the round decided for one account.
 #[derive(Default)]
@@ -142,9 +142,13 @@ struct PacedSession {
 /// under, and whether it may spawn.
 fn pace_session(
     session: &SessionReport,
-    keep: Fraction,
+    remainder: Remainder,
     inputs: AccountInputs<'_>,
 ) -> PacedSession {
+    let Remainder {
+        keep,
+        is_crowded_out,
+    } = remainder;
     let shed = shed_fraction(keep);
     // Its own step when one covers the shed, else it rests. A session its window
     // didn't judge over pace takes neither, and is reached through its subagents.
@@ -156,7 +160,8 @@ fn pace_session(
         })
     });
     let is_waiting_to_rest = resting_over_pace.is_some_and(|over_pace| {
-        !over_pace.is_short_of_stretch
+        !is_crowded_out
+            && !over_pace.is_short_of_stretch
             && is_between_rests(BetweenRestsParams {
                 rest_ended_at: over_pace.rest_ended_at,
                 keep,
@@ -188,24 +193,31 @@ fn pace_session(
 /// An account over pace: every session may spend up to the same level, and each
 /// one above it is slowed by its own share.
 fn level_account(inputs: AccountInputs<'_>, shed: Fraction) -> AccountPlan {
-    let loads: Vec<Load> = inputs
+    let (exempt, judged): (Vec<&SessionReport>, Vec<&SessionReport>) = inputs
         .sessions
         .iter()
-        .map(|session| total_load(session))
-        .collect();
-    let keeps = keep_shares(&loads, Fraction::new(1.0 - shed.get()));
+        .copied()
+        .partition(|session| session.is_exempt);
+    let loads: Vec<Load> = judged.iter().map(|session| total_load(session)).collect();
+    let share = remainder_keep(
+        shed,
+        exempt.iter().map(|session| total_load(session)).sum(),
+        loads.iter().copied().sum(),
+    );
+    let keeps = keep_shares(&loads, share.keep);
     let mut plan = AccountPlan::default();
-    for (session, keep) in inputs.sessions.iter().zip(keeps) {
+    for (&session, keep) in judged.iter().zip(keeps) {
         if session.is_resting {
             continue;
         }
 
-        let paced = pace_session(session, keep, inputs);
+        let paced = pace_session(session, Remainder { keep, ..share }, inputs);
         plan.steps.extend(paced.steps);
         if paced.is_climbing {
             plan.climb.push(Climb {
                 session_id: session.id.clone(),
                 keep: Some(keep),
+                is_crowded_out: share.is_crowded_out,
             });
         }
 
@@ -291,22 +303,31 @@ fn nudge_largest(inputs: AccountInputs<'_>) -> AccountPlan {
     plan.climb.push(Climb {
         session_id: largest.id.clone(),
         keep: None,
+        is_crowded_out: false,
     });
     plan
 }
 
 /// One account's sessions and the round's say over them.
 pub(super) fn plan_account(inputs: AccountInputs<'_>) -> AccountPlan {
-    let is_over_pace = inputs
+    // Easing and nudging never concern a session pacing leaves alone.
+    let judged: Vec<&SessionReport> = inputs
         .sessions
         .iter()
-        .any(|session| session.over_pace.is_some());
+        .copied()
+        .filter(|session| !session.is_exempt)
+        .collect();
+    let without_exempt = AccountInputs {
+        sessions: &judged,
+        ..inputs
+    };
+    let is_over_pace = judged.iter().any(|session| session.over_pace.is_some());
     if !is_over_pace {
-        return ease_account(inputs);
+        return ease_account(without_exempt);
     }
 
-    match account_shed(inputs.sessions) {
+    match account_shed(&judged) {
         Some(shed) => level_account(inputs, shed),
-        None => nudge_largest(inputs),
+        None => nudge_largest(without_exempt),
     }
 }

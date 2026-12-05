@@ -68,6 +68,12 @@ pub(crate) fn presence_user_input(presence: State<'_, Presence>) {
     presence.tracker().note_input(now());
 }
 
+/// How often the user has been away since PADE started.
+#[tauri::command]
+pub(crate) fn presence_breaks(presence: State<'_, Presence>) -> u64 {
+    presence.tracker().breaks(now())
+}
+
 fn presence_file() -> Option<PathBuf> {
     pade_data_directory().map(|directory| directory.join(PRESENCE_FILE_NAME))
 }

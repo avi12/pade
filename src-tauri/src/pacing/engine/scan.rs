@@ -102,6 +102,13 @@ impl<'a> Pass<'a> {
         }
 
         if is_left_alone(session) {
+            if session.is_working {
+                self.exempt.push(Resting {
+                    live,
+                    account_key: account_of(self.inputs, &session.agent_id).key,
+                });
+            }
+
             return;
         }
 

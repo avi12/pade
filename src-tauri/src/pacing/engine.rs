@@ -209,6 +209,8 @@ struct Pass<'a> {
     decisions: Vec<Decision>,
     assessments: Vec<Assessment<'a>>,
     resting: Vec<Resting<'a>>,
+    /// Working sessions pacing leaves alone, charged to the others.
+    exempt: Vec<Resting<'a>>,
     releasable: BTreeMap<AccountKey, Vec<RestoreCandidate<SessionId>>>,
     restored: HashSet<&'a SessionId>,
     rolled_over: HashSet<AccountKey>,
@@ -223,6 +225,7 @@ pub fn decide<'a>(inputs: &'a EngineInputs<'a>) -> EngineOutcome {
         decisions: Vec::new(),
         assessments: Vec::new(),
         resting: Vec::new(),
+        exempt: Vec::new(),
         releasable: BTreeMap::new(),
         restored: HashSet::new(),
         rolled_over: rolled_over(&inputs.memory.weeks, &weeks),

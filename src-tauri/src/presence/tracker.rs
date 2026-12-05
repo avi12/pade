@@ -21,6 +21,9 @@ const NEVER_AWAY_AFTER: Duration = Duration::from_hours(24);
 /// How long Windows has to notice input before saying inactive counts against
 /// it: the input and the notification race on the way back.
 const INPUT_SETTLE: Duration = Duration::from_secs(5);
+/// The wall clock running this far past the awake clock between two looks is
+/// sleep, not the two reads drifting apart.
+const SLEEP_SLACK: Duration = Duration::from_secs(5);
 
 /// Both clocks, read together.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -86,6 +89,7 @@ pub(crate) struct Tracker {
     /// When input arrived while Windows said inactive, in awake time.
     input_while_away: Option<Duration>,
     is_contradicted: bool,
+    breaks: u64,
     last: Option<Moment>,
 }
 
@@ -98,6 +102,7 @@ impl Tracker {
             is_locked: false,
             input_while_away: None,
             is_contradicted: false,
+            breaks: 0,
             last: None,
         }
     }
@@ -159,6 +164,14 @@ impl Tracker {
         let Some(last) = self.last.replace(now) else {
             return;
         };
+        let slept = now
+            .wall
+            .saturating_sub(last.wall)
+            .saturating_sub(now.awake.saturating_sub(last.awake));
+        let has_slept = slept > SLEEP_SLACK;
+        if has_slept {
+            self.breaks = self.breaks.saturating_add(1);
+        }
         let is_unbelievable =
             !self.is_registered || self.activity.is_none() || self.is_contradicted;
         if is_unbelievable {
@@ -200,8 +213,23 @@ impl Tracker {
         }
     }
 
+    /// How often the user has been away since PADE started - asleep, locked or
+    /// inactive. Unchanged between two moments means none came between.
+    pub(crate) fn breaks(&mut self, now: Moment) -> u64 {
+        self.advance(now);
+        self.breaks
+    }
+
     pub(crate) fn signal(&mut self, signal: PresenceSignal, now: Moment) {
         self.advance(now);
+        let is_leaving = matches!(
+            signal,
+            PresenceSignal::Lock(SessionLock::Locked)
+                | PresenceSignal::Activity(UserActivity::Inactive | UserActivity::NotPresent)
+        );
+        if is_leaving {
+            self.breaks = self.breaks.saturating_add(1);
+        }
         match signal {
             PresenceSignal::Lock(lock) => self.is_locked = lock == SessionLock::Locked,
             PresenceSignal::Activity(UserActivity::Present) => {

@@ -76,6 +76,9 @@ pub struct OverPace {
 pub struct Climb {
     pub session_id: SessionId,
     pub keep: Option<Fraction>,
+    /// The exempt sessions leave nothing: rest now, owing no work stretch.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_crowded_out: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -95,6 +98,9 @@ pub struct SessionReport {
     pub is_resting: bool,
     /// Nothing paces it: its week is about to reset or has just done so.
     pub is_unpaced: bool,
+    /// Left alone by pacing: its spend comes off before the others share.
+    #[serde(default)]
+    pub is_exempt: bool,
     pub over_pace: Option<OverPace>,
     /// Stepped down, with room to step back up.
     pub can_step_up: bool,

@@ -276,6 +276,7 @@ pub fn run() {
             pacing::pacing_shadow_summary,
             presence::presence_reading,
             presence::presence_user_input,
+            presence::presence_breaks,
             agents::naming::project_autoname,
             agents::naming::session_generate_name,
             agents::naming::session_naming_unavailable,

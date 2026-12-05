@@ -27,6 +27,7 @@ struct PauseStepParams<'a> {
     binding: &'a BindingWindow,
     /// The share of its spend the round lets the session keep.
     keep: Fraction,
+    is_crowded_out: bool,
 }
 
 /// What the round is told of any session: what it demands, its running
@@ -46,6 +47,7 @@ fn reported_session(
         load: session.own_load,
         is_resting: true,
         is_unpaced: false,
+        is_exempt: false,
         over_pace: None,
         can_step_up: false,
         has_room: false,
@@ -64,6 +66,14 @@ impl<'a> Pass<'a> {
             .resting
             .iter()
             .map(|Resting { live, account_key }| reported_session(live, account_key));
+        let exempt = self
+            .exempt
+            .iter()
+            .map(|Resting { live, account_key }| SessionReport {
+                is_resting: false,
+                is_exempt: true,
+                ..reported_session(live, account_key)
+            });
         let report = WindowReport {
             label: leader.clone(),
             time: now,
@@ -72,6 +82,7 @@ impl<'a> Pass<'a> {
                 .iter()
                 .map(Self::report_of)
                 .chain(resting)
+                .chain(exempt)
                 .collect(),
         };
         let outcome = plan_round(PlanRoundParams {
@@ -126,6 +137,7 @@ impl<'a> Pass<'a> {
         SessionReport {
             is_resting: false,
             is_unpaced: assessment.is_unpaced,
+            is_exempt: false,
             over_pace,
             can_step_up: assessment.can_step_up,
             has_room: assessment.has_room,
@@ -172,6 +184,7 @@ impl<'a> Pass<'a> {
                     session,
                     binding,
                     keep,
+                    is_crowded_out: climbing.is_crowded_out,
                 }) {
                     PauseStep::BetweenRests => return None,
                     PauseStep::Take(decision) => Some(decision),
@@ -193,11 +206,13 @@ impl<'a> Pass<'a> {
             session,
             binding,
             keep,
+            is_crowded_out,
         } = parameters;
         let now: EpochMilliseconds = self.inputs.now;
         let is_resting =
             step == PacingStep::Rest && !is_out_of_room(&binding.window, binding.rate, now);
         let is_too_soon_to_rest = is_resting
+            && !is_crowded_out
             && is_between_rests(BetweenRestsParams {
                 rest_ended_at: session.rest_ended_at,
                 keep,

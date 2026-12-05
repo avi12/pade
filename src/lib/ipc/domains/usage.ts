@@ -9,7 +9,8 @@ export const USAGE_COMMANDS = {
   LIMIT_RESET_OFFERS: "limit_reset_offers",
   LIMIT_RESET_CLAIM: "limit_reset_claim",
   PRESENCE_READING: "presence_reading",
-  PRESENCE_USER_INPUT: "presence_user_input"
+  PRESENCE_USER_INPUT: "presence_user_input",
+  PRESENCE_BREAKS: "presence_breaks"
 } as const;
 
 export interface UsageCommandProtocol {
@@ -28,6 +29,9 @@ export interface UsageCommandProtocol {
   [USAGE_COMMANDS.PRESENCE_READING]: (data: { until: number }) => PresenceReading;
   /** The user typed or clicked in this window. */
   [USAGE_COMMANDS.PRESENCE_USER_INPUT]: () => void;
+  /** How often the user has been away (asleep, locked, inactive) since PADE
+   *  started - unchanged across a gap that held none. */
+  [USAGE_COMMANDS.PRESENCE_BREAKS]: () => number;
 }
 
 export const USAGE_RESPONSE_SCHEMAS = {
@@ -36,5 +40,6 @@ export const USAGE_RESPONSE_SCHEMAS = {
   [USAGE_COMMANDS.LIMIT_RESET_OFFERS]: z.array(LimitReset),
   [USAGE_COMMANDS.LIMIT_RESET_CLAIM]: LimitResetOutcome,
   [USAGE_COMMANDS.PRESENCE_READING]: PresenceReading,
-  [USAGE_COMMANDS.PRESENCE_USER_INPUT]: NO_REPLY
+  [USAGE_COMMANDS.PRESENCE_USER_INPUT]: NO_REPLY,
+  [USAGE_COMMANDS.PRESENCE_BREAKS]: z.number()
 } satisfies { [Key in keyof UsageCommandProtocol]: z.ZodType<ReturnType<UsageCommandProtocol[Key]>> };
