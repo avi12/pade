@@ -1,8 +1,8 @@
 # PADE user-presence shim.
 #
-# Windows' own verdict on whether the person is at the computer
-# (`GUID_SESSION_USER_PRESENCE`), whether the session is locked, and how long
-# the PC has been awake. All of it is unsafe system calls, and the main `pade`
+# What Windows says about whether the person is at the computer (user presence,
+# the signs Windows Update holds a restart for), whether the session is locked,
+# and how long the PC has been awake. All of it is unsafe system calls, and the main `pade`
 # crate forbids unsafe code, so this workspace member owns that FFI boundary
 # (the same split as `package-identity`). It pins the `windows` crate to the
 # version already in the tree through wry, so it adds no new supply-chain
@@ -10,7 +10,7 @@
 [package]
 name = "user-presence"
 version = "0.0.1"
-description = "Windows' own user presence and session lock, as safe events"
+description = "Windows' own signs of a user at the computer, safely"
 authors = ["Avi"]
 edition = "2021"
 license = "Apache-2.0"
@@ -24,7 +24,9 @@ windows = { version = "0.62", features = [
   "Win32_System_Power",
   "Win32_System_RemoteDesktop",
   "Win32_System_SystemServices",
+  "Win32_System_Threading",
   "Win32_System_WindowsProgramming",
+  "Win32_UI_Shell",
   "Win32_UI_WindowsAndMessaging"
 ] }
 

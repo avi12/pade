@@ -1,16 +1,22 @@
-//! Windows' own verdict on whether the person is at the computer, as events.
+//! What Windows says about whether the person is at the computer.
 //!
-//! Nothing here decides anything: there is no idle threshold and no polling.
-//! `GUID_SESSION_USER_PRESENCE` says what Windows thinks of the user, the
-//! session notification says whether the session is locked (which presence does
-//! not cover: locking is itself input), and [`awake_time`] says how long the PC
-//! has been awake, so a caller can leave sleep out of what it adds up.
+//! Nothing here decides anything: there is no idle threshold.
+//! `GUID_SESSION_USER_PRESENCE` says what Windows
+//! thinks of the user, the session notification says whether the session is
+//! locked (which presence does not cover: locking is itself input),
+//! [`has_activity_signs`] reads on demand the other signs Windows Update holds a
+//! restart for, and [`awake_time`] says how long the PC has been awake, so a
+//! caller can leave sleep out of what it adds up.
 
 // Rebuild when the shared target dir last served another checkout (.cargo/config.toml)
 const _: Option<&str> = option_env!("PADE_CHECKOUT");
 
 use std::time::Duration;
 
+#[cfg(windows)]
+mod activity;
+#[cfg(windows)]
+mod windows_activity;
 #[cfg(windows)]
 mod windows_signals;
 
@@ -84,6 +90,20 @@ pub fn watch(listener: impl Fn(PresenceSignal) + Send + Sync + 'static) -> Resul
 #[cfg(not(windows))]
 pub fn watch(_listener: impl Fn(PresenceSignal) + Send + Sync + 'static) -> Result<(), WatchError> {
     Err(WatchError::Unsupported)
+}
+
+/// Whether something besides input says the PC is in use right now: the display
+/// is required to stay on, a full screen app or presentation is up, or a phone
+/// call or game is running. An app's own full screen window is not counted.
+#[cfg(windows)]
+pub fn has_activity_signs() -> bool {
+    windows_activity::has_activity_signs()
+}
+
+/// Without Windows there are no signs.
+#[cfg(not(windows))]
+pub fn has_activity_signs() -> bool {
+    false
 }
 
 /// How long the PC has been awake since it started: it stands still during
