@@ -452,6 +452,33 @@ writes.
   (not registered, no value yet, a day of PADE running without one inactive
   period, or "inactive" while you type in PADE) pacing runs as usual, learns
   nothing and the card says why.
+  **Google Calendar** (optional, under that switch; setup in
+  `docs/google-calendar-setup.md`): the user's own Desktop OAuth client comes
+  from the `PADE_GOOGLE_CLIENT_ID` and `PADE_GOOGLE_CLIENT_SECRET` keys of
+  `%APPDATA%\pade\.env` (debug builds also take a repository-root `.env`, the
+  former winning), read again whenever the card is shown or Connect pressed; the
+  card offers Connect when both are set and otherwise names the missing ones.
+  Connect signs in through the system browser (loopback redirect, PKCE, state, a
+  five-minute cancellable wait), scope `calendar.freebusy` only. Only the refresh token is
+  kept, sealed with DPAPI under
+  `%LOCALAPPDATA%\pade\google-calendar\`; Disconnect revokes and deletes it,
+  and nothing secret is logged. PADE reads only the primary calendar's busy
+  times, eight days ahead (past any weekly reset), kept in memory. It syncs on
+  start and connect, every 5 minutes, when the PC wakes, when a busy time starts
+  or ends, and on **Sync now**; every sync restarts the 5 minutes, one runs at a
+  time, and the button is disabled meanwhile. The card says when it last synced.
+  During a busy time the user is **away**, whatever Windows says or
+  whether it can be trusted - except that typing or clicking in PADE then means
+  here until Windows next reports inactive or locked, or the event ends. Outside
+  events Windows decides exactly as above. For the time ahead, events count as
+  away by the share of event time Windows actually saw the user away (fully
+  away until observed, recent weeks weighing more), other time by the learned
+  hours. Offline, refused or failed reads drop the busy times (as if not
+  connected) and retry with backoff (1 minute doubling to 5); being rate
+  limited (403 or 429) keeps them and holds every sync, the button included,
+  for 5 minutes doubling to an hour; an expired
+  or revoked grant waits for the user to connect again. The card says which.
+  Not connected, nothing changes.
   Pacing has one goal - get as much done as possible without the weekly or the
   5-hour limit running out before it resets - and one setting: an **On / Off**
   switch (`prefs.usagePacing`, on unless turned off) in the **Usage pacing**
