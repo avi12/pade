@@ -24,14 +24,16 @@ pub(crate) mod validated;
 pub(crate) use self::blocking::{off_worker, off_worker_or_default};
 pub(crate) use self::concurrent::{joined, map_concurrently, map_then_in_order};
 pub(crate) use self::digest::{instance_key, short_digest};
-pub(crate) use self::encoding::{base64_encode, lowercase_hex, percent_encode};
+pub(crate) use self::encoding::{
+    base64_encode, base64_url_encode, lowercase_hex, percent_decode, percent_encode,
+};
 pub(crate) use self::executables::{find_in, is_on_path, resolve, search_directories};
 pub(crate) use self::files::{newest_in_tail, write_if_stale};
 pub(crate) use self::ipc::{
     owner_access, OwnerAccess, MAXIMUM_PATH_BYTES, MAXIMUM_SESSION_ID_BYTES,
 };
 pub(crate) use self::json::json_string_field;
-pub(crate) use self::json::{read_json, read_jsonc, write_json_atomically};
+pub(crate) use self::json::{read_json, read_jsonc, write_atomically, write_json_atomically};
 pub(crate) use self::latest::{LatestSlot, Requests};
 pub(crate) use self::paths::{comparable_path, same_path};
 pub(crate) use self::paths::{home_directory, is_noise_directory, pade_data_directory};
@@ -43,5 +45,6 @@ pub(crate) use self::project_encoding::encode_project;
 #[cfg(windows)]
 pub(crate) use self::registry::{registry_query, registry_string};
 pub(crate) use self::time::{
-    days_since_epoch, milliseconds_since_unix_epoch, now_milliseconds, since_unix_epoch,
+    days_since_epoch, duration_from_milliseconds, milliseconds_since_unix_epoch, now_milliseconds,
+    since_unix_epoch, whole_milliseconds,
 };

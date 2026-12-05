@@ -10,6 +10,13 @@ import { defineTauriMessaging } from "@/lib/ipc/define-tauri-messaging";
 import { AGENT_COMMANDS, AGENT_EVENTS, AGENT_PAYLOAD_SCHEMAS, AGENT_RESPONSE_SCHEMAS } from "@/lib/ipc/domains/agent";
 import type { AgentCommandProtocol, AgentEventProtocol } from "@/lib/ipc/domains/agent";
 import {
+  CALENDAR_COMMANDS,
+  CALENDAR_EVENTS,
+  CALENDAR_PAYLOAD_SCHEMAS,
+  CALENDAR_RESPONSE_SCHEMAS
+} from "@/lib/ipc/domains/calendar";
+import type { CalendarCommandProtocol, CalendarEventProtocol } from "@/lib/ipc/domains/calendar";
+import {
   EDITOR_COMMANDS,
   EDITOR_EVENTS,
   EDITOR_PAYLOAD_SCHEMAS,
@@ -73,7 +80,8 @@ export const Command = {
   ...VCS_COMMANDS,
   ...USAGE_COMMANDS,
   ...WORKSPACE_COMMANDS,
-  ...SETTINGS_COMMANDS
+  ...SETTINGS_COMMANDS,
+  ...CALENDAR_COMMANDS
 } as const;
 export type Command = (typeof Command)[keyof typeof Command];
 
@@ -89,7 +97,8 @@ export const EventType = {
   ...FEED_EVENTS,
   ...VCS_EVENTS,
   ...WORKSPACE_EVENTS,
-  ...SETTINGS_EVENTS
+  ...SETTINGS_EVENTS,
+  ...CALENDAR_EVENTS
 } as const;
 export type EventType = (typeof EventType)[keyof typeof EventType];
 
@@ -104,7 +113,8 @@ export interface CommandProtocolMap
     VcsCommandProtocol,
     UsageCommandProtocol,
     WorkspaceCommandProtocol,
-    SettingsCommandProtocol {}
+    SettingsCommandProtocol,
+    CalendarCommandProtocol {}
 
 interface EventProtocolMap
   extends
@@ -116,7 +126,8 @@ interface EventProtocolMap
     FeedEventProtocol,
     VcsEventProtocol,
     WorkspaceEventProtocol,
-    SettingsEventProtocol {}
+    SettingsEventProtocol,
+    CalendarEventProtocol {}
 
 /** The commands that answer the whole settings - sent through
  *  `sendSettingsMessage` so every reply is adopted into the shared store. */
@@ -134,7 +145,8 @@ const COMMAND_RESPONSE_SCHEMAS = {
   ...VCS_RESPONSE_SCHEMAS,
   ...USAGE_RESPONSE_SCHEMAS,
   ...WORKSPACE_RESPONSE_SCHEMAS,
-  ...SETTINGS_RESPONSE_SCHEMAS
+  ...SETTINGS_RESPONSE_SCHEMAS,
+  ...CALENDAR_RESPONSE_SCHEMAS
 } satisfies { [Key in Command]: z.ZodType<ReturnType<CommandProtocolMap[Key]>> };
 
 const EVENT_PAYLOAD_SCHEMAS = {
@@ -146,7 +158,8 @@ const EVENT_PAYLOAD_SCHEMAS = {
   ...FEED_PAYLOAD_SCHEMAS,
   ...VCS_PAYLOAD_SCHEMAS,
   ...WORKSPACE_PAYLOAD_SCHEMAS,
-  ...SETTINGS_PAYLOAD_SCHEMAS
+  ...SETTINGS_PAYLOAD_SCHEMAS,
+  ...CALENDAR_PAYLOAD_SCHEMAS
 } satisfies { [Key in EventType]: z.ZodType<Parameters<EventProtocolMap[Key]>[0]> };
 
 export const { sendMessage, onMessage } = defineTauriMessaging<CommandProtocolMap, EventProtocolMap>({

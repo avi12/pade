@@ -2,6 +2,7 @@
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+const MILLISECONDS_PER_SECOND: f64 = 1000.0;
 const YEARS_PER_ERA: i64 = 400;
 const DAYS_PER_MARCH_CYCLE: i64 = 153;
 const MARCH_MONTH_NUMBER: i64 = 3;
@@ -25,9 +26,21 @@ pub(crate) fn since_unix_epoch() -> Duration {
 /// it, saturating at `u64::MAX` - the one millisecond stamp every timestamp,
 /// file name and modified-time comparison reads.
 pub(crate) fn milliseconds_since_unix_epoch(time: SystemTime) -> u64 {
-    time.duration_since(UNIX_EPOCH).map_or(0, |since| {
-        u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
-    })
+    time.duration_since(UNIX_EPOCH)
+        .map_or(0, whole_milliseconds)
+}
+
+/// `duration` as whole milliseconds, saturating at `u64::MAX`.
+pub(crate) fn whole_milliseconds(duration: Duration) -> u64 {
+    u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
+}
+
+/// A span a window or a server states in milliseconds; refused when negative or
+/// not a number.
+pub(crate) fn duration_from_milliseconds(
+    milliseconds: f64,
+) -> Result<Duration, std::time::TryFromFloatSecsError> {
+    Duration::try_from_secs_f64(milliseconds / MILLISECONDS_PER_SECOND)
 }
 
 /// The current wall-clock time in milliseconds since the Unix epoch.

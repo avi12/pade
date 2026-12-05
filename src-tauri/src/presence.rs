@@ -2,11 +2,14 @@
 //! the week - what pacing's "work more while I'm away" reads.
 //!
 //! Windows decides who is present (the `user-presence` crate subscribes to its
-//! verdict and the session lock); `tracker` judges whether to believe it and
+//! verdict and the session lock), a connected calendar adds busy times (`busy`,
+//! filled by `crate::calendar`); `tracker` judges whether to believe it and
 //! `book` learns the hours. This file is the wiring: one tracker for the app,
 //! the file under the PADE data directory, and the two commands.
 
 mod book;
+pub(crate) mod busy;
+pub(crate) mod clock;
 mod tracker;
 
 use std::path::PathBuf;
@@ -16,14 +19,17 @@ use std::time::Duration;
 use serde::Deserialize;
 use tauri::{AppHandle, Manager, State};
 
-use crate::presence::tracker::{Memory, Moment, PresenceReading, Tracker};
-use crate::util::{pade_data_directory, read_json, since_unix_epoch, write_json_atomically};
+use crate::presence::busy::{BusyInterval, BusyTimes};
+use crate::presence::clock::Moment;
+use crate::presence::tracker::{Memory, PresenceReading, Tracker};
+use crate::util::{
+    duration_from_milliseconds, pade_data_directory, read_json, write_json_atomically,
+};
 
 const PRESENCE_FILE_NAME: &str = "presence-hours.json";
 /// How often the time so far is added up and saved. Presence itself is never
 /// polled: its changes arrive as events.
 const SAVE_PERIOD: Duration = Duration::from_secs(60);
-const MILLISECONDS_PER_SECOND: f64 = 1000.0;
 
 /// The app's one tracker. The lock is only held for in-memory work.
 #[derive(Debug)]
@@ -32,6 +38,21 @@ pub(crate) struct Presence(Mutex<Tracker>);
 impl Presence {
     fn tracker(&self) -> MutexGuard<'_, Tracker> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// What the connected calendar says is busy; empty without one.
+    pub(crate) fn set_busy(&self, busy: BusyTimes) {
+        self.tracker().set_busy(busy, Moment::now());
+    }
+
+    /// The busy stretch under way, else the next one.
+    pub(crate) fn upcoming_busy(&self) -> Option<BusyInterval> {
+        self.tracker().busy().upcoming(Moment::now().wall)
+    }
+
+    /// The first start or end of a busy stretch after `time`.
+    pub(crate) fn busy_boundary_after(&self, time: Duration) -> Option<Duration> {
+        self.tracker().busy().boundary_after(time)
     }
 }
 
@@ -44,14 +65,7 @@ impl TryFrom<f64> for ResetTime {
     type Error = std::time::TryFromFloatSecsError;
 
     fn try_from(milliseconds: f64) -> Result<Self, Self::Error> {
-        Duration::try_from_secs_f64(milliseconds / MILLISECONDS_PER_SECOND).map(Self)
-    }
-}
-
-fn now() -> Moment {
-    Moment {
-        wall: since_unix_epoch(),
-        awake: user_presence::awake_time(),
+        duration_from_milliseconds(milliseconds).map(Self)
     }
 }
 
@@ -59,19 +73,19 @@ fn now() -> Moment {
 /// expected to be - or why Windows' signal is not believed.
 #[tauri::command]
 pub(crate) fn presence_reading(until: ResetTime, presence: State<'_, Presence>) -> PresenceReading {
-    presence.tracker().reading(until.0, now())
+    presence.tracker().reading(until.0, Moment::now())
 }
 
 /// The user typed or clicked in a PADE window.
 #[tauri::command]
 pub(crate) fn presence_user_input(presence: State<'_, Presence>) {
-    presence.tracker().note_input(now());
+    presence.tracker().note_input(Moment::now());
 }
 
 /// How often the user has been away since PADE started.
 #[tauri::command]
 pub(crate) fn presence_breaks(presence: State<'_, Presence>) -> u64 {
-    presence.tracker().breaks(now())
+    presence.tracker().breaks(Moment::now())
 }
 
 fn presence_file() -> Option<PathBuf> {
@@ -101,7 +115,10 @@ fn save(memory: &Memory) -> std::io::Result<()> {
 fn watch(app: &AppHandle) {
     let handle = app.clone();
     let watched = user_presence::watch(move |signal| {
-        handle.state::<Presence>().tracker().signal(signal, now());
+        handle
+            .state::<Presence>()
+            .tracker()
+            .signal(signal, Moment::now());
     });
     if let Err(error) = watched {
         eprintln!("[pade] presence: Windows' signals are unavailable: {error:?}");
@@ -123,7 +140,7 @@ async fn run(app: AppHandle) {
         let memory = {
             let presence = app.state::<Presence>();
             let mut tracker = presence.tracker();
-            tracker.advance(now());
+            tracker.advance(Moment::now());
             tracker.memory().clone()
         };
         let is_unchanged = memory == saved;

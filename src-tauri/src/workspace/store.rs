@@ -196,9 +196,14 @@ pub(super) fn config_base() -> Result<PathBuf, String> {
     .ok_or_else(|| "no config directory".to_string())
 }
 
+/// Where PADE's settings live, whether or not it exists yet.
+pub(crate) fn config_directory() -> Result<PathBuf, String> {
+    Ok(config_base()?.join(CONFIG_DIRECTORY))
+}
+
 /// PADE's config directory, created on disk if missing.
 pub(crate) fn ensure_config_directory() -> Result<PathBuf, String> {
-    let directory = config_base()?.join(CONFIG_DIRECTORY);
+    let directory = config_directory()?;
     std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
     Ok(directory)
 }

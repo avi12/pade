@@ -1,3 +1,4 @@
+use crate::presence::clock::Moment;
 use crate::presence::tracker::*;
 
 const MINUTE: Duration = Duration::from_secs(60);
@@ -49,7 +50,15 @@ fn is_present_at(tracker: &mut Tracker, elapsed: Duration) -> Option<bool> {
 /// What the book expects of the hour the test started in, a week on.
 fn learned_share(tracker: &Tracker) -> f64 {
     let from = START + WEEK;
-    tracker.memory.book.expected_share(from, from + HOUR).get()
+    let events = Events {
+        busy: &BusyTimes::default(),
+        present_share: 0.0,
+    };
+    tracker
+        .memory
+        .book
+        .expected_share(from, from + HOUR, events)
+        .get()
 }
 
 fn unlearned_share() -> f64 {

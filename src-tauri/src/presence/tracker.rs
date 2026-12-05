@@ -5,6 +5,11 @@
 //! at the computer when Windows later says the user went inactive (the proof it
 //! can), time away when the person is back. While the signal cannot be trusted
 //! the stretches are dropped and pacing runs as usual.
+//!
+//! A connected calendar's busy time counts as away whatever Windows says,
+//! unless the user types or clicks in PADE during it; outside it Windows alone
+//! decides. How much of that time Windows saw them at the computer is learned,
+//! for the prediction of the events ahead.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -13,7 +18,9 @@ use serde::{Deserialize, Serialize};
 use user_presence::{PresenceSignal, SessionLock, UserActivity};
 
 use crate::pacing::units::Fraction;
-use crate::presence::book::{by_hour, EpochHour, HourBook};
+use crate::presence::book::{by_hour, EpochHour, EventHabit, Events, HourBook};
+use crate::presence::busy::BusyTimes;
+use crate::presence::clock::Moment;
 
 /// Reporting present this long, PADE running, without one inactive period means
 /// Windows is not going to report one.
@@ -21,19 +28,6 @@ const NEVER_AWAY_AFTER: Duration = Duration::from_hours(24);
 /// How long Windows has to notice input before saying inactive counts against
 /// it: the input and the notification race on the way back.
 const INPUT_SETTLE: Duration = Duration::from_secs(5);
-/// The wall clock running this far past the awake clock between two looks is
-/// sleep, not the two reads drifting apart.
-const SLEEP_SLACK: Duration = Duration::from_secs(5);
-
-/// Both clocks, read together.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Moment {
-    /// Wall clock, since the Unix epoch.
-    pub(crate) wall: Duration,
-    /// Time the PC has been awake; sleep does not count.
-    pub(crate) awake: Duration,
-}
-
 /// Why Windows' signal is not believed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -78,6 +72,10 @@ pub(crate) struct Memory {
     pending_away: Stretch,
     /// How long Windows has said present since it last said anything else.
     unproven: Duration,
+    events: EventHabit,
+    /// The calendar-busy parts of the two pending stretches.
+    pending_event_present: Duration,
+    pending_event_away: Duration,
 }
 
 #[derive(Debug)]
@@ -91,6 +89,9 @@ pub(crate) struct Tracker {
     is_contradicted: bool,
     breaks: u64,
     last: Option<Moment>,
+    busy: BusyTimes,
+    /// The user used PADE during the event under way.
+    is_here_in_event: bool,
 }
 
 impl Tracker {
@@ -104,7 +105,24 @@ impl Tracker {
             is_contradicted: false,
             breaks: 0,
             last: None,
+            busy: BusyTimes::default(),
+            is_here_in_event: false,
         }
+    }
+
+    /// The calendar's busy time from here on; the time so far is added up under
+    /// what held before.
+    pub(crate) fn set_busy(&mut self, busy: BusyTimes, now: Moment) {
+        self.advance(now);
+        let is_free = !busy.contains(now.wall);
+        if is_free {
+            self.is_here_in_event = false;
+        }
+        self.busy = busy;
+    }
+
+    pub(crate) fn busy(&self) -> &BusyTimes {
+        &self.busy
     }
 
     pub(crate) fn memory(&self) -> &Memory {
@@ -143,6 +161,8 @@ impl Tracker {
     fn drop_pending(&mut self) {
         self.memory.pending_present.clear();
         self.memory.pending_away.clear();
+        self.memory.pending_event_present = Duration::ZERO;
+        self.memory.pending_event_away = Duration::ZERO;
     }
 
     fn judge_input(&mut self, now: Moment) {
@@ -161,16 +181,17 @@ impl Tracker {
     /// adds time.
     pub(crate) fn advance(&mut self, now: Moment) {
         self.judge_input(now);
+        let is_free = !self.busy.contains(now.wall);
+        if is_free {
+            self.is_here_in_event = false;
+        }
         let Some(last) = self.last.replace(now) else {
             return;
         };
-        let slept = now
-            .wall
-            .saturating_sub(last.wall)
-            .saturating_sub(now.awake.saturating_sub(last.awake));
-        let has_slept = slept > SLEEP_SLACK;
+        let has_slept = now.has_slept_since(last);
         if has_slept {
             self.breaks = self.breaks.saturating_add(1);
+            self.is_here_in_event = false;
         }
         let is_unbelievable =
             !self.is_registered || self.activity.is_none() || self.is_contradicted;
@@ -192,22 +213,40 @@ impl Tracker {
             return;
         }
 
-        let stretch = if self.is_present() {
-            &mut self.memory.pending_present
+        let in_events = self.busy.within(last.wall, span);
+        let (stretch, event_stretch) = if self.is_present() {
+            (
+                &mut self.memory.pending_present,
+                &mut self.memory.pending_event_present,
+            )
         } else {
-            &mut self.memory.pending_away
+            (
+                &mut self.memory.pending_away,
+                &mut self.memory.pending_event_away,
+            )
         };
+        *event_stretch = event_stretch.saturating_add(in_events);
         for (hour, part) in by_hour(last.wall, span) {
             *stretch.entry(hour).or_default() += part;
         }
     }
 
-    fn learn(&mut self, is_present: bool) {
-        let stretch = if is_present {
-            &mut self.memory.pending_present
+    fn learn(&mut self, is_present: bool, now: Moment) {
+        let (stretch, event_stretch) = if is_present {
+            (
+                &mut self.memory.pending_present,
+                &mut self.memory.pending_event_present,
+            )
         } else {
-            &mut self.memory.pending_away
+            (
+                &mut self.memory.pending_away,
+                &mut self.memory.pending_event_away,
+            )
         };
+        let in_events = std::mem::take(event_stretch);
+        if !in_events.is_zero() {
+            self.memory.events.learn(now.wall, in_events, is_present);
+        }
         for (hour, span) in std::mem::take(stretch) {
             self.memory.book.learn(hour, span, is_present);
         }
@@ -229,6 +268,7 @@ impl Tracker {
         );
         if is_leaving {
             self.breaks = self.breaks.saturating_add(1);
+            self.is_here_in_event = false;
         }
         match signal {
             PresenceSignal::Lock(lock) => self.is_locked = lock == SessionLock::Locked,
@@ -240,17 +280,21 @@ impl Tracker {
             PresenceSignal::Activity(activity) => {
                 self.activity = Some(activity);
                 self.memory.unproven = Duration::ZERO;
-                self.learn(true);
+                self.learn(true, now);
             }
         }
         if self.is_present() {
-            self.learn(false);
+            self.learn(false, now);
         }
     }
 
     /// The user typed or clicked in PADE.
     pub(crate) fn note_input(&mut self, now: Moment) {
         self.advance(now);
+        let is_in_event = self.busy.contains(now.wall);
+        if is_in_event {
+            self.is_here_in_event = true;
+        }
         let is_news = self.is_windows_away() && !self.is_contradicted;
         if is_news {
             self.input_while_away.get_or_insert(now.awake);
@@ -259,16 +303,28 @@ impl Tracker {
 
     pub(crate) fn reading(&mut self, until: Duration, now: Moment) -> PresenceReading {
         self.advance(now);
-        if let Some(reason) = self.distrust() {
+        let is_in_event = self.busy.contains(now.wall);
+        let distrust = self.distrust().filter(|_| !is_in_event);
+        if let Some(reason) = distrust {
             return PresenceReading::Fallback { reason };
         }
 
+        let events = Events {
+            busy: &self.busy,
+            present_share: self.memory.events.present_share(now.wall),
+        };
         PresenceReading::Trusted {
-            is_present: self.is_present(),
-            expected_share: self.memory.book.expected_share(now.wall, until),
+            is_present: if is_in_event {
+                self.is_here_in_event
+            } else {
+                self.is_present()
+            },
+            expected_share: self.memory.book.expected_share(now.wall, until, events),
         }
     }
 }
 
+#[cfg(test)]
+mod event_tests;
 #[cfg(test)]
 mod tests;

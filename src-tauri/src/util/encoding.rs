@@ -8,6 +8,7 @@ const SEXTET_MASK: u8 = 0x3f;
 const BASE64_INPUT_CHUNK: usize = 3;
 const BASE64_OUTPUT_CHUNK: usize = 4;
 const SEXTET_BITS: u64 = 6;
+const HEXADECIMAL: u32 = 16;
 
 /// Percent-encode `value` per RFC 3986: the unreserved set (`A–Z a–z 0–9 - _ . ~`)
 /// and any bytes in `extra` stay literal, everything else becomes `%XX`. Callers
@@ -93,6 +94,31 @@ pub(crate) fn base64_encode(bytes: &[u8]) -> String {
     encoded
 }
 
+/// The URL-safe alphabet without padding, as PKCE wants it.
+pub(crate) fn base64_url_encode(bytes: &[u8]) -> String {
+    base64_encode(bytes)
+        .trim_end_matches('=')
+        .replace('+', "-")
+        .replace('/', "_")
+}
+
+/// Undo `%XX`; `None` for a cut or non-hexadecimal escape, or bytes that are
+/// not UTF-8.
+pub(crate) fn percent_decode(value: &str) -> Option<String> {
+    let mut parts = value.split('%');
+    let mut decoded = parts.next().unwrap_or_default().as_bytes().to_vec();
+    for part in parts {
+        let (escape, rest) = part.split_at_checked(2)?;
+        if !escape.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return None;
+        }
+
+        decoded.push(u8::from_str_radix(escape, HEXADECIMAL).ok()?);
+        decoded.extend_from_slice(rest.as_bytes());
+    }
+    String::from_utf8(decoded).ok()
+}
+
 #[cfg(test)]
 mod tests {
     use crate::util::encoding::*;
@@ -108,5 +134,17 @@ mod tests {
         assert_eq!(base64_encode(b"foob"), "Zm9vYg==");
         assert_eq!(base64_encode(b"fooba"), "Zm9vYmE=");
         assert_eq!(base64_encode(b"foobar"), "Zm9vYmFy");
+    }
+
+    #[test]
+    fn the_url_alphabet_has_no_padding() {
+        assert_eq!(base64_url_encode(&[0xfb, 0xff]), "-_8");
+    }
+
+    #[test]
+    fn percent_escapes_are_undone_and_broken_ones_refused() {
+        assert_eq!(percent_decode("4%2Fa%20b").as_deref(), Some("4/a b"));
+        assert_eq!(percent_decode("%2"), None);
+        assert_eq!(percent_decode("%+1"), None);
     }
 }

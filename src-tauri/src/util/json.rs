@@ -5,14 +5,19 @@ use std::path::Path;
 
 use serde::Serialize;
 
-/// Write `value` to `path` as JSON atomically: a temporary file beside it,
-/// named by this process so two writers never share one, renamed over it - so
-/// a reader never sees half a file.
+/// Write `bytes` to `path` atomically: a temporary file beside it, named by this
+/// process so two writers never share one, renamed over it - so a reader never
+/// sees half a file.
+pub(crate) fn write_atomically(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let temporary = path.with_extension(format!("{}.tmp", std::process::id()));
+    std::fs::write(&temporary, bytes)?;
+    std::fs::rename(&temporary, path)
+}
+
+/// [`write_atomically`], of `value` as JSON.
 pub(crate) fn write_json_atomically(path: &Path, value: &impl Serialize) -> io::Result<()> {
     let text = serde_json::to_string(value).map_err(io::Error::other)?;
-    let temporary = path.with_extension(format!("{}.tmp", std::process::id()));
-    std::fs::write(&temporary, text)?;
-    std::fs::rename(&temporary, path)
+    write_atomically(path, text.as_bytes())
 }
 
 /// Parse a JSON file into a `serde_json::Value`, or `None` when it can't be read

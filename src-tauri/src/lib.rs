@@ -1,4 +1,5 @@
 mod agents;
+mod calendar;
 pub mod pacing;
 mod platform;
 mod presence;
@@ -150,6 +151,7 @@ pub fn run() {
             update::init(handle);
             pacing::init(handle);
             presence::init(handle);
+            calendar::init(handle);
             workspace::ide::bridge::init(handle);
             app.manage(platform::window::WindowProjects::default());
             app.manage(platform::discord::DiscordState::default());
@@ -276,6 +278,11 @@ pub fn run() {
             presence::presence_reading,
             presence::presence_user_input,
             presence::presence_breaks,
+            calendar::commands::calendar_status,
+            calendar::commands::calendar_connect,
+            calendar::commands::calendar_cancel_connect,
+            calendar::commands::calendar_disconnect,
+            calendar::commands::calendar_sync,
             agents::naming::project_autoname,
             agents::naming::session_generate_name,
             agents::naming::session_naming_unavailable,
