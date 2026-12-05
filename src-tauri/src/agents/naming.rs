@@ -257,32 +257,68 @@ pub(crate) fn run_agent_reply(
 
 // ── Sanitizer (shared) ──────────────────────────────────────────────────────
 
-/// Normalize a raw candidate to a safe, short kebab-case label. `None` if nothing
-/// usable survives. Shared with `workspace_set_label`, which runs every auto-name
-/// through it (a label the user types in PADE is kept as typed instead).
+/// Normalize a raw candidate to a short, lower-case, hyphen-joined label in any
+/// script. `None` if nothing usable survives. Only letters, digits, their
+/// combining marks and Hebrew's geresh marks come through, so a name is also
+/// safe as a folder name. Shared with `workspace_set_label`, which runs every
+/// auto-name through it (a label the user types in PADE is kept as typed
+/// instead).
 pub(crate) fn sanitize(raw: &str) -> Option<String> {
     let first = raw.trim().lines().next().unwrap_or("").to_lowercase();
     let mut kebab = String::with_capacity(first.len());
-    for character in first.chars() {
-        if character.is_ascii_alphanumeric() {
+    // Invisible direction and joining controls are dropped rather than turned
+    // into hyphens: they sit inside and around right-to-left words.
+    for character in first.chars().filter(|character| !is_invisible(*character)) {
+        let continues_a_word = !kebab.is_empty() && !kebab.ends_with('-');
+        let is_mark_of_the_word = continues_a_word && is_within_word(character);
+        let is_kept = character.is_alphanumeric() || is_mark_of_the_word;
+        if is_kept {
             kebab.push(character);
-        } else if !kebab.ends_with('-') {
+        } else if continues_a_word {
             kebab.push('-');
         }
     }
-    // Cap the word count, then the length (all-ASCII by now, so byte == char).
-    let name = kebab
+    // Cap the word count, then the length in characters.
+    let name: String = kebab
         .split('-')
         .filter(|part| !part.is_empty())
         .take(MAXIMUM_NAME_WORDS)
         .collect::<Vec<_>>()
-        .join("-");
-    let name = name
-        .get(..name.len().min(MAXIMUM_NAME_LENGTH))
-        .unwrap_or(&name)
-        .trim_end_matches('-')
-        .to_string();
-    (name.len() >= MINIMUM_NAME_LENGTH).then_some(name)
+        .join("-")
+        .chars()
+        .take(MAXIMUM_NAME_LENGTH)
+        .collect();
+    let name = name.trim_end_matches('-');
+    (name.chars().count() >= MINIMUM_NAME_LENGTH).then(|| name.to_string())
+}
+
+/// Zero-width characters and the Unicode bidirectional controls.
+fn is_invisible(character: char) -> bool {
+    matches!(
+        character,
+        '\u{061c}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}'
+            | '\u{2060}'..='\u{2069}' | '\u{feff}'
+    )
+}
+
+/// What belongs inside a word without being a letter or digit: the combining
+/// marks `is_alphanumeric` leaves out (accents, Hebrew and Arabic points,
+/// Indic and Thai vowel killers and tones, kana voicing) and Hebrew's geresh
+/// and gershayim.
+fn is_within_word(character: char) -> bool {
+    matches!(
+        character,
+        '\u{0300}'..='\u{036f}'
+            | '\u{0591}'..='\u{05bd}'
+            | '\u{05bf}' | '\u{05c1}' | '\u{05c2}' | '\u{05c4}' | '\u{05c5}' | '\u{05c7}'
+            | '\u{05f3}' | '\u{05f4}'
+            | '\u{0610}'..='\u{061a}' | '\u{064b}'..='\u{065f}' | '\u{06d6}'..='\u{06ed}'
+            | '\u{093c}' | '\u{094d}' | '\u{09bc}' | '\u{09cd}' | '\u{0a3c}' | '\u{0a4d}'
+            | '\u{0abc}' | '\u{0acd}' | '\u{0b3c}' | '\u{0b4d}' | '\u{0bcd}' | '\u{0c4d}'
+            | '\u{0ccd}' | '\u{0d4d}' | '\u{0dca}'
+            | '\u{0e47}'..='\u{0e4e}'
+            | '\u{3099}' | '\u{309a}'
+    )
 }
 
 #[cfg(test)]

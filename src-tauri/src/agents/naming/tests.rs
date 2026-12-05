@@ -54,3 +54,37 @@ fn readable_transcript_collapses_repeated_repaint_frames() {
         "⠋ Working\nSearch Tel Aviv startups\n⠙ Working\n⠹ Working"
     );
 }
+
+#[test]
+fn a_hebrew_name_loses_only_its_direction_controls() {
+    assert_eq!(
+        sanitize("\u{200f}\u{202b}תיקון התחברות\u{202c}\u{200f}").as_deref(),
+        Some("תיקון-התחברות")
+    );
+    assert_eq!(
+        sanitize("\"דוח צה״ל, ג׳ון\"").as_deref(),
+        Some("דוח-צה״ל-ג׳ון")
+    );
+}
+
+#[test]
+fn letters_and_marks_of_any_script_survive() {
+    for name in [
+        "résumé-export",
+        "שָׁלוֹם-עולם",
+        "हिन्दी-अनुवाद",
+        "登录修复",
+        "отчёт-2026",
+    ] {
+        assert_eq!(sanitize(name).as_deref(), Some(name));
+    }
+    assert_eq!(sanitize(&"א".repeat(60)), Some("א".repeat(40)));
+}
+
+#[test]
+fn nothing_a_path_could_read_survives() {
+    assert_eq!(
+        sanitize("..\\תיקייה/..:*?<>|x").as_deref(),
+        Some("תיקייה-x")
+    );
+}
