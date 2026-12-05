@@ -48,6 +48,8 @@
   }
 
   .title {
+    --project-kind-icon-size: 1rem;
+
     display: flex;
     gap: 8px;
     align-items: center;
@@ -61,7 +63,6 @@
     font-size: 0.875rem;
     text-align: start;
     cursor: pointer;
-    --project-kind-icon-size: 1rem;
 
     &:hover,
     &:focus-visible {

@@ -357,6 +357,8 @@
      look, padded like the new-project field that takes their place),
      labels that ellipsis instead of pushing Start off the row. */
   .select {
+    --project-kind-icon-size: 1rem;
+
     display: inline-flex;
     gap: 8px;
     align-items: center;
@@ -365,7 +367,6 @@
     padding-block: var(--field-padding-block);
     padding-inline: var(--field-padding-inline);
     transition: border-color 150ms var(--ease);
-    --project-kind-icon-size: 1rem;
 
     &:disabled {
       opacity: 0.6;

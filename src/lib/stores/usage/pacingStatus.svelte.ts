@@ -1,6 +1,6 @@
 import { latestAccount } from "@/lib/stores/usage/accountReadings.svelte";
-import { throttledSessions } from "@/lib/stores/usage/pacingControl.svelte";
 import { continueTime, isRestPending } from "@/lib/stores/usage/pacing-notes";
+import { throttledSessions } from "@/lib/stores/usage/pacingControl.svelte";
 import { forecasts, histories, paced, verdicts } from "@/lib/stores/usage/pacingStore.svelte";
 import { adaptedSteps } from "@/lib/stores/usage/usageAdapt.svelte";
 import { type PacedWindowKind, PacingStep } from "@/lib/types/pacing";

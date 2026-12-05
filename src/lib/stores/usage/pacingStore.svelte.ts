@@ -201,7 +201,15 @@ export function sampleKey({ accountKey, window }: { accountKey: string; window: 
   return `${accountKey}:${window.key}`;
 }
 
-export function recordSamples({ accountKey, account, now }: { accountKey: string; account: AccountUsage; now: number }) {
+export function recordSamples({
+  accountKey,
+  account,
+  now
+}: {
+  accountKey: string;
+  account: AccountUsage;
+  now: number;
+}) {
   for (const window of account.windows) {
     const key = sampleKey({
       accountKey,

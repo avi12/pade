@@ -72,6 +72,8 @@ import {
   refreshUserAway,
   startContinuedRun
 } from "@/lib/stores/usage/continuedRuns.svelte";
+import { setPacingController } from "@/lib/stores/usage/pacing-controller";
+import { heldPhase, isRestPending, isStoppingMidTurn, pacingNote } from "@/lib/stores/usage/pacing-notes";
 import {
   isRestWritten,
   NO_THROTTLE,
@@ -89,12 +91,6 @@ import {
 } from "@/lib/stores/usage/pacingInterrupt.svelte";
 import { createPacingLoads, noteRestEnded } from "@/lib/stores/usage/pacingLoads.svelte";
 import { markJudged, recordObserved, sendPacingReport } from "@/lib/stores/usage/pacingReport.svelte";
-import { carryOnAfterSpawnRefusals } from "@/lib/stores/usage/spawnRefusal.svelte";
-import { createAccountRound } from "@/lib/stores/usage/usageAccountRound.svelte";
-import { adaptedChoice, createUsageAdapter } from "@/lib/stores/usage/usageAdapt.svelte";
-import type { AdaptHost } from "@/lib/stores/usage/usageAdapt.svelte";
-import { setPacingController } from "@/lib/stores/usage/pacing-controller";
-import { heldPhase, isRestPending, isStoppingMidTurn, pacingNote } from "@/lib/stores/usage/pacing-notes";
 import { sessionThrottle, setSessionIdsSource } from "@/lib/stores/usage/pacingStatus.svelte";
 import {
   accountKeys,
@@ -115,6 +111,10 @@ import {
   skippedUntil,
   verdicts
 } from "@/lib/stores/usage/pacingStore.svelte";
+import { carryOnAfterSpawnRefusals } from "@/lib/stores/usage/spawnRefusal.svelte";
+import { createAccountRound } from "@/lib/stores/usage/usageAccountRound.svelte";
+import { adaptedChoice, createUsageAdapter } from "@/lib/stores/usage/usageAdapt.svelte";
+import type { AdaptHost } from "@/lib/stores/usage/usageAdapt.svelte";
 import { hasUsageLimit, readAccount } from "@/lib/stores/usage/usageResume.svelte";
 import { SessionStatus } from "@/lib/types/agent";
 import type { AgentSession } from "@/lib/types/agent";

@@ -5,9 +5,9 @@
 
 import type { IBufferCell, IBufferLine, IBufferRange, Terminal } from "@xterm/xterm";
 
-import { ansiPaletteColor } from "@/lib/terminal/theme/terminal-theme";
 import { containsRtl, rtlRow } from "@/lib/terminal/rtl/terminal-rtl";
 import type { RtlCell, RtlRun } from "@/lib/terminal/rtl/terminal-rtl";
+import { ansiPaletteColor } from "@/lib/terminal/theme/terminal-theme";
 
 /** One run, placed on the row it was found on. `key` keeps Svelte's keyed
  *  `{#each}` stable while the viewport scrolls under it. */

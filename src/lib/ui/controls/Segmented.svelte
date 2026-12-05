@@ -49,11 +49,6 @@
   }
 
   .option {
-    &:disabled {
-      opacity: 0.5;
-      cursor: default;
-    }
-
     display: inline-flex;
     gap: 6px;
     justify-content: center;
@@ -70,6 +65,11 @@
     transition:
       background 200ms var(--ease),
       color 200ms var(--ease);
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
 
     &:hover:not(.on) {
       background: var(--surface-3);
