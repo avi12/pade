@@ -1,7 +1,7 @@
 <script lang="ts">
   import { collectVars } from "@/lib/code/colors";
   import ColorText from "@/lib/code/ColorText.svelte";
-  import { markdownDocument } from "@/lib/code/markdown";
+  import { markdownDocument } from "@/lib/code/sandbox-document";
   import SandboxedPreview from "@/lib/code/SandboxedPreview.svelte";
   import { isMarkdownPath } from "@/lib/feed/preview/preview";
   import type { ConfigFile } from "@/lib/types/settings";

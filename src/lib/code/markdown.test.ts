@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { markdownDocument, renderMarkdown, sandboxedHtmlDocument } from "@/lib/code/markdown";
+import { renderMarkdown } from "@/lib/code/markdown";
+import { markdownDocument, sandboxedHtmlDocument } from "@/lib/code/sandbox-document";
 
 describe("renderMarkdown block structures", () => {
   it("renders ATX headings at their level", () => {

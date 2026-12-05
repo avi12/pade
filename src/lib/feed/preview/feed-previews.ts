@@ -10,7 +10,7 @@
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 
 import type { DiffLine } from "@/lib/code/diff";
-import { markdownDocument, sandboxedHtmlDocument } from "@/lib/code/markdown";
+import { markdownDocument, sandboxedHtmlDocument } from "@/lib/code/sandbox-document";
 import { isImagePath, isMarkdownPath, isVideoPath } from "@/lib/feed/preview/preview";
 import { previewLines } from "@/lib/feed/preview/preview-lines";
 import { Command, sendMessage } from "@/lib/ipc/messaging";
