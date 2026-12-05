@@ -110,7 +110,7 @@
 </script>
 
 <span class="menu-host">
-  <SwitcherTrigger {isTemp} {label} menuAnchor={MENU_ANCHOR} menuId={MENU_ID} {remoteRepository} />
+  <SwitcherTrigger {isTemp} {label} menuAnchor={MENU_ANCHOR} menuId={MENU_ID} {path} {remoteRepository} />
 
   <div
     id={MENU_ID}

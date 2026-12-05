@@ -1,12 +1,15 @@
 <script lang="ts">
-  import Logo from "@/lib/ui/brand/Logo.svelte";
+  import { HEADER_PROJECT_ICON_CSS_PIXELS } from "@/lib/stores/workspace/project-rows/projectIcons.svelte";
   import { openRepositoryOnModifiedClick } from "@/lib/vcs/repository-links";
+  import ProjectKindIcon from "@/lib/workspace/display/ProjectKindIcon.svelte";
   import TempBadge from "@/lib/workspace/display/TempBadge.svelte";
 
   // The top bar's "Project" pill naming this window's project; it opens the
   // window menu (save a temp workspace, the open windows), and when the
   // repository has a remote, a Ctrl-click opens it instead.
-  const { label, isTemp, remoteRepository, menuId, menuAnchor }: {
+  const { path, label, isTemp, remoteRepository, menuId, menuAnchor }: {
+    /** The project the pill names, whose icon it wears. */
+    path: string;
     label: string;
     isTemp: boolean;
     /** The repository a Ctrl-click opens on its remote; null when it has none. */
@@ -38,6 +41,7 @@
 
 <button
   style:anchor-name={menuAnchor}
+  style:--project-kind-icon-size="{HEADER_PROJECT_ICON_CSS_PIXELS}px"
   class="trigger menu-trigger"
   {@attach openRemoteOnModifiedClick}
   aria-haspopup="menu"
@@ -45,7 +49,7 @@
   data-tooltip={tooltip}
   popovertarget={menuId}
 >
-  <Logo size={18} />
+  <ProjectKindIcon {path} />
   <span class="stack">
     <span class="eyebrow section-label">Project</span>
     <span class="name">

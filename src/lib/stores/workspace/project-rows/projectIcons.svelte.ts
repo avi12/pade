@@ -10,14 +10,15 @@ import {
 import type { ProjectIcon } from "@/lib/types/workspace";
 import { trimIcon } from "@/lib/workspace/display/trim-icon";
 
-/** The size of a row's icon box, which an own icon fills, in CSS pixels. */
-const PROJECT_ICON_CSS_PIXELS = 20;
+/** The largest box an own icon fills (the top bar's; rows are smaller), in CSS
+ *  pixels. Every box shares one cached picture, so it is read for this one. */
+export const HEADER_PROJECT_ICON_CSS_PIXELS = 24;
 /** Asked for beyond the box, so cutting a picture's transparent padding still
  *  leaves enough pixels to fill it. */
 const PADDING_HEADROOM = 2;
 
 async function loadTrimmedIcons(paths: string[]) {
-  const boxPixels = Math.ceil(PROJECT_ICON_CSS_PIXELS * (globalThis.devicePixelRatio || 1));
+  const boxPixels = Math.ceil(HEADER_PROJECT_ICON_CSS_PIXELS * (globalThis.devicePixelRatio || 1));
   const icons = await sendMessage(Command.PROJECT_ICONS, {
     paths,
     pixels: boxPixels * PADDING_HEADROOM
