@@ -291,6 +291,7 @@ pub fn run() {
             agents::naming::session_generate_name,
             agents::naming::session_naming_pause,
             agents::summary::session_summarize,
+            agents::user_prompts::session_user_prompts,
             workspace::launch::launch_context,
             workspace::store::settings_get,
             workspace::roots::workspace_add_root,

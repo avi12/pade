@@ -77,7 +77,8 @@ export function createSessionAutomation({
       transferNaming({
         fromId: predecessorId,
         toId: successorId,
-        agent: agent.command
+        agent: agent.command,
+        conversationId: windowSessions.sessions.find(session => session.id === successorId)?.conversationId
       });
       return successorId;
     }

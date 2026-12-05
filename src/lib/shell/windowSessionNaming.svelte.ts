@@ -28,6 +28,7 @@ export function createSessionNaming({ sessions }: { sessions: () => AgentSession
     setNaming({
       id: session.id,
       agent: session.agent.command,
+      conversationId: session.conversationId,
       isOn: namesWithAi(session.project)
     });
   }

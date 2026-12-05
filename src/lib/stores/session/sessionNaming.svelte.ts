@@ -2,27 +2,27 @@
 //
 // Auto-naming is turned on per session, either by the tab's ✦ button or in bulk
 // by the window's setting (lib/agent/ai-naming-scope decides that from the project and
-// global preferences; the app shell applies it here). When on, the rules are:
-//   1. generate immediately - but only while the agent is actively working;
-//   2. refresh the name every 30s while it keeps working;
-//   3. when it stops (goes idle or exits), generate one final name, then pause;
-//   4. when work resumes, the 30s refresh restarts.
-// Every generate is throttled to at most once per 30s per session, so a flurry of
-// status edges - a quick stop/resume, or a status flicker while a long task runs -
-// can never rename faster than that cadence (rule 3's stop-name is skipped when it
-// falls within 30s of the last). The name is produced backend-side from the
-// session's rolling transcript.
+// global preferences; the app shell applies it here). Each name costs one of the
+// day's few Copilot chats, so one is asked for only when it is due:
+//   - an unnamed session, once it works;
+//   - a named one, when what the person asks changes topic
+//     (lib/session/naming/topic-change, which spends nothing to tell);
+//   - the ✦ turned on by hand, always.
+// A session is looked at every 30s while it works, and once when it stops. The name is produced backend-side from the session's
+// rolling transcript.
 
 import { SvelteMap } from "svelte/reactivity";
 
 import { type NamingPause, SessionNameKind } from "@/lib/ipc/domains/agent";
 import { Command, sendMessage } from "@/lib/ipc/messaging";
 import { registerSessionState, SessionStateKey } from "@/lib/session/lifecycle/session-scope";
-import { clearSessionLabel, setSessionLabel } from "@/lib/stores/session/sessionLabels.svelte";
+import { judgeTopic, NameBasis } from "@/lib/session/naming/topic-change";
+import { clearSessionLabel, sessionLabel, setSessionLabel } from "@/lib/stores/session/sessionLabels.svelte";
 import { sessionStatus } from "@/lib/stores/session/sessions.svelte";
 import { pacingPause } from "@/lib/stores/usage/pacingPause.svelte";
 import { SessionStatus } from "@/lib/types/agent";
-import { isText } from "@/lib/zod-guard";
+import { z } from "@/lib/zod";
+import { NonEmptyText } from "@/lib/zod-guard";
 
 const REFRESH_MS = 30_000;
 /** How often a spent allowance is asked after. */
@@ -32,24 +32,45 @@ type SessionNameReply = Awaited<ReturnType<typeof requestName>>;
 function requestName(id: string) {
   return sendMessage(Command.SESSION_GENERATE_NAME, { id });
 }
-/** A session's `lastGeneratedAt` before its first name, so that one always runs. */
+/** A session's `lastGeneratedAt` before its first look, so that one always runs. */
 const NEVER_GENERATED = 0;
 
-/** Sessions with auto-naming on → the agent command used to name them. */
-const naming = new SvelteMap<string, string>();
+/** What a session with auto-naming on is: its agent command, and the
+ *  conversation whose log says what was asked. */
+const Namer = z.object({
+  agent: NonEmptyText,
+  conversationId: z.string().optional()
+});
 
-/** Non-reactive per-session runtime: the refresh timer, last-seen status, and the
- *  time of the last name generated (to throttle every generate to the 30s cadence). */
+type Namer = z.infer<typeof Namer>;
+
+/** What outlives a restart. The bare command is how it was saved at first. */
+const SavedNaming = z.union([
+  Namer.extend({ basis: NameBasis.optional() }),
+  NonEmptyText.transform(agent => ({
+    agent,
+    conversationId: undefined,
+    basis: undefined
+  }))
+]);
+
+/** Sessions with auto-naming on. */
+const naming = new SvelteMap<string, Namer>();
+
+/** Non-reactive per-session runtime: the refresh timer, last-seen status, the
+ *  time of the last look (throttled to the 30s cadence) and what the current
+ *  name stands for. */
 interface Controller {
   timer?: ReturnType<typeof setInterval>;
   lastStatus: SessionStatus;
   lastGeneratedAt: number;
+  basis?: NameBasis;
 }
 // Plain Map: timers/last-status are runtime bookkeeping, not reactive UI state.
 const controllers = new SvelteMap<string, Controller>();
 
-/** The session's controller when a name is due, or undefined while throttled:
- *  at most one name per 30s per session, whatever triggered it (toggle-on, the
+/** The session's controller when a look is due, or undefined while throttled:
+ *  at most one per 30s per session, whatever triggered it (toggle-on, the
  *  interval, or a stop edge). */
 function dueController(id: string) {
   const controller = controllers.get(id);
@@ -119,7 +140,7 @@ function awaitAllowance() {
       controller.lastGeneratedAt = NEVER_GENERATED;
 
       if (sessionStatus(id) === SessionStatus.enum.working) {
-        await generate(id);
+        await generate({ id });
       }
     }
   }, ALLOWANCE_CHECK_MS);
@@ -127,7 +148,17 @@ function awaitAllowance() {
 
 /** Label the session with a generated name, unless naming was toggled off while
  *  the request ran. */
-async function applyGeneratedName({ id, reply }: { id: string; reply: SessionNameReply }) {
+async function applyGeneratedName({
+  id,
+  reply,
+  controller,
+  basis
+}: {
+  id: string;
+  reply: SessionNameReply;
+  controller: Controller;
+  basis: NameBasis;
+}) {
   const isNotAwaitingName = reply === null || !naming.has(id);
   if (isNotAwaitingName) {
     return;
@@ -138,17 +169,31 @@ async function applyGeneratedName({ id, reply }: { id: string; reply: SessionNam
     return;
   }
 
+  // Before the label: its change is what saves the session's state.
+  controller.basis = basis;
   setSessionLabel({
     id,
     label: reply.name
   });
 }
 
-async function generate(id: string) {
+function requestPrompts({ agent, conversationId }: Namer) {
+  if (conversationId === undefined) {
+    return null;
+  }
+
+  return sendMessage(Command.SESSION_USER_PROMPTS, {
+    command: agent,
+    conversationId
+  });
+}
+
+async function generate({ id, isForced = false }: { id: string; isForced?: boolean }) {
   const controller = dueController(id);
-  // A session pacing holds says nothing new, and each name costs one of the
-  // day's few Copilot chats.
-  const isSkipped = isNamingUnavailable() || !naming.has(id) || pacingPause(id) !== null;
+  const namer = naming.get(id);
+  // A session pacing holds says nothing new.
+  const isHeld = !isForced && pacingPause(id) !== null;
+  const isSkipped = isNamingUnavailable() || isHeld || namer === undefined;
   if (isSkipped || controller === undefined) {
     return;
   }
@@ -157,21 +202,51 @@ async function generate(id: string) {
   // can't slip a second one in.
   controller.lastGeneratedAt = Date.now();
   try {
+    // The dashboard's summaries spend the same chats.
+    if (await noticePause()) {
+      return;
+    }
+
+    const { isDue, basis } = judgeTopic({
+      prompts: await requestPrompts(namer),
+      basis: controller.basis,
+      label: sessionLabel(id),
+      isForced
+    });
+    if (!isDue) {
+      controller.basis = basis;
+      return;
+    }
+
     await applyGeneratedName({
       id,
-      reply: await requestName(id)
+      reply: await requestName(id),
+      controller,
+      basis
     });
   } catch (error) {
     console.warn("pade: could not generate a session name, keeping the current one", error);
   }
 }
 
-/** Start naming a session with `agent`, as if it had never been named. */
-function startNaming({ id, agent }: { id: string; agent: string }) {
-  naming.set(id, agent);
+/** Start naming a session, as if it had never been looked at. */
+function startNaming({
+  id,
+  agent,
+  conversationId,
+  basis
+}: Namer & {
+  id: string;
+  basis?: NameBasis;
+}) {
+  naming.set(id, {
+    agent,
+    conversationId
+  });
   controllers.set(id, {
     lastStatus: sessionStatus(id),
-    lastGeneratedAt: NEVER_GENERATED
+    lastGeneratedAt: NEVER_GENERATED,
+    basis
   });
 }
 
@@ -185,36 +260,64 @@ export function isNaming(id: string) {
   return naming.has(id);
 }
 
-/** Turn auto-naming on or off for one session. Turning it on names immediately
- *  only while the agent is working (rule 1); the refresh and stop/continue
- *  handling live in the effect below. Turning it off clears the timer and keeps
- *  the last label. Idempotent, so re-applying the same setting is free. */
-export function setNaming({ id, agent, isOn }: { id: string; agent: string; isOn: boolean }) {
+/** Turn auto-naming on or off for one session. Turning it on looks at once
+ *  only while the agent is working; the refresh and stop/continue handling live
+ *  in the effect below. Turning it off clears the timer and keeps the last
+ *  label. Idempotent, so re-applying the same setting is free. */
+export function setNaming({
+  id,
+  agent,
+  conversationId,
+  isOn
+}: Namer & {
+  id: string;
+  isOn: boolean;
+}) {
   if (!isOn) {
     dropNaming(id);
     return;
   }
 
-  if (naming.has(id)) {
+  const current = naming.get(id);
+  if (current !== undefined) {
+    // A choice saved without its conversation learns it from the live tab.
+    if (current.conversationId === undefined && conversationId !== undefined) {
+      naming.set(id, {
+        ...current,
+        conversationId
+      });
+    }
+
     return;
   }
 
   startNaming({
     id,
-    agent
+    agent,
+    conversationId
   });
 
   if (sessionStatus(id) === SessionStatus.enum.working) {
-    void generate(id);
+    void generate({ id });
   }
 }
 
-/** Flip auto-naming for one session - what the tab's ✦ button does. */
-export function toggleNaming({ id, agent }: { id: string; agent: string }) {
-  setNaming({
+/** Flip auto-naming for one session - what the tab's ✦ button does. Turning it
+ *  on by hand names the session now, whatever its topic or status. */
+export async function toggleNaming({ id, agent, conversationId }: Namer & { id: string }) {
+  if (naming.has(id)) {
+    dropNaming(id);
+    return;
+  }
+
+  startNaming({
     id,
     agent,
-    isOn: !naming.has(id)
+    conversationId
+  });
+  await generate({
+    id,
+    isForced: true
   });
 }
 
@@ -229,6 +332,7 @@ export function applyNamingToAll({
   sessions: readonly {
     id: string;
     project: string;
+    conversationId?: string;
     agent: {
       command: string;
     };
@@ -239,6 +343,7 @@ export function applyNamingToAll({
     setNaming({
       id: session.id,
       agent: session.agent.command,
+      conversationId: session.conversationId,
       isOn: isOnFor(session.project)
     });
   }
@@ -251,7 +356,15 @@ export function applyNamingToAll({
  *  timer are released; the reconcile effect re-arms the timer for the new id on
  *  its next status tick. No-op when the old id wasn't naming. A restart re-key
  *  keeps the same agent, so the registration below carries it instead. */
-export function transferNaming({ fromId, toId, agent }: { fromId: string; toId: string; agent: string }) {
+export function transferNaming({
+  fromId,
+  toId,
+  agent,
+  conversationId
+}: Namer & {
+  fromId: string;
+  toId: string;
+}) {
   if (!naming.has(fromId)) {
     return;
   }
@@ -259,7 +372,8 @@ export function transferNaming({ fromId, toId, agent }: { fromId: string; toId: 
   dropNaming(fromId);
   startNaming({
     id: toId,
-    agent
+    agent,
+    conversationId
   });
 }
 
@@ -283,15 +397,15 @@ function syncRefresh({ id, controller, isWorking }: { id: string; controller: Co
 
   if (isWorking) {
     controller.timer = setInterval(async () => {
-      await generate(id);
+      await generate({ id });
     }, REFRESH_MS);
   } else {
     stopRefresh(controller);
   }
 }
 
-/** Bring one named session's refresh in line with its status, and fire one final
- *  name on the working→stopped edge. */
+/** Bring one named session's refresh in line with its status, and look once
+ *  more on the working→stopped edge. */
 function reconcileNaming({ id, status }: { id: string; status: SessionStatus }) {
   const controller = controllers.get(id);
   if (controller === undefined) {
@@ -307,50 +421,65 @@ function reconcileNaming({ id, status }: { id: string; status: SessionStatus }) 
   });
 
   if (hasBeenWorking && !isWorking) {
-    void generate(id);
+    void generate({ id });
   }
 
   controller.lastStatus = status;
 }
 
-// The ✦ toggle outlives a restart, a reload and a hand-off: what is kept is the
-// agent command that names the session, saved only while naming is on.
+// The ✦ toggle outlives a restart, a reload and a hand-off, with what the
+// current name stands for, saved only while naming is on.
 registerSessionState({
   key: SessionStateKey.enum.naming,
   state: {
     forget: dropNaming,
     carry({ fromId, toId }) {
-      const agent = naming.get(fromId);
-      if (agent !== undefined) {
+      const namer = naming.get(fromId);
+      if (namer !== undefined) {
         startNaming({
+          ...namer,
           id: toId,
-          agent
+          basis: controllers.get(fromId)?.basis
         });
       }
     },
-    save: id => naming.get(id),
+    save(id) {
+      const namer = naming.get(id);
+      return (
+        namer && {
+          ...namer,
+          basis: controllers.get(id)?.basis
+        }
+      );
+    },
     restore({ id, saved }) {
-      if (isText(saved)) {
-        setNaming({
-          id,
-          agent: saved,
-          isOn: true
-        });
+      const parsed = SavedNaming.safeParse(saved);
+      if (!parsed.success) {
+        return;
+      }
+
+      startNaming({
+        ...parsed.data,
+        id
+      });
+
+      // Restored into a pause already learnt: the tab shows the agent's name.
+      if (isNamingUnavailable()) {
+        clearSessionLabel(id);
       }
     }
   }
 });
 
 // A restart finds a pause already running, with no chat spent to learn it.
-async function resumePause() {
+queueMicrotask(async () => {
   await noticePause();
-}
+});
 
 // Reconcile every named session against its live status. Re-runs whenever a
 // named session's status changes - the status is read here, before anything can
 // bail, so every named session stays a dependency of the effect.
 $effect.root(() => {
-  resumePause();
   $effect(() => {
     for (const id of naming.keys()) {
       reconcileNaming({

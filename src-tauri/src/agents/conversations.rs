@@ -37,7 +37,7 @@ use crate::util::validated::PathText;
 use crate::util::{encode_project, joined, milliseconds_since_unix_epoch, same_path};
 use records::{MessageContent, ThreadNameRecord, TranscriptRecord};
 
-mod records;
+pub(super) mod records;
 
 /// Each file's parse, kept until the file is written again: a project is
 /// re-listed about once a second while an agent works.
@@ -60,7 +60,7 @@ const TRANSCRIPT_HEAD_BYTES: u64 = 256 * 1024;
 pub(super) const TRANSCRIPT_EXTENSION: &str = "jsonl";
 const CUSTOM_TITLE_RECORD: &str = "custom-title";
 const AI_TITLE_RECORD: &str = "ai-title";
-const USER_RECORD: &str = "user";
+pub(super) const USER_RECORD: &str = "user";
 /// Claude's `entrypoint` for a headless `claude -p` run (PADE's own naming
 /// asks it this way), which `/resume` doesn't offer either.
 const HEADLESS_ENTRYPOINT_PREFIX: &str = "sdk";
@@ -235,7 +235,7 @@ fn non_blank(value: String) -> Option<String> {
 
 /// What one user record of a transcript holds, once Claude's own are set aside.
 #[derive(Debug, PartialEq, Eq)]
-enum UserTurn {
+pub(super) enum UserTurn {
     /// A prompt the person typed (or pasted).
     Typed(String),
     /// A slash or `!` shell command the person ran, as they typed it.
@@ -276,7 +276,7 @@ fn first_typed_prompt(path: &Path) -> Option<String> {
 /// What the person put into one user record, `None` for a record Claude wrote
 /// itself (flagged, or see [`SYNTHETIC_PROMPT_MARKERS`]) or one carrying a
 /// tool's result.
-fn user_turn(record: &TranscriptRecord) -> Option<UserTurn> {
+pub(super) fn user_turn(record: &TranscriptRecord) -> Option<UserTurn> {
     if record.is_flagged_synthetic() {
         return None;
     }

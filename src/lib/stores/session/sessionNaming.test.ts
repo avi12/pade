@@ -12,21 +12,40 @@ import {
   isNaming,
   isNamingUnavailable,
   namingReturnText,
-  setNaming
+  setNaming,
+  toggleNaming
 } from "@/lib/stores/session/sessionNaming.svelte";
 import { setSessionStatus } from "@/lib/stores/session/sessions.svelte";
 import { SessionStatus } from "@/lib/types/agent";
 
-const mocks = vi.hoisted((): { pause: { returnsAt: number } | null } => ({ pause: null }));
+const mocks = vi.hoisted(() => {
+  const pauses: { returnsAt: number }[] = [];
+  const sent: string[] = [];
+  return {
+    pauses,
+    sent
+  };
+});
 
 vi.mock("@/lib/ipc/messaging", async importOriginal => ({
   ...(await importOriginal<typeof messagingModule>()),
   sendMessage: vi.fn(async (command: string) => {
+    mocks.sent.push(command);
+
     if (command === "session_naming_pause") {
-      return mocks.pause;
+      return mocks.pauses.at(-1) ?? null;
     }
 
-    mocks.pause = { returnsAt: Date.UTC(2026, 9, 22) };
+    if (command === "session_user_prompts") {
+      return [
+        {
+          askedAt: "2026-12-05T10:00:00Z",
+          text: "fix the build"
+        }
+      ];
+    }
+
+    mocks.pauses.push({ returnsAt: Date.UTC(2026, 9, 22) });
     return { kind: "allowanceSpent" };
   })
 }));
@@ -53,7 +72,7 @@ describe("session naming", () => {
       saved
     });
 
-    expect(saved.naming).toBe("claude");
+    expect(saved.naming).toEqual({ agent: "claude" });
     expect(isNaming("a")).toBe(true);
   });
 
@@ -75,16 +94,58 @@ describe("session naming", () => {
 
     expect(isNaming("a")).toBe(false);
     expect(isNaming("b")).toBe(true);
-    expect(savedSessionState("b").naming).toBe("claude");
+    expect(savedSessionState("b").naming).toEqual({ agent: "claude" });
+  });
+
+  it("takes back a choice saved as the bare agent command", () => {
+    restoreSessionState({
+      id: "a",
+      saved: {
+        naming: "claude"
+      }
+    });
+
+    expect(isNaming("a")).toBe(true);
+  });
+});
+
+describe("a named session", () => {
+  it("spends a chat only when the ✦ is turned on by hand", async () => {
+    setSessionLabel({
+      id: "b",
+      label: "fix-the-build"
+    });
+    setSessionStatus({
+      id: "b",
+      status: SessionStatus.enum.working
+    });
+    setNaming({
+      id: "b",
+      agent: "claude",
+      conversationId: "conversation",
+      isOn: true
+    });
+    await vi.waitFor(() => expect(mocks.sent).toContain("session_user_prompts"));
+    expect(mocks.sent).not.toContain("session_generate_name");
+
+    setNaming({
+      id: "b",
+      agent: "claude",
+      isOn: false
+    });
+    await toggleNaming({
+      id: "b",
+      agent: "claude",
+      conversationId: "conversation"
+    });
+
+    expect(mocks.sent).toContain("session_generate_name");
+    mocks.pauses.length = 0;
   });
 });
 
 describe("Copilot's free chats used up", () => {
   it("switches naming off and shows the agent's name, keeping the choice", async () => {
-    setSessionLabel({
-      id: "a",
-      label: "fix-the-build"
-    });
     setSessionStatus({
       id: "a",
       status: SessionStatus.enum.working
@@ -96,7 +157,8 @@ describe("Copilot's free chats used up", () => {
       isOn: true
     });
 
-    await vi.waitFor(() => expect(sessionLabel("a")).toBeUndefined());
+    await vi.waitFor(() => expect(isNamingUnavailable()).toBe(true));
+    expect(sessionLabel("a")).toBeUndefined();
     expect(isNamingUnavailable()).toBe(true);
     expect(namingReturnText()).toBe(
       `until ${new Intl.DateTimeFormat(undefined, { timeStyle: "short" }).format(Date.UTC(2026, 9, 22))}`

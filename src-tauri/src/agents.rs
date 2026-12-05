@@ -24,6 +24,7 @@ pub(crate) mod session_context;
 pub(crate) mod storage;
 pub(crate) mod summary;
 pub(crate) mod token_burn;
+pub(crate) mod user_prompts;
 
 use crate::util::off_worker_or_default;
 use std::path::PathBuf;

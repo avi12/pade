@@ -24,8 +24,12 @@ const EFFORT_LEVELS: [&str; 4] = ["low", "medium", "high", "xhigh"];
 const RECENT_SESSIONS: usize = 20;
 
 pub(super) fn read(conversation_id: &str) -> Option<RunningModel> {
-    let log = session_root()?.join(conversation_id).join(EVENT_LOG);
-    crate::util::newest_in_tail(&log, newest_model_in)
+    crate::util::newest_in_tail(&event_log(conversation_id)?, newest_model_in)
+}
+
+/// Where Copilot logs the session PADE pinned to `conversation_id`.
+pub(crate) fn event_log(conversation_id: &str) -> Option<PathBuf> {
+    Some(session_root()?.join(conversation_id).join(EVENT_LOG))
 }
 
 /// Copilot keeps no model catalog on disk, so the options are the models its

@@ -7,15 +7,19 @@ use crate::util::lenient::{known_or_none, Lenient};
 /// One line of a Claude transcript.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
-pub(super) struct TranscriptRecord {
+pub(in crate::agents) struct TranscriptRecord {
     #[serde(rename = "type", deserialize_with = "known_or_none")]
-    pub(super) kind: Option<String>,
+    pub(in crate::agents) kind: Option<String>,
     #[serde(deserialize_with = "known_or_none")]
     pub(super) custom_title: Option<String>,
     #[serde(deserialize_with = "known_or_none")]
     pub(super) ai_title: Option<String>,
     #[serde(deserialize_with = "known_or_none")]
     pub(super) entrypoint: Option<String>,
+    #[serde(deserialize_with = "known_or_none")]
+    pub(in crate::agents) timestamp: Option<String>,
+    #[serde(deserialize_with = "known_or_none")]
+    pub(in crate::agents) is_sidechain: Option<bool>,
     /// With the two below, the flags Claude sets on a user record it wrote
     /// itself - an expanded skill or slash command, an image's source note, a
     /// classifier notice, the summary a compaction carries over.

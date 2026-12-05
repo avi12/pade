@@ -110,10 +110,11 @@
       aria-label="Auto-name this session with AI"
       data-noreorder
       disabled={isNamingUnavailable()}
-      onclick={() => !isNamingUnavailable() &&
-        toggleNaming({
+      onclick={async () => !isNamingUnavailable() &&
+        await toggleNaming({
           id: session.id,
-          agent: session.agent.command
+          agent: session.agent.command,
+          conversationId: session.conversationId
         })}
     ><Icon name="sparkles" size={13} /></button>
   </span>

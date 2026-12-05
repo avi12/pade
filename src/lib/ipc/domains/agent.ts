@@ -38,6 +38,13 @@ const NamingPause = z.object({ returnsAt: z.number().nullable() });
 
 export type NamingPause = z.infer<typeof NamingPause>;
 
+const UserPrompt = z.object({
+  askedAt: z.string(),
+  text: z.string()
+});
+
+export type UserPrompt = z.infer<typeof UserPrompt>;
+
 export const AGENT_COMMANDS = {
   AGENTS_DETECT: "agents_detect",
   AGENT_THEME_PUBLISH: "agent_theme_publish",
@@ -59,7 +66,8 @@ export const AGENT_COMMANDS = {
   PROJECT_AUTONAME: "project_autoname",
   SESSION_GENERATE_NAME: "session_generate_name",
   SESSION_NAMING_PAUSE: "session_naming_pause",
-  SESSION_SUMMARIZE: "session_summarize"
+  SESSION_SUMMARIZE: "session_summarize",
+  SESSION_USER_PROMPTS: "session_user_prompts"
 } as const;
 
 export const AGENT_EVENTS = {
@@ -179,6 +187,9 @@ export interface AgentCommandProtocol {
      *  to a pull request the summary then links. */
     conversationId: string | null;
   }) => string | null;
+  /** What the person asked the conversation lately, oldest first, from the
+   *  agent's own log (null when there is none to read). */
+  [AGENT_COMMANDS.SESSION_USER_PROMPTS]: (data: { command: string; conversationId: string }) => UserPrompt[] | null;
 }
 
 export const AGENT_RESPONSE_SCHEMAS = {
@@ -202,7 +213,8 @@ export const AGENT_RESPONSE_SCHEMAS = {
   [AGENT_COMMANDS.PROJECT_AUTONAME]: z.string().nullable(),
   [AGENT_COMMANDS.SESSION_GENERATE_NAME]: SessionName.nullable(),
   [AGENT_COMMANDS.SESSION_NAMING_PAUSE]: NamingPause.nullable(),
-  [AGENT_COMMANDS.SESSION_SUMMARIZE]: z.string().nullable()
+  [AGENT_COMMANDS.SESSION_SUMMARIZE]: z.string().nullable(),
+  [AGENT_COMMANDS.SESSION_USER_PROMPTS]: z.array(UserPrompt).nullable()
 } satisfies { [Key in keyof AgentCommandProtocol]: z.ZodType<ReturnType<AgentCommandProtocol[Key]>> };
 
 export interface AgentEventProtocol {

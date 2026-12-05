@@ -33,6 +33,7 @@
 mod claude;
 mod codex;
 mod copilot;
+pub(crate) use copilot::event_log as copilot_event_log;
 pub(crate) use copilot::session_root as copilot_session_root;
 mod hook_report;
 mod hook_sink;

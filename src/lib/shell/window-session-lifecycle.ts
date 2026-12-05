@@ -63,6 +63,7 @@ export function launchSession({ context, options }: { context: LifecycleContext;
   setNaming({
     id: session.id,
     agent: session.agent.command,
+    conversationId: session.conversationId,
     isOn: namesWithAi(session.project)
   });
   layout.sessionLaunchedAt.set(session.id, Date.now());
