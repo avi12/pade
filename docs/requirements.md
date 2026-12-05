@@ -451,9 +451,11 @@ writes.
   or typing in PADE): what is under way is dropped and the pace is that of a
   present hour at the next scan. Away: the next quarter hour is believed away
   `time away / (time away + 15 minutes)` more - one quarter hour of it counting
-  as one observation, by the rule the habit is believed by - so a coffee break
-  barely moves the pace (2 minutes about 6%, 15 minutes 25%) and a long absence
-  reaches the full one smoothly; nothing is guessed about when you will be back.
+  as one observation, by the rule the habit is believed by - so there is no step
+  for a coffee break to trip: the pace eases a little each scan (by 2 minutes at
+  most about a tenth, by 5 a quarter, by 15 a quarter to a half, the most while
+  there is burst allowance to hold back) and a long absence reaches the full
+  easing smoothly; nothing is guessed about when you will be back.
   Windows' own idle timeout already hides the shortest breaks.
   **The weighing.** An hour weighs `1 - belief / 2`. The weekly window spends
   what is left over the weighed time, so present time gets more (never more than
