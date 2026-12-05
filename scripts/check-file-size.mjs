@@ -81,11 +81,11 @@ const findings = judgeSizes({
   sizes,
   baseline
 });
-for (const { path, size, recorded } of findings.filter(finding => finding.kind === Verdict.Shrunk)) {
+for (const { path, size, recorded } of findings.filter(finding => finding.kind === Verdict.SHRUNK)) {
   console.log(`shrunk: ${path} is ${size} lines (baseline ${recorded}) - run bun run lint:size --update to tighten`);
 }
 
-const failures = findings.filter(finding => finding.kind === Verdict.Fail);
+const failures = findings.filter(finding => finding.kind === Verdict.FAIL);
 for (const { path, size, recorded } of failures) {
   const allowed = recorded ?? FILE_SIZE_LIMIT;
   console.error(
