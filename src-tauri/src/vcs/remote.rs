@@ -32,17 +32,18 @@ fn remote_default_branch(cwd: &str) -> Option<String> {
 /// normalized to a browsable `https://host/owner/repo` form.
 #[tauri::command]
 pub(crate) async fn vcs_remote_url(cwd: PathText) -> Option<String> {
-    off_worker_or_default(move || {
-        let cwd = String::from(cwd);
-        let remote = branch_remote_name(&cwd);
-        let raw = run_git(&cwd, &["remote", "get-url", &remote]).ok()?;
-        let url = raw.trim();
-        if url.is_empty() {
-            return None;
-        }
-        Some(normalize_remote(url))
-    })
-    .await
+    off_worker_or_default(move || remote_url(&String::from(cwd))).await
+}
+
+/// The browsable URL behind [`vcs_remote_url`].
+pub(crate) fn remote_url(cwd: &str) -> Option<String> {
+    let remote = branch_remote_name(cwd);
+    let raw = run_git(cwd, &["remote", "get-url", &remote]).ok()?;
+    let url = raw.trim();
+    if url.is_empty() {
+        return None;
+    }
+    Some(normalize_remote(url))
 }
 
 /// The branch selected by the configured remote's local HEAD tracking ref.

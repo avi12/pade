@@ -20,6 +20,14 @@ vi.mock("@/lib/ipc/messaging", async importOriginal => {
   };
 });
 
+function isAccepted(dataUrl: string) {
+  return ProjectIcon.safeParse({
+    source: "readme",
+    file: "a.svg",
+    dataUrl
+  }).success;
+}
+
 describe("project icons", () => {
   it("only re-reads a changed project a row has shown", async () => {
     revalidateProjectIcons();
@@ -30,8 +38,8 @@ describe("project icons", () => {
   });
 
   it("accepts an image data URL and nothing else", () => {
-    expect(ProjectIcon.safeParse({ dataUrl: "data:image/svg+xml;base64,PHN2Zz4=" }).success).toBe(true);
-    expect(ProjectIcon.safeParse({ dataUrl: "data:text/html;base64,PGI+" }).success).toBe(false);
-    expect(ProjectIcon.safeParse({ dataUrl: "https://example.com/a.png" }).success).toBe(false);
+    expect(isAccepted("data:image/svg+xml;base64,PHN2Zz4=")).toBe(true);
+    expect(isAccepted("data:text/html;base64,PGI+")).toBe(false);
+    expect(isAccepted("https://example.com/a.png")).toBe(false);
   });
 });

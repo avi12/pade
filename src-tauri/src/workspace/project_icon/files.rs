@@ -2,6 +2,7 @@
 //! cannot leave the project, no link followed, every read and walk capped.
 
 use crate::util::is_noise_directory;
+use crate::workspace::ide::git_file_listing;
 use std::cell::OnceCell;
 use std::collections::VecDeque;
 use std::fs;
@@ -26,8 +27,23 @@ const UNREPRESENTATIVE_DIRECTORIES: &[&str] = &[
     "sample",
     "samples",
     "fixtures",
+    "doc",
     "docs",
+    "demo",
+    "demos",
+    "screenshot",
+    "screenshots",
+    "captures",
+    "external",
+    "third_party",
+    "third-party",
 ];
+
+/// Whether a folder's pictures say nothing about the project: dependencies,
+/// build output, hidden folders, tests, examples and documentation.
+pub(super) fn is_unrepresentative(name: &str) -> bool {
+    is_noise_directory(name) || UNREPRESENTATIVE_DIRECTORIES.contains(&name)
+}
 
 /// A `/`-joined path below the project root; `""` is the root itself.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -101,6 +117,20 @@ impl Project {
             root: root.to_path_buf(),
             index: OnceCell::new(),
         }
+    }
+
+    pub(super) fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// The files git tracks, or `None` when the project is not a checkout.
+    pub(super) fn tracked_files(&self) -> Option<Vec<RelativePath>> {
+        let is_checkout = self.root.join(".git").exists();
+        let tracked = is_checkout
+            .then(|| git_file_listing(&self.root, &["--cached"]))
+            .flatten()?;
+        let root = RelativePath::default();
+        Some(tracked.iter().filter_map(|path| root.join(path)).collect())
     }
 
     /// The root folder's own name.
@@ -196,9 +226,7 @@ impl Project {
                     files.push(entry);
                     continue;
                 }
-                let name = entry.name();
-                let is_skipped =
-                    is_noise_directory(name) || UNREPRESENTATIVE_DIRECTORIES.contains(&name);
+                let is_skipped = is_unrepresentative(entry.name());
                 let is_entered = kind.is_dir() && !is_skipped && depth < MAXIMUM_WALK_DEPTH;
                 if is_entered {
                     pending.push_back((entry, depth + 1));

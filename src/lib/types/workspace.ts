@@ -113,7 +113,14 @@ export type RelocateProgress = z.infer<typeof RelocateProgress>;
 
 /** A project's own icon (`project_icons`) - only ever a raster or SVG `data:`
  *  URL, shown through `<img src>` so SVG markup never reaches the DOM. */
+/** The step of the fallback chain that chose a project's icon (Rust
+ *  `IconSource`). */
+const IconSource = z.enum(["declared", "member", "readme", "named"]);
+
 export const ProjectIcon = z.object({
+  source: IconSource,
+  /** The chosen file, relative to the project. */
+  file: z.string(),
   dataUrl: z.string().regex(/^data:image\/(png|jpeg|webp|x-icon|svg\+xml);base64,/)
 });
 

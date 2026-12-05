@@ -1,7 +1,7 @@
 use crate::platform::preview::data_url;
 use crate::workspace::project_icon::files::RelativePath;
 use crate::workspace::project_icon::resolve::resolve_icon;
-use crate::workspace::project_icon::IconPixels;
+use crate::workspace::project_icon::{IconPixels, IconSource};
 use std::fs;
 use std::path::PathBuf;
 
@@ -302,4 +302,149 @@ fn only_a_plausible_shown_size_is_accepted() {
     assert!(IconPixels::try_from(SHOWN_PIXELS).is_ok());
     assert!(IconPixels::try_from(0).is_err());
     assert!(IconPixels::try_from(IMPLAUSIBLE_PIXELS).is_err());
+}
+
+#[test]
+fn a_readme_header_logo_is_found_past_badges_and_screenshots() {
+    let readme = "# tool\n\n[![npm](https://img.shields.io/npm/v/tool)](x)\n\n\
+        ![The tool running](art/screenshot.png)\n\n\
+        <img src=\"art/mark.png\" alt=\"The tool logo\" width=\"96\">\n";
+    let pictures = [("art/screenshot.png", HUGE), ("art/mark.png", WANTED)];
+    assert_picks("readme", &[("README.md", readme)], &pictures, WANTED);
+
+    let late = "# tool\n## Usage\ntext\n## More\n![logo](art/mark.png)\n";
+    let fixture = Fixture::new("readme-late");
+    fixture
+        .write("README.md", late)
+        .write("art/mark.png", png(WANTED));
+    assert_eq!(fixture.icon(), None);
+}
+
+#[test]
+fn a_readme_link_into_its_own_repository_is_read_locally() {
+    let fixture = Fixture::new("readme-raw");
+    let commands: [&[&str]; 2] = [
+        &["init", "-q"],
+        &["remote", "add", "origin", "git@github.com:me/tool.git"],
+    ];
+    let is_git_ready = commands.iter().all(|arguments| {
+        crate::util::command("git")
+            .arg("-C")
+            .arg(&fixture.0)
+            .args(*arguments)
+            .status()
+            .is_ok_and(|status| status.success())
+    });
+    if !is_git_ready {
+        return;
+    }
+    let readme =
+        "# tool\n<img src=\"https://raw.githubusercontent.com/me/tool/main/ide/icon.svg\" \
+        alt=\"The tool logo\" width=\"96\">\n";
+    fixture
+        .write("README.md", readme)
+        .write("ide/icon.svg", SVG);
+    assert_eq!(fixture.icon(), Some(data_url("image/svg+xml", SVG)));
+}
+
+#[test]
+fn a_file_naming_itself_the_logo_is_found() {
+    let pictures = [("public/img/logo/avi.png", WANTED)];
+    assert_picks("logo-folder", &[], &pictures, WANTED);
+    let pictures = [
+        ("assets/app-icon-32.png", WANTED),
+        ("assets/app-icon-512.png", HUGE),
+    ];
+    assert_picks("app-icon", &[], &pictures, WANTED);
+    let pictures = [("deep/er/logo.png", LARGE), ("assets/logo.png", WANTED)];
+    assert_picks("conventional-first", &[], &pictures, WANTED);
+}
+
+#[test]
+fn icon_sets_other_brands_and_documentation_pictures_are_not_the_logo() {
+    let rejected: &[(&str, &[&str])] = &[
+        (
+            "set",
+            &[
+                "src/icons/files/rust.png",
+                "src/icons/files/go.png",
+                "src/icons/save.png",
+                "src/icons/open.png",
+                "src/icons/find.png",
+                "src/icons/app.png",
+            ],
+        ),
+        (
+            "partners",
+            &[
+                "assets/logos/a.png",
+                "assets/logos/b.png",
+                "assets/logos/c.png",
+                "assets/logos/d.png",
+                "assets/logos/e.png",
+            ],
+        ),
+        (
+            "other-brand",
+            &["assets/google-logo.png", "src/icons/search.png"],
+        ),
+        (
+            "elsewhere",
+            &[
+                "docs/logo.png",
+                "examples/a/icon.png",
+                "test/fixtures/logo.png",
+                "screenshots/icon.png",
+                "node_modules/a/logo.png",
+                "assets/photo.png",
+                "profile/Default/Extensions/a/icon.png",
+            ],
+        ),
+    ];
+    for (name, paths) in rejected {
+        let fixture = Fixture::new(name);
+        for path in *paths {
+            fixture.write(path, png(WANTED));
+        }
+        assert_eq!(fixture.icon(), None, "{name}");
+    }
+}
+
+#[test]
+fn a_banner_shaped_logo_is_passed_over() {
+    let fixture = Fixture::new("banner");
+    fixture.write("assets/logo.svg", "<svg viewBox=\"0 0 400 80\"/>");
+    assert_eq!(fixture.icon(), None);
+}
+
+#[test]
+fn a_declared_icon_beats_a_named_logo() {
+    let pictures = [("public/favicon.png", WANTED), ("assets/logo.png", LARGE)];
+    assert_picks("declared-first", &[], &pictures, WANTED);
+}
+
+#[test]
+fn each_step_of_the_chain_answers_in_turn_and_records_itself() {
+    let fixture = Fixture::new("chain");
+    let chosen = || resolve_icon(&fixture.0, SHOWN_PIXELS).map(|icon| (icon.source, icon.file));
+    let expect = |source, file: &str| Some((source, file.to_string()));
+
+    fixture.write("assets/logo.png", png(WANTED));
+    assert_eq!(chosen(), expect(IconSource::Named, "assets/logo.png"));
+
+    fixture.write("art/mark.png", png(WANTED));
+    fixture.write("README.md", "![logo](art/mark.png)");
+    assert_eq!(chosen(), expect(IconSource::Readme, "art/mark.png"));
+
+    fixture.write("apps/web/package.json", "{}");
+    fixture.write("apps/web/public/favicon.png", png(WANTED));
+    let member = "apps/web/public/favicon.png";
+    assert_eq!(chosen(), expect(IconSource::Member, member));
+
+    // An unreadable candidate gives way to the next step.
+    fixture.write("public/favicon.png", "not a picture");
+    assert_eq!(chosen(), expect(IconSource::Member, member));
+
+    fixture.write("public/favicon.png", png(WANTED));
+    assert_eq!(chosen(), expect(IconSource::Declared, "public/favicon.png"));
 }

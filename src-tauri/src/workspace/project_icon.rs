@@ -3,8 +3,10 @@
 //!
 //! Resolution only reads files inside the project (`files`), takes pictures
 //! whose bytes prove their type (`image`), and never runs project code. Each
-//! ecosystem's declarations are read in `sources`.
+//! ecosystem's declarations are read in `sources`; where none declares one,
+//! `discovery` looks for a logo the project shows or names as its own.
 
+mod discovery;
 mod files;
 mod image;
 mod markup;
@@ -42,10 +44,27 @@ impl TryFrom<u32> for IconPixels {
     }
 }
 
+/// The step of the fallback chain (`resolve`) that chose an icon.
+#[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum IconSource {
+    /// The root's own ecosystem declaration.
+    Declared,
+    /// The main app member's declaration, in a workspace.
+    Member,
+    /// The logo heading the README.
+    Readme,
+    /// A tracked file naming itself the logo.
+    Named,
+}
+
 /// A project's icon, ready to be an `<img>` source.
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ProjectIcon {
+    source: IconSource,
+    /// The chosen file, relative to the project.
+    file: String,
     data_url: String,
 }
 

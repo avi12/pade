@@ -203,7 +203,7 @@ pub(super) struct GitRepository {
 
 /// One `git ls-files -z --full-name` listing under `cwd`, or `None` when Git
 /// cannot produce it.
-pub(super) fn git_file_listing(cwd: &std::path::Path, arguments: &[&str]) -> Option<Vec<String>> {
+pub(crate) fn git_file_listing(cwd: &std::path::Path, arguments: &[&str]) -> Option<Vec<String>> {
     let output = git_in(cwd)
         .args(["ls-files", "--full-name", "-z"])
         .args(arguments)

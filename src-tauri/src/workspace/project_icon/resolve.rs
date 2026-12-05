@@ -1,11 +1,14 @@
-//! Which folder's declaration speaks for a project: the root, else the main
-//! app of its workspace.
+//! The one fallback chain that picks a project's icon. Each step offers ranked
+//! candidates; the first step holding a usable picture wins. An unreadable or
+//! invalid candidate gives way to the next one, then to the next step. A project
+//! no step answers keeps the frontend's language logo, then the plain folder.
 
 use crate::workspace::members::MANIFESTS;
+use crate::workspace::project_icon::discovery::{named_logos, readme_header_logo};
 use crate::workspace::project_icon::files::{Project, RelativePath, Unit};
 use crate::workspace::project_icon::image::best_picture;
 use crate::workspace::project_icon::sources::DETECTORS;
-use crate::workspace::project_icon::ProjectIcon;
+use crate::workspace::project_icon::{IconSource, ProjectIcon};
 use std::path::Path;
 
 /// Folder names a workspace gives its main app, the likeliest first.
@@ -38,24 +41,55 @@ const MEMBER_DEPTH: usize = 2;
 /// How many members are tried before giving up.
 const MAXIMUM_MEMBERS: usize = 4;
 
-/// The project's own icon at `pixels`, if it declares a readable one.
-pub(super) fn resolve_icon(root: &Path, pixels: u32) -> Option<ProjectIcon> {
-    let project = Project::new(root);
-    unit_icon(&project, RelativePath::default(), pixels)
-        .or_else(|| {
-            main_members(&project)
-                .into_iter()
-                .find_map(|member| unit_icon(&project, member, pixels))
-        })
-        .map(|data_url| ProjectIcon { data_url })
+/// Candidate groups, best first, computed only as far as they are asked for.
+type Ranked<'project> = Box<dyn Iterator<Item = Vec<RelativePath>> + 'project>;
+
+/// One step of the chain.
+struct Step {
+    source: IconSource,
+    ranked: fn(&Project) -> Ranked<'_>,
 }
 
-fn unit_icon(project: &Project, directory: RelativePath, pixels: u32) -> Option<String> {
+const FALLBACK_CHAIN: &[Step] = &[
+    Step {
+        source: IconSource::Declared,
+        ranked: |project| declared_by(project, RelativePath::default()),
+    },
+    Step {
+        source: IconSource::Member,
+        ranked: |project| {
+            let members = std::iter::once_with(|| main_members(project)).flatten();
+            Box::new(members.flat_map(|member| declared_by(project, member)))
+        },
+    },
+    Step {
+        source: IconSource::Readme,
+        ranked: |project| Box::new(std::iter::once_with(|| readme_header_logo(project)).flatten()),
+    },
+    Step {
+        source: IconSource::Named,
+        ranked: |project| Box::new(std::iter::once_with(|| named_logos(project)).flatten()),
+    },
+];
+
+/// What the ecosystem of the folder at `directory` declares.
+fn declared_by(project: &Project, directory: RelativePath) -> Ranked<'_> {
     let unit = Unit { project, directory };
-    DETECTORS
-        .iter()
-        .flat_map(|detector| detector(&unit))
-        .find_map(|candidates| best_picture(project, &candidates, pixels))
+    Box::new(DETECTORS.iter().flat_map(move |detector| detector(&unit)))
+}
+
+/// The project's own icon at `pixels`, from the first step that has one.
+pub(super) fn resolve_icon(root: &Path, pixels: u32) -> Option<ProjectIcon> {
+    let project = Project::new(root);
+    FALLBACK_CHAIN.iter().find_map(|step| {
+        (step.ranked)(&project)
+            .find_map(|candidates| best_picture(&project, &candidates, pixels))
+            .map(|picture| ProjectIcon {
+                source: step.source,
+                file: picture.file.as_str().to_string(),
+                data_url: picture.data_url,
+            })
+    })
 }
 
 fn is_manifest(path: &RelativePath) -> bool {
