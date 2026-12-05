@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import type { RtlPart, RtlTextPart } from "@/lib/terminal/rtl/terminal-rtl";
-import { containsRtl, rowSelection, RtlPartKind, rtlRow, rtlRuns } from "@/lib/terminal/rtl/terminal-rtl";
+import { containsRtl, RtlPartKind, rtlRow, rtlRuns } from "@/lib/terminal/rtl/terminal-rtl";
+import { rowSelection } from "@/lib/terminal/rtl/terminal-rtl-buffer";
 
 /** A row of cells from a plain string, one cell per code point (which is how a
  *  terminal buffer stores them), all painted with the defaults. */
