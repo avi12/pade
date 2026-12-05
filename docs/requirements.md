@@ -415,7 +415,7 @@ writes.
   typed nothing, and an idle one is not touched. The short carry-on at the end
   names the subagents that were ended. The usage panel's pacing card lists each
   paced subagent with its step (held Ns, wrapping up, spawns blocked).
-  **Per usage account**: windows, measured pace, presence boost state and
+  **Per usage account**: windows, measured pace, presence readings and
   shares are kept per billing account, so agents sharing one share them and
   others are untouched; presence and habits are machine-wide. An agent that
   reports no 5-hour or weekly usage (Antigravity reports a plan name only;
@@ -434,73 +434,47 @@ writes.
   the run ends it rejoins the others, and the overspend is paid back by the
   usual even spread. When the continued runs alone run past a limit before it
   resets, nothing overrides you: the card says which limit and roughly when.
-  **Work more while I'm away** (off unless switched on in the card; boost 5 to
-  50%, default 50): the weekly window - never the 5-hour one - may spend
-  `(1 + boost * away now) / (1 + boost * share of the rest of the window you
-  are expected away)` times as much, so it runs faster while you are away
-  (Windows says inactive, or the session is locked), slower while you are at
-  the computer, and the week's total and target stay put. Never so fast that what
-  is left of the target would be gone within eight hours, never faster inside the
-  headroom, never in the last stretch
-  before a reset or on a rationed week - the card shows a percentage only while
-  one applies. While the measured pace is past even the boosted allowance the
-  boost is off (multiplier 1) until the pace fits the plain allowance again. Presence is Windows' own verdict
-  (`GUID_SESSION_USER_PRESENCE`) plus the session lock - no idle threshold of
-  PADE's - and how often you are there is learned per hour of the week (0.33
-  assumed until seen; recent weeks weigh more), storing presence only, in
-  `%LOCALAPPDATA%\pade\presence-hours.json`. While the signal can't be trusted
-  (not registered, no value yet, a day of PADE running without one inactive
-  period, or "inactive" while you type in PADE) neither it nor what it taught is
-  used, nothing is learned and the card says why.
-  The boost is for idle nobody foresaw: its "share expected away" counts only
-  what is still assumed, not what is foretold below, and a foretold moment takes
-  the boost only as far as it is doubted.
-  **Planning around absences** (under the same switch; one path whatever sources
-  there are). A forecast lists the stretches you are expected away up to the
-  weekly reset, each with how much it is believed: a calendar busy time of 30
-  minutes or more (overlapping and adjacent ones as one; believed by the share
-  of event time you were seen away, fully until observed), and outside calendar
-  time each quarter hour of the week as far as it was seen away - `weeks seen
-  away / (weeks observed + 1)`, so little data lends little and none changes
-  nothing. Two sources tell the habit: the hours PADE learned, and Windows' own
-  usage history (below). They watch the same weeks, so their weeks are never
-  added up: the away share is the two shares weighed by how many weeks each saw,
-  believed as far as the one that saw more. A
-  missing, disconnected or distrusted source adds nothing, and an empty forecast
-  is plain even pacing through the same arithmetic. While you are here, what is
-  under way is dropped from it.
-  An hour weighs `1 - belief / 2`. The weekly window spends what is left over
-  the weighed time, so the time before an absence runs faster (never more than
-  twice as fast) and the absence goes on steadily at no less than half the pace
-  around it - never into the part of the target the absences ahead keep, half an
-  even spread of their time. Its even spend, and so its burst allowance, follows
-  the same weights; inside a foretold moment the allowance (on the 5-hour window
-  too) and the boost fall away as far as it is believed. The week's total and
-  target stay put. Nothing is stored: a moved or cancelled event, a wrong habit
-  or your return plans again from what was really spent, so borrowed time is
-  paid back by the usual even spread, and a rest planned during an absence ends
-  once none is foretold. The card says "Using more now: you're away tomorrow from
-  HH:MM" ("you're usually away" when it is the hours), or "Spreading work over
-  your event until HH:MM".
-  **Windows' usage history** (under that switch, read only while it is on):
-  the one registry value `PfIuHistory` under
-  `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Superfetch`, readable
-  without elevation, holding four weeks of quarter hours on the local clock.
-  PADE keeps only a weekly count per quarter hour (recorded weeks, idle weeks),
-  in memory, re-read at most hourly; nothing leaves the PC and nothing is saved.
-  It lags by hours, so it shapes the pattern only, never whether you are here
-  now, and it stands whether or not the live signal is trusted. **It is
-  undocumented** - the format and meaning are inferred - and may stop working
-  with any Windows update: anything unexpected (value missing, magic, size,
-  CRC32, version, dates, not updated for two weeks, never in use) means it adds
-  nothing, with one log line. The card says "Your usual hours include Windows'
-  own usage history" while it is part of the forecast.
-  Layout: `MAM\x84`, u32 expanded length (5604), u32 CRC32 of the value with
-  that field zeroed, raw XPRESS-Huffman data (expanded with the Windows
-  Compression API). Expanded: u32 version 6, `SYSTEMTIME` of the first record,
-  `SYSTEMTIME` of the last update, 28 days x 96 u16 quarter hours (newest day
-  first, each from local midnight; bit `0x1` not recorded, bit `0x2` in use),
-  192 bytes not decoded.
+  **Work more while I'm here** (off unless switched on in the card; named for
+  idle time before, and whoever had it on keeps it on): work is done while you
+  are at the computer and spaced out while you are not, never stopped, and the
+  week's total and target stay put. One rule for every kind of absence - a
+  meeting of any length, your usual hours, or simply being away now - in one
+  planner with one input, whatever sources there are. A forecast lists the
+  stretches you are expected away up to the weekly reset, each with how much it
+  is believed: every calendar busy time (believed by the share of event time you
+  were seen away, fully until observed), and outside calendar time each quarter
+  hour of the week as far as it was seen away - `seen away / (observed + 1)`, so
+  little data lends little and none changes nothing. A missing, disconnected or
+  distrusted source adds nothing, and an empty forecast is plain even pacing
+  through the same arithmetic.
+  **What you are doing now** is evidence about the same forecast. Here (Windows,
+  or typing in PADE): what is under way is dropped and the pace is that of a
+  present hour at the next scan. Away: the next quarter hour is believed away
+  `time away / (time away + 15 minutes)` more - one quarter hour of it counting
+  as one observation, by the rule the habit is believed by - so a coffee break
+  barely moves the pace (2 minutes about 6%, 15 minutes 25%) and a long absence
+  reaches the full one smoothly; nothing is guessed about when you will be back.
+  Windows' own idle timeout already hides the shortest breaks.
+  **The weighing.** An hour weighs `1 - belief / 2`. The weekly window spends
+  what is left over the weighed time, so present time gets more (never more than
+  twice its share) and absent time goes on steadily at no less than half the
+  pace around it; the burst allowance never spends into the half of an even
+  spread that absences still ahead keep. The weekly window's even spend, and so
+  its allowance, follows the same weights; inside an absence the allowance (on
+  the 5-hour window too) falls away as far as it is believed. Nothing is
+  stored: a moved or cancelled event, a wrong habit or your return plans again
+  from what was really spent, so lent time is paid back by the usual even
+  spread, and a rest planned during an absence ends once none is foretold. The
+  card says "Using more now: you're away tomorrow from HH:MM" ("you're usually
+  away" when it is the hours), "Spreading work over your event until HH:MM", or
+  "Spreading work while you're away".
+  Presence is Windows' own verdict (`GUID_SESSION_USER_PRESENCE`) plus the
+  session lock - no idle threshold of PADE's - and how often you are there is
+  learned per hour of the week (recent weeks weigh more), storing presence
+  only, in `%LOCALAPPDATA%\pade\presence-hours.json`. While the signal can't
+  be trusted (not registered, no value yet, a day of PADE running without one
+  inactive period, or "inactive" while you type in PADE) neither it nor what it
+  taught is used, nothing is learned and the card says why.
   **Google Calendar** (optional, under that switch; setup in
   `docs/google-calendar-setup.md`): the user's own Desktop OAuth client comes
   from the `PADE_GOOGLE_CLIENT_ID` and `PADE_GOOGLE_CLIENT_SECRET` keys of
