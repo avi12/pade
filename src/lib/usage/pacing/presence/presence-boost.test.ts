@@ -1,0 +1,282 @@
+import { describe, expect, it } from "vitest";
+
+import { PresenceDistrust, PresenceSignal } from "@/lib/types/presence";
+import type { PresenceReading } from "@/lib/types/presence";
+import { CreditsState, UsageWindowKind } from "@/lib/types/usage";
+import type { UsageWindow } from "@/lib/types/usage";
+import { assessPace } from "@/lib/usage/pacing/engine/usage-pace";
+import { presenceMultiplier, presenceStatus, withPresenceBoost } from "@/lib/usage/pacing/presence/presence-boost";
+
+const NOW = new Date(2026, 9, 15, 12, 0, 0, 0).getTime();
+const HOUR_MS = 60 * 60_000;
+const DAY_MS = 24 * HOUR_MS;
+const WEEK_MS = 7 * DAY_MS;
+const BOOST = 30;
+const TARGET = 90;
+/** How far the boost may move a week's total, in percent of the window. */
+const DRIFT_PERCENT = 0.5;
+/** The target plus the little the burst allowance runs ahead of it. */
+const LAST_STRETCH_CEILING = TARGET + 3;
+/** A demand no pace can keep up with, in percent per millisecond. */
+const HEAVY_RATE = 2 / HOUR_MS;
+const SIMULATION_STEP_MS = HOUR_MS / 4;
+/** The last stretch, where pacing lands on the limit and no boost applies. */
+const FINAL_STRETCH_MS = 8 * HOUR_MS;
+const HOURS_AT_THE_COMPUTER = 8;
+
+function trusted({ isPresent, expectedShare }: { isPresent: boolean; expectedShare: number }) {
+  return {
+    signal: PresenceSignal.enum.trusted,
+    isPresent,
+    expectedShare
+  } satisfies PresenceReading;
+}
+
+function usageWindow({
+  utilization,
+  resetsIn,
+  kind = UsageWindowKind.enum.weekly,
+  budget,
+  multiplier
+}: {
+  utilization: number;
+  resetsIn: number;
+  kind?: UsageWindow["kind"];
+  budget?: number;
+  multiplier?: number;
+}) {
+  return {
+    key: kind,
+    kind,
+    label: kind,
+    utilization,
+    resetsAt: new Date(NOW + resetsIn).toISOString(),
+    budget,
+    presenceMultiplier: multiplier
+  };
+}
+
+function account(windows: UsageWindow[]) {
+  return {
+    windows,
+    plan: "Max",
+    source: "test",
+    credits: CreditsState.enum.off
+  };
+}
+
+/** The share of `HEAVY_RATE` a window lets its account keep. */
+function keepOf({ window, now = NOW }: { window: UsageWindow; now?: number }) {
+  return assessPace({
+    account: account([window]),
+    now,
+    isPaused: true,
+    rateOf: () => HEAVY_RATE
+  })?.keep;
+}
+
+describe("presenceMultiplier", () => {
+  function multiplier(reading: PresenceReading | null) {
+    return presenceMultiplier({
+      reading,
+      boostPercentage: BOOST
+    });
+  }
+
+  it("runs faster while present and slower while away", () => {
+    expect(
+      multiplier(
+        trusted({
+          isPresent: true,
+          expectedShare: 0.33
+        })
+      )
+    ).toBeCloseTo(1.3 / 1.099);
+    expect(
+      multiplier(
+        trusted({
+          isPresent: false,
+          expectedShare: 0.33
+        })
+      )
+    ).toBeCloseTo(1 / 1.099);
+  });
+
+  it("spans the extremes of the time still ahead", () => {
+    const cases = [
+      [true, 0, 1.3],
+      [true, 1, 1],
+      [false, 0, 1],
+      [false, 1, 1 / 1.3]
+    ] as const;
+    for (const [isPresent, expectedShare, expected] of cases) {
+      const reading = trusted({
+        isPresent,
+        expectedShare
+      });
+      expect(multiplier(reading)).toBeCloseTo(expected);
+    }
+  });
+
+  it("is exactly 1 with no reading and with every distrusted signal", () => {
+    expect(multiplier(null)).toBe(1);
+    for (const reason of PresenceDistrust.options) {
+      const reading = {
+        signal: PresenceSignal.enum.fallback,
+        reason
+      };
+      expect(multiplier(reading)).toBe(1);
+      expect(
+        presenceStatus({
+          reading,
+          boostPercentage: BOOST
+        })
+      ).toMatch(/so pacing runs as usual$/);
+    }
+  });
+
+  it("says what it is doing", () => {
+    function status(isPresent: boolean) {
+      return presenceStatus({
+        reading: trusted({
+          isPresent,
+          expectedShare: 0.33
+        }),
+        boostPercentage: BOOST
+      });
+    }
+
+    expect(status(true)).toBe("You're here: +18% pace");
+    expect(status(false)).toBe("You're away: 9% slower");
+  });
+
+  it("boosts weekly windows only", () => {
+    const boosted = withPresenceBoost({
+      account: account([
+        usageWindow({
+          utilization: 10,
+          resetsIn: DAY_MS,
+          kind: UsageWindowKind.enum.session
+        }),
+        usageWindow({
+          utilization: 10,
+          resetsIn: DAY_MS
+        })
+      ]),
+      boostPercentage: BOOST,
+      readingOf: () =>
+        trusted({
+          isPresent: true,
+          expectedShare: 0
+        })
+    });
+    expect(boosted.windows.map(window => window.presenceMultiplier)).toEqual([undefined, 1.3]);
+  });
+});
+
+describe("pacing under the presence boost", () => {
+  const midWeek = {
+    utilization: 60,
+    resetsIn: 3.5 * DAY_MS
+  };
+
+  it("scales what a weekly window may spend", () => {
+    const plain = keepOf({ window: usageWindow(midWeek) }) ?? 0;
+    for (const multiplier of [1.2, 0.8]) {
+      const boosted = keepOf({
+        window: usageWindow({
+          ...midWeek,
+          multiplier
+        })
+      });
+      expect(boosted).toBeCloseTo(plain * multiplier);
+    }
+  });
+
+  it("changes nothing for a 5-hour window, a rationed week or the last stretch", () => {
+    const untouched = [
+      {
+        utilization: 60,
+        resetsIn: 3 * HOUR_MS,
+        kind: UsageWindowKind.enum.session
+      },
+      {
+        ...midWeek,
+        utilization: 98,
+        budget: 100
+      },
+      {
+        utilization: 80,
+        resetsIn: FINAL_STRETCH_MS / 2
+      }
+    ];
+    for (const window of untouched) {
+      expect(
+        keepOf({
+          window: usageWindow({
+            ...window,
+            multiplier: 1.3
+          })
+        })
+      ).toBe(keepOf({ window: usageWindow(window) }));
+    }
+  });
+
+  /** A week of heavy demand, spending all pacing allows, up to its last
+   *  stretch; present `HOURS_AT_THE_COMPUTER` of every day. */
+  function simulatedWeek(multiplierOf: (isPresent: boolean) => number | undefined) {
+    let used = 0;
+    for (let elapsed = 0; elapsed < WEEK_MS - FINAL_STRETCH_MS; elapsed += SIMULATION_STEP_MS) {
+      const isPresent = (elapsed % DAY_MS) / HOUR_MS < HOURS_AT_THE_COMPUTER;
+      const keep =
+        keepOf({
+          window: usageWindow({
+            utilization: used,
+            resetsIn: WEEK_MS - elapsed,
+            budget: TARGET,
+            multiplier: multiplierOf(isPresent)
+          })
+        }) ?? 1;
+      used += Math.min(1, keep) * HEAVY_RATE * SIMULATION_STEP_MS;
+    }
+
+    return used;
+  }
+
+  function multiplierAt({ isPresent, expectedShare }: { isPresent: boolean; expectedShare: number }) {
+    return presenceMultiplier({
+      reading: trusted({
+        isPresent,
+        expectedShare
+      }),
+      boostPercentage: BOOST
+    });
+  }
+
+  // Under this demand today's pacing is itself a little ahead of the target
+  // going into the last stretch (its burst allowance); the boost is held to that.
+  it("leaves the week's total where today's pacing puts it", () => {
+    const plain = simulatedWeek(() => undefined);
+    const learned = simulatedWeek(isPresent =>
+      multiplierAt({
+        isPresent,
+        expectedShare: HOURS_AT_THE_COMPUTER / 24
+      })
+    );
+    // A share learned entirely wrong boosts the whole week, and still the
+    // total barely moves: what is spent early comes off what is left.
+    const mistaken = simulatedWeek(isPresent =>
+      multiplierAt({
+        isPresent,
+        expectedShare: 0
+      })
+    );
+    expect(Math.abs(learned - plain)).toBeLessThan(DRIFT_PERCENT);
+    expect(Math.abs(mistaken - plain)).toBeLessThan(DRIFT_PERCENT);
+    expect(Math.max(plain, learned, mistaken)).toBeLessThan(LAST_STRETCH_CEILING);
+  });
+
+  it("is identical to today with the multiplier absent or 1", () => {
+    expect(simulatedWeek(() => 1)).toBe(simulatedWeek(() => undefined));
+  });
+});

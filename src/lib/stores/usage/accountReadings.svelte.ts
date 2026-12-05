@@ -9,6 +9,7 @@ import { SvelteMap } from "svelte/reactivity";
 import { Command, sendMessage } from "@/lib/ipc/messaging";
 import { sendSettingsMessage } from "@/lib/settings/settings-requests";
 import { prefs } from "@/lib/settings/settings.svelte";
+import { boostedByPresence, refreshPresence } from "@/lib/stores/usage/presence.svelte";
 import type { AccountUsage } from "@/lib/types/usage";
 import { decideWeeklyTarget, withWeeklyBudgets } from "@/lib/usage/pacing/target/weekly-target";
 import type { WeeklyTarget } from "@/lib/usage/pacing/target/weekly-target";
@@ -57,10 +58,26 @@ export async function fetchAccountReading({
     }
   }
 
+  await refreshPresence({
+    agent,
+    account: reading.account
+  });
   return {
     ...reading,
     account: latestAccount(agent)
   };
+}
+
+/** Ask for presence afresh over the newest reading - for the moment the boost
+ *  is switched on. */
+export async function rereadPresence(agent: string) {
+  const account = latest.get(agent);
+  if (account !== undefined) {
+    await refreshPresence({
+      agent,
+      account
+    });
+  }
 }
 
 /** An agent's newest account reading (reactive), or null before its first. */
@@ -71,13 +88,17 @@ export function latestAccount(agent: string) {
   }
 
   const target = prefs.weeklyUsageTarget;
-  return target
+  const budgeted = target
     ? withWeeklyBudgets({
         target,
         agent,
         account
       })
     : account;
+  return boostedByPresence({
+    agent,
+    account: budgeted
+  });
 }
 
 /** Take `percentage` as the weekly target, judging every limit read so far

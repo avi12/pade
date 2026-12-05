@@ -11,6 +11,11 @@
 //     may spend  = affordable + allowance / payout time
 //     keep       = may spend / pace
 //
+// With "work more while I'm here" on, a weekly window's may spend is multiplied
+// by its presence multiplier (`presence/presence-boost`): above 1 while the user
+// is here, below it while away - never in the last stretch before the reset or
+// once rationed, and never past what lands on the limit.
+//
 // The budget is the whole of a session window, but the weekly one keeps a
 // headroom spare: its even spend climbs to the user's weekly target (90% unless
 // chosen, `target/weekly-target`) by the reset, not 100%. A weekly window given
@@ -329,7 +334,9 @@ function pacedWindow({ window, now }: { window: UsageWindow; now: number }) {
     ? {
         kind,
         resetAt,
-        budget: window.budget ?? PACED_BUDGET_PERCENTAGE[kind]
+        budget: window.budget ?? PACED_BUDGET_PERCENTAGE[kind],
+        // Presence only ever moves a weekly window (`presence/presence-boost`).
+        multiplier: kind === PacedWindowKind.enum.weekly ? (window.presenceMultiplier ?? 1) : 1
       }
     : null;
 }
@@ -375,7 +382,16 @@ function maySpendAt({ paced, used, rate, at }: { paced: PacedWindow; used: numbe
   const maySpend = Math.max(0, affordable + allowance / (PAYOUT_SHARE * length));
   // With no time left to pay the allowance back, never past what lands on the
   // limit at the reset.
-  return left > PAYOUT_SHARE * length ? maySpend : Math.min(maySpend, landing);
+  if (left <= PAYOUT_SHARE * length) {
+    return Math.min(maySpend, landing);
+  }
+
+  if (isRationed) {
+    return maySpend;
+  }
+
+  // The presence boost never adds spend past what lands on the limit.
+  return Math.min(maySpend * paced.multiplier, Math.max(maySpend, landing));
 }
 
 /** The share of its spend at `rate` a window lets its account keep now: 1 is

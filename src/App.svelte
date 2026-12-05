@@ -5,6 +5,7 @@
   import { EmptyWorkspaceOutcome, emptyWorkspaceOutcome } from "@/lib/session/lifecycle/session-exit";
   import { effective } from "@/lib/settings/prefs.svelte";
   import { settings } from "@/lib/settings/settings.svelte";
+  import { noteUserInput } from "@/lib/stores/usage/presence.svelte";
   import { followIdeBridge } from "@/lib/ide/ideBridge.svelte";
   import { createActiveRepository } from "@/lib/shell/activeRepository.svelte";
   import { createAgentDetection } from "@/lib/shell/app/agentDetection.svelte";
@@ -237,8 +238,12 @@
 
 <!-- Another window of this instance saved the chat registry: adopt its copy, so
      this rail lists the chats (and their projects) it made or forgot, and this
-     window's next save builds on it rather than writing a stale copy back -->
+     window's next save builds on it rather than writing a stale copy back. The
+     user's keys and clicks are what "work more while I'm here" holds Windows'
+     "away" verdict against -->
 <svelte:window
+  onkeydowncapture={noteUserInput}
+  onpointerdowncapture={noteUserInput}
   onstorage={e => {
     if (isChatRegistryKey(e.key)) {
       registry.adoptStoredCopy();

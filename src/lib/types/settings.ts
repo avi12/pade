@@ -8,6 +8,7 @@ import { ModelChoice } from "@/lib/types/agent";
 import { AddedEditor } from "@/lib/types/editor";
 import { DiffStyle, TerminalSchemeChoice, ThemeMode, ThemePalette } from "@/lib/types/theme";
 import { MAXIMUM_HANDOFF_PERCENTAGE, MINIMUM_HANDOFF_PERCENTAGE } from "@/lib/usage/context-level";
+import { PresenceBoostPercentage } from "@/lib/usage/pacing/presence/presence-boost";
 import { WeeklyTarget } from "@/lib/usage/pacing/target/weekly-target";
 import { z } from "@/lib/zod";
 
@@ -101,6 +102,11 @@ const Prefs = z.object({
    *  running weeks the choice waits out (lib/usage/pacing/target). Absent =
    *  DEFAULT_WEEKLY_TARGET_PERCENTAGE. */
   weeklyUsageTarget: WeeklyTarget.nullish(),
+  /** Pace the weekly limit faster while the user is at the computer and slower
+   *  while away (lib/usage/pacing/presence). Opt-in: off unless true. */
+  workMoreWhilePresent: z.boolean().nullish(),
+  /** How much faster, in percent. Absent = DEFAULT_PRESENCE_BOOST_PERCENTAGE. */
+  presenceBoostPercentage: PresenceBoostPercentage.nullish(),
   /** Hide Change Feed entries the project's `.gitignore` ignores. Opt-out: on
    *  unless explicitly false; offered only where a `.gitignore` exists. */
   hideIgnoredChanges: z.boolean().nullish(),

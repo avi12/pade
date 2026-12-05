@@ -1,3 +1,5 @@
+import { NO_REPLY } from "@/lib/ipc/domains/no-reply";
+import { PresenceReading } from "@/lib/types/presence";
 import { AccountReading, LimitReset, LimitResetOutcome, Usage } from "@/lib/types/usage";
 import { z } from "@/lib/zod";
 
@@ -5,7 +7,9 @@ export const USAGE_COMMANDS = {
   USAGE_GET: "usage_get",
   USAGE_ACCOUNT_AGENT: "usage_account_agent",
   LIMIT_RESET_OFFERS: "limit_reset_offers",
-  LIMIT_RESET_CLAIM: "limit_reset_claim"
+  LIMIT_RESET_CLAIM: "limit_reset_claim",
+  PRESENCE_READING: "presence_reading",
+  PRESENCE_USER_INPUT: "presence_user_input"
 } as const;
 
 export interface UsageCommandProtocol {
@@ -19,11 +23,18 @@ export interface UsageCommandProtocol {
   [USAGE_COMMANDS.LIMIT_RESET_OFFERS]: () => LimitReset[];
   /** Spend one grant's reset: clears the limits it covers. Cannot be undone. */
   [USAGE_COMMANDS.LIMIT_RESET_CLAIM]: (data: { grantId: string }) => LimitResetOutcome;
+  /** Whether the user is here, and the share of the time until `until` (epoch
+   *  ms) they are expected to be - or why Windows' signal isn't believed. */
+  [USAGE_COMMANDS.PRESENCE_READING]: (data: { until: number }) => PresenceReading;
+  /** The user typed or clicked in this window. */
+  [USAGE_COMMANDS.PRESENCE_USER_INPUT]: () => void;
 }
 
 export const USAGE_RESPONSE_SCHEMAS = {
   [USAGE_COMMANDS.USAGE_GET]: Usage.nullable(),
   [USAGE_COMMANDS.USAGE_ACCOUNT_AGENT]: AccountReading,
   [USAGE_COMMANDS.LIMIT_RESET_OFFERS]: z.array(LimitReset),
-  [USAGE_COMMANDS.LIMIT_RESET_CLAIM]: LimitResetOutcome
+  [USAGE_COMMANDS.LIMIT_RESET_CLAIM]: LimitResetOutcome,
+  [USAGE_COMMANDS.PRESENCE_READING]: PresenceReading,
+  [USAGE_COMMANDS.PRESENCE_USER_INPUT]: NO_REPLY
 } satisfies { [Key in keyof UsageCommandProtocol]: z.ZodType<ReturnType<UsageCommandProtocol[Key]>> };
