@@ -4,7 +4,13 @@
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 
+import { runPrune } from "./prune-builds/run-prune.mjs";
+
+const PRUNE_BUDGET_SECONDS = 5;
 const TAURI_CLI = createRequire(import.meta.url).resolve("@tauri-apps/cli/tauri.js");
+
+// Before cargo takes its lock, and bounded so a backlog never holds up the app.
+runPrune(["--builds-only", `--budget-seconds=${PRUNE_BUDGET_SECONDS}`]);
 
 const { status } = spawnSync(process.execPath, [TAURI_CLI, "dev", ...process.argv.slice(2)], {
   stdio: "inherit",

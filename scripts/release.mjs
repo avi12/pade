@@ -24,10 +24,14 @@
 //      last, so an unpackaged copy never sees a release whose files aren't
 //      uploaded yet.
 //
+// Any failed step stops the release. After the last one, old builds and
+// finished agent worktrees are pruned; a failure there changes nothing.
+//
 // `--msix-only <version>` runs step 4 alone, from what `src-tauri/target/release`
 // already holds, into `release/` - no version bump, git or GitHub.
 import { readFileSync, writeFileSync } from "node:fs";
 
+import { runPrune } from "./prune-builds/run-prune.mjs";
 import { CARGO_MANIFEST, MSIX_ONLY_FLAG, read, REPOSITORY } from "./release-pipeline/environment.mjs";
 import { commitAndTag, createGitHubRelease } from "./release-pipeline/github.mjs";
 import { packMsixOnly } from "./release-pipeline/msix.mjs";
@@ -72,6 +76,7 @@ function release({ version, notesFile }) {
   });
 
   console.log(`Released ${tag}: https://github.com/${REPOSITORY}/releases/tag/${tag}`);
+  runPrune();
 }
 
 const [firstArgument, secondArgument] = process.argv.slice(2);
