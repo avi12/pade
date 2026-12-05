@@ -29,7 +29,6 @@ resolver = "2"
 
 [lib]
 name = "pade_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -89,6 +88,19 @@ package-identity = { path = "package-identity" }
 # forbids unsafe code; it pins webview2-com/windows-core to the versions
 # already in the tree via wry, so no new supply-chain surface.
 webview-recovery = { path = "webview-recovery" }
+
+# PADE ships only for Windows desktop, so `pade_lib` is a plain rlib (the default):
+# the `staticlib` and `cdylib` a Tauri template adds are for mobile, and cost
+# gigabytes in every build.
+
+# Line tables keep file and line in our own panic backtraces; dependencies carry
+# no debug info (their frames still show function names). For a debugger session
+# that needs variables, override with `CARGO_PROFILE_DEV_DEBUG=full`.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
 
 [profile.release]
 codegen-units = 1
