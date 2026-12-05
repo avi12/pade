@@ -771,6 +771,19 @@ writes.
   workspace listens to the existing filesystem feed until its first registered
   project marker appears; that same cached result updates language consumers,
   refreshes editor ranking once, and retires the detector without polling.
+- R1.10.1b2 ✅ **A project row shows the project's own icon** where it declares
+  one, over the language logo: WXT and browser extension icons, VS Code and
+  IntelliJ plugin icons, Tauri / Electron / Wails app icons, Flutter, Android
+  launcher and Apple asset-catalog icons, .NET `ApplicationIcon` / MSIX logos /
+  `PackageIcon`, a website's favicon (linked, conventional, or web manifest),
+  and Cargo bundler, Briefcase, PyInstaller and `.rc` declarations. A workspace
+  whose root declares none uses its main app member's. Of several sizes the
+  closest one that needs no upscaling wins. The language logo draws first and is
+  swapped when the icon lands; nothing declared or readable keeps the logo.
+  Only files inside the project are read (no links followed, nothing run or
+  fetched, size and walk caps); PNG, SVG, ICO, WebP and JPEG are accepted by
+  their bytes and shown only through `<img>`. Not covered: adaptive-only
+  (XML) Android icons, `.icns`, and icons only a build plugin generates.
 - R1.10.1c ✅ **Change requests from the editor** - a folder opened in a GUI
   editor from PADE offers that editor its agent session through the IDE bridge
   (`workspace/ide/bridge`): a discovery file in PADE's data folder names a local
