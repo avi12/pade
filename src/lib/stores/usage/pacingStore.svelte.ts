@@ -52,7 +52,7 @@ export const restEndedAt = new SvelteMap<string, number>();
 export const accountKeys = new SvelteMap<string, string>();
 /** Recent working readings per account window, for its burn rate. An account is
  *  shared by every agent billing it, so their work adds up in one history. */
-export const samples = new SvelteMap<string, UsageSample[]>();
+const samples = new SvelteMap<string, UsageSample[]>();
 
 /** The readings, kept across a reload of the window like its pauses - a burn
  *  rate takes ten minutes of work to measure, and a reload must not restart it. */
