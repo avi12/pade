@@ -1,0 +1,37 @@
+/** The overrides a badge offers, wired to the live pacing loop. */
+interface PacingController {
+  ease: (id: string) => Promise<void>;
+  skip: (id: string) => Promise<void>;
+  resume: (id: string) => Promise<void>;
+  takeOver: (id: string) => Promise<void>;
+}
+
+let controller: PacingController | null = null;
+
+/** The live pacing loop wires its overrides here on start, and clears them on
+ *  dispose, so the badge actions below reach whichever loop is running. */
+export function setPacingController(next: PacingController | null) {
+  controller = next;
+}
+
+/** Undo pacing's latest step on a session. */
+export async function easePacing(id: string) {
+  await controller?.ease(id);
+}
+
+/** Leave a session alone for the rest of its window, undoing every step. */
+export async function skipPacing(id: string) {
+  await controller?.skip(id);
+}
+
+/** Continue a stopped or resting session now. */
+export async function resumePacing(id: string) {
+  await controller?.resume(id);
+}
+
+/** A prompt was submitted in a session - by the user, or by a PADE flow such
+ *  as a handoff: whatever pacing holds on it gives way to that turn, which
+ *  keeps its slower model and effort. */
+export async function takeOverPacing(id: string) {
+  await controller?.takeOver(id);
+}
