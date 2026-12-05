@@ -14,6 +14,10 @@ unsafe_code = "allow"
 ref_as_ptr = "allow"
 inline_always = "allow"
 
+[member.data-protection.rust]
+# Win32 data protection calls
+unsafe_code = "allow"
+
 [member.package-identity.rust]
 # Win32 package identity calls
 unsafe_code = "allow"

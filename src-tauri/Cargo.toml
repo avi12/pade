@@ -17,6 +17,7 @@ license = "Apache-2.0"
 [workspace]
 members = [
   "contextmenu-handler",
+  "data-protection",
   "package-identity",
   "process-job",
   "process-priority",
@@ -74,6 +75,9 @@ process-job = { path = "process-job" }
 # Task tracking's process-tree reads (see src/terminal/process_tree.rs): Toolhelp
 # and per-process command lines, unsafe FFI in its own member like the two above.
 process-snapshot = { path = "process-snapshot" }
+# DPAPI for the Google Calendar grant (see src/calendar/grant.rs): unsafe FFI,
+# in its own member like the ones above.
+data-protection = { path = "data-protection" }
 # Windows' own user presence and session lock (see src/presence.rs): unsafe
 # FFI, in its own member like the ones above.
 user-presence = { path = "user-presence" }
