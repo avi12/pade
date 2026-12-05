@@ -16,6 +16,7 @@ import { isModelSwitchApplying, whenModelSwitchApplied } from "@/lib/stores/mode
 import { noteComposerInput } from "@/lib/stores/session/composerDrafts.svelte";
 import { clearPendingPrompt, pendingPrompt } from "@/lib/stores/session/pendingPrompts.svelte";
 import { showToast } from "@/lib/stores/ui/toast.svelte";
+import { noteSessionPrompt, noteSessionTyping } from "@/lib/stores/usage/continuedRuns.svelte";
 import { takeOverPacing } from "@/lib/stores/usage/usagePacing.svelte";
 import { observeUsageLimitScreen } from "@/lib/stores/usage/usageResume.svelte";
 import { createSessionActivity } from "@/lib/terminal/activity/sessionActivity.svelte";
@@ -292,6 +293,7 @@ export function createTerminalSession({
       if (data === ENTER) {
         dismissApiError(session().id);
         void takeOverPacing(session().id);
+        void noteSessionPrompt(session());
       }
 
       activity.noteInput(data);
@@ -301,6 +303,8 @@ export function createTerminalSession({
       });
       void writeTyped(data);
     });
+    // Keys the user pressed, which the terminal's own replies in `onData` are not.
+    grid.onKey(async () => await noteSessionTyping(session()));
     attachKeyOverrides({
       terminal: grid,
       agentId: () => session().agent.id,

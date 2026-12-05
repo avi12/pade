@@ -2,7 +2,12 @@
   import { updatePrefs } from "@/lib/settings/prefs.svelte";
   import { prefs } from "@/lib/settings/settings.svelte";
   import { latestAccount, rereadPresence } from "@/lib/stores/usage/accountReadings.svelte";
-  import { presenceBoostPercentage, presenceReadingOf } from "@/lib/stores/usage/presence.svelte";
+  import {
+    isBoostTooFast,
+    presenceBoostPercentage,
+    presenceReadingOf,
+    usageAccountKey
+  } from "@/lib/stores/usage/presence.svelte";
   import PercentSlider from "@/lib/ui/controls/PercentSlider.svelte";
   import Segmented from "@/lib/ui/controls/Segmented.svelte";
   import {
@@ -35,16 +40,26 @@
   const percentage = $derived(presenceBoostPercentage());
 
   const status = $derived.by(() => {
-    const weekly = latestAccount(agent)?.windows.find(window => window.kind === "weekly");
-    const reading = weekly
-      ? presenceReadingOf({
+    const account = latestAccount(agent);
+    const weekly = account?.windows.find(window => window.kind === "weekly");
+    if (weekly === undefined) {
+      return presenceStatus({
+        reading: null,
+        boostPercentage: percentage
+      });
+    }
+
+    const window = {
+      accountKey: usageAccountKey({
         agent,
-        windowKey: weekly.key
-      })
-      : null;
+        account
+      }),
+      windowKey: weekly.key
+    };
     return presenceStatus({
-      reading,
-      boostPercentage: percentage
+      reading: presenceReadingOf(window),
+      boostPercentage: percentage,
+      isTooHigh: isBoostTooFast(window)
     });
   });
 

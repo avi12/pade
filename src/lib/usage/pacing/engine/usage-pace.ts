@@ -390,8 +390,30 @@ function maySpendAt({ paced, used, rate, at }: { paced: PacedWindow; used: numbe
     return maySpend;
   }
 
-  // The presence boost never adds spend past what lands on the limit.
-  return Math.min(maySpend * paced.multiplier, Math.max(maySpend, landing));
+  // The presence boost never adds spend past what lands on the limit, and none
+  // at all inside the headroom, where only a pace that fits goes unslowed.
+  const multiplier = used < budget ? paced.multiplier : Math.min(1, paced.multiplier);
+  return Math.min(maySpend * multiplier, Math.max(maySpend, landing));
+}
+
+/** What a window lets its account spend now, presence aside, in percent per
+ *  millisecond - null once it paces no one. */
+export function maySpendOf({ window, rate, now }: { window: UsageWindow; rate: number; now: number }) {
+  const paced = pacedWindow({
+    window: {
+      ...window,
+      presenceMultiplier: undefined
+    },
+    now
+  });
+  return paced === null
+    ? null
+    : maySpendAt({
+        paced,
+        used: window.utilization,
+        rate,
+        at: now
+      });
 }
 
 /** The share of its spend at `rate` a window lets its account keep now: 1 is

@@ -5,7 +5,12 @@ import type { PresenceReading } from "@/lib/types/presence";
 import { CreditsState, UsageWindowKind } from "@/lib/types/usage";
 import type { UsageWindow } from "@/lib/types/usage";
 import { assessPace } from "@/lib/usage/pacing/engine/usage-pace";
-import { presenceMultiplier, presenceStatus, withPresenceBoost } from "@/lib/usage/pacing/presence/presence-boost";
+import {
+  isPaceTooHigh,
+  presenceMultiplier,
+  presenceStatus,
+  withPresenceBoost
+} from "@/lib/usage/pacing/presence/presence-boost";
 
 const NOW = new Date(2026, 9, 15, 12, 0, 0, 0).getTime();
 const HOUR_MS = 60 * 60_000;
@@ -278,5 +283,61 @@ describe("pacing under the presence boost", () => {
 
   it("is identical to today with the multiplier absent or 1", () => {
     expect(simulatedWeek(() => 1)).toBe(simulatedWeek(() => undefined));
+  });
+});
+
+describe("a pace too high for the boost", () => {
+  const away = {
+    signal: PresenceSignal.enum.trusted,
+    isPresent: false,
+    expectedShare: 0.33
+  } satisfies PresenceReading;
+  /** The present multiplier at this share: where the boosted edge lies. */
+  const edge = presenceMultiplier({
+    reading: {
+      ...away,
+      isPresent: true
+    },
+    boostPercentage: BOOST
+  });
+
+  function isTooHigh({ rate, hasBeenTooHigh = false }: { rate: number; hasBeenTooHigh?: boolean }) {
+    return isPaceTooHigh({
+      hasBeenTooHigh,
+      rate,
+      allowance: 1,
+      reading: away,
+      boostPercentage: BOOST
+    });
+  }
+
+  it("leaves the boost on within the boosted allowance", () => {
+    expect(isTooHigh({ rate: edge })).toBe(false);
+  });
+
+  it("drops it above, and takes it back only within the unboosted one", () => {
+    expect(isTooHigh({ rate: edge + 0.01 })).toBe(true);
+    expect(
+      isTooHigh({
+        rate: 1.05,
+        hasBeenTooHigh: true
+      })
+    ).toBe(true);
+    expect(
+      isTooHigh({
+        rate: 1,
+        hasBeenTooHigh: true
+      })
+    ).toBe(false);
+  });
+
+  it("says why", () => {
+    expect(
+      presenceStatus({
+        reading: away,
+        boostPercentage: BOOST,
+        isTooHigh: true
+      })
+    ).toMatch(/pace is too high/);
   });
 });

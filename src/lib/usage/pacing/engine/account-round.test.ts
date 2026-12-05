@@ -437,3 +437,99 @@ describe("the wire between windows", () => {
     ).toBe(false);
   });
 });
+
+describe("sessions the user continued", () => {
+  const behind = over({ shed: 0.4 });
+
+  function exempt({ id, load = 10 }: { id: string; load?: number }) {
+    return session({
+      id,
+      load,
+      isExempt: true
+    });
+  }
+
+  function judged(id: string) {
+    return session({
+      id,
+      overPace: behind
+    });
+  }
+
+  function climbs(sessions: SessionReport[]) {
+    return round({ reports: oneWindow(sessions) }).plan.climb;
+  }
+
+  it("takes one continued session's spend off before the others share", () => {
+    // Of 30 in load the account may spend 18: 10 goes to the continued one.
+    expect(climbs([exempt({ id: "a" }), judged("b"), judged("c")])).toEqual([
+      {
+        sessionId: "b",
+        keep: expect.closeTo(0.4)
+      },
+      {
+        sessionId: "c",
+        keep: expect.closeTo(0.4)
+      }
+    ]);
+  });
+
+  it("rests the others at once when nothing remains, in a work stretch or not", () => {
+    const justRested = session({
+      id: "b",
+      overPace: {
+        ...behind,
+        restEndedAt: NOW
+      }
+    });
+    expect(
+      climbs([
+        exempt({
+          id: "a",
+          load: 30
+        }),
+        justRested
+      ])
+    ).toEqual([
+      {
+        sessionId: "b",
+        keep: 0,
+        isCrowdedOut: true
+      }
+    ]);
+  });
+
+  it("asks nothing when every session was continued", () => {
+    const { plan } = round({ reports: oneWindow([exempt({ id: "a" }), exempt({ id: "b" })]) });
+    expect(plan.climb).toEqual([]);
+    expect(plan.throttles.every(throttle => !throttle.isBlockingSpawns)).toBe(true);
+  });
+
+  it("levels a session with the others again once its run ends", () => {
+    expect(climbs([judged("a"), judged("b")]).map(climb => climb.keep)).toEqual([
+      expect.closeTo(0.6),
+      expect.closeTo(0.6)
+    ]);
+  });
+
+  it("charges only the account the continued session bills", () => {
+    const other = session({
+      id: "codex",
+      accountKey: "other@example.com",
+      command: "codex",
+      overPace: behind
+    });
+    const plan = climbs([
+      exempt({
+        id: "a",
+        load: 30
+      }),
+      judged("b"),
+      other
+    ]);
+    expect(plan.find(climb => climb.sessionId === "codex")).toEqual({
+      sessionId: "codex",
+      keep: expect.closeTo(0.6)
+    });
+  });
+});

@@ -75,13 +75,47 @@ export function withPresenceBoost({
   };
 }
 
-/** What the pacing card says the boost is doing right now. */
-export function presenceStatus({
+/** Whether the pace is too high for the boost. Past even the boosted allowance
+ *  the window goes back to the ordinary even spread, and stays there until the
+ *  pace fits the unboosted one again - the gap between those two edges is what
+ *  keeps it from flapping. */
+export function isPaceTooHigh({
+  hasBeenTooHigh,
+  rate,
+  allowance,
   reading,
   boostPercentage
 }: {
+  hasBeenTooHigh: boolean;
+  rate: number;
+  /** What the window may spend without the boost, in the rate's units. */
+  allowance: number;
+  reading: PresenceReading;
+  boostPercentage: number;
+}) {
+  if (reading.signal !== PresenceSignal.enum.trusted) {
+    return false;
+  }
+
+  const boosted = presenceMultiplier({
+    reading: {
+      ...reading,
+      isPresent: true
+    },
+    boostPercentage
+  });
+  return rate > (hasBeenTooHigh ? allowance : allowance * boosted);
+}
+
+/** What the pacing card says the boost is doing right now. */
+export function presenceStatus({
+  reading,
+  boostPercentage,
+  isTooHigh = false
+}: {
   reading: PresenceReading | null;
   boostPercentage: number;
+  isTooHigh?: boolean;
 }) {
   if (reading === null) {
     return "No weekly limit read yet";
@@ -89,6 +123,10 @@ export function presenceStatus({
 
   if (reading.signal === PresenceSignal.enum.fallback) {
     return `${FALLBACK_REASONS[reading.reason]}, so pacing runs as usual`;
+  }
+
+  if (isTooHigh) {
+    return "Your pace is too high for the boost, so pacing runs as usual";
   }
 
   const multiplier = presenceMultiplier({

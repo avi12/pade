@@ -2,11 +2,13 @@
   import { updatePrefs } from "@/lib/settings/prefs.svelte";
   import { prefs } from "@/lib/settings/settings.svelte";
   import { fetchAccountReading, latestAccount } from "@/lib/stores/usage/accountReadings.svelte";
+  import { overshootOf } from "@/lib/stores/usage/continuedRuns.svelte";
+  import { usageAccountKey } from "@/lib/stores/usage/presence.svelte";
   import Segmented from "@/lib/ui/controls/Segmented.svelte";
   import PacedSubagents from "@/lib/usage/pacing/badge/PacedSubagents.svelte";
   import UnstoppedSubagents from "@/lib/usage/pacing/badge/UnstoppedSubagents.svelte";
-  import { isPacingOn } from "@/lib/usage/pacing/engine/pacing-policy";
-  import { reportedPacedKinds } from "@/lib/usage/pacing/engine/usage-pace";
+  import { isPacingOn, spokenTime } from "@/lib/usage/pacing/engine/pacing-policy";
+  import { reportedPacedKinds, windowName } from "@/lib/usage/pacing/engine/usage-pace";
   import PacingForecast from "@/lib/usage/pacing/settings/PacingForecast.svelte";
   import PresenceBoostField from "@/lib/usage/pacing/settings/PresenceBoostField.svelte";
   import WeeklyTargetField from "@/lib/usage/pacing/settings/WeeklyTargetField.svelte";
@@ -48,6 +50,14 @@
   }
 
   const shownKinds = $derived(reportedPacedKinds(account));
+  const overshoot = $derived(
+    overshootOf(
+      usageAccountKey({
+        agent,
+        account
+      })
+    )
+  );
   const isOn = $derived(isPacingOn(prefs));
 </script>
 
@@ -68,7 +78,19 @@
   {#if isOn}
     {#each shownKinds as kind (kind)}
       <PacingForecast {agent} {kind} />
+    {:else}
+      <p class="hint">This agent reports no 5-hour or weekly usage, so pacing leaves it alone</p>
     {/each}
+
+    {#if overshoot}
+      <output class="hint">
+        The sessions you continued, at this pace, run past your {windowName(overshoot.kind)} limit around
+        {spokenTime({
+          time: overshoot.runOutAt,
+          now: Date.now()
+        })}
+      </output>
+    {/if}
 
     {#if shownKinds.includes("weekly")}
       <WeeklyTargetField {agent} />

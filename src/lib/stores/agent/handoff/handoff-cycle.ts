@@ -16,7 +16,7 @@ import { restoreGoal, suspendGoal } from "@/lib/stores/agent/handoff/handoff-goa
 import { handingOffNote } from "@/lib/stores/agent/handoff/handoff-notes";
 import { handoffDocName, HandoffReason, successorPrompt } from "@/lib/stores/agent/handoff/handoff-prompts";
 import { hasEnoughUsage, pickHandoffSuccessor } from "@/lib/stores/agent/handoff/handoff-successor";
-import { shieldHandoffSuccessor } from "@/lib/stores/usage/usagePacing.svelte";
+import { shieldHandoffSuccessor } from "@/lib/stores/usage/continuedRuns.svelte";
 import type { Agent, AgentSession } from "@/lib/types/agent";
 
 function docNameFor({ context, sessionId }: { context: HandoffContext; sessionId: string }) {

@@ -62,6 +62,19 @@ import { sessionLabel } from "@/lib/stores/session/sessionLabels.svelte";
 import { sessionStatus } from "@/lib/stores/session/sessions.svelte";
 import { latestAccount } from "@/lib/stores/usage/accountReadings.svelte";
 import {
+  clearOvershoots,
+  forgetContinuedRun,
+  forgetLeftAlone,
+  isRunTheirs,
+  isShieldedNow,
+  judgeRun,
+  judgeShield,
+  noteOvershoot,
+  noteSessionPrompt,
+  refreshUserAway,
+  startContinuedRun
+} from "@/lib/stores/usage/continuedRuns.svelte";
+import {
   isRestWritten,
   NO_THROTTLE,
   setRestPart,
@@ -79,6 +92,7 @@ import {
 } from "@/lib/stores/usage/pacingInterrupt.svelte";
 import { createPacingLoads, forgetLoads, noteRestEnded } from "@/lib/stores/usage/pacingLoads.svelte";
 import { markJudged, recordObserved, sendPacingReport } from "@/lib/stores/usage/pacingReport.svelte";
+import { judgeBoostFit } from "@/lib/stores/usage/presence.svelte";
 import { carryOnAfterSpawnRefusals } from "@/lib/stores/usage/spawnRefusal.svelte";
 import { createAccountRound } from "@/lib/stores/usage/usageAccountRound.svelte";
 import { adaptedChoice, adaptedSteps, createUsageAdapter } from "@/lib/stores/usage/usageAdapt.svelte";
@@ -90,6 +104,7 @@ import { PacedWindowKind, PacingStep } from "@/lib/types/pacing";
 import type { AccountUsage, UsageWindow } from "@/lib/types/usage";
 import { isThrottling } from "@/lib/usage/pacing/engine/account-round";
 import type { RoundPlan } from "@/lib/usage/pacing/engine/account-round";
+import { continuedOvershoot, isNothingLeft } from "@/lib/usage/pacing/engine/continued-charge";
 import {
   costWeight,
   coversShed,
@@ -144,9 +159,6 @@ const MINUTES = new Intl.NumberFormat(undefined, {
 });
 /** How many of a session's pacing actions its badge keeps. */
 const HISTORY_LENGTH = 6;
-/** How long a handoff successor works before pacing may step in - ample to
- *  read one handoff doc and take in its goal. */
-const HANDOFF_READ_GRACE_MS = 2 * MILLISECONDS_PER_MINUTE;
 /** How long "Skip this window" holds when no window's reset is known. */
 const SKIP_FALLBACK_MS = 60 * MILLISECONDS_PER_MINUTE;
 /** How long "Ease one step" holds: the eased session takes no new step for
@@ -241,13 +253,6 @@ const histories = new SvelteMap<
 >();
 /** Sessions the user told pacing to leave alone, and until when. */
 const skippedUntil = new SvelteMap<string, number>();
-/** Sessions the user continued anyway, left alone until that run ends - true
- *  once the run is underway, so a scan before the agent picks the prompt up
- *  doesn't end it early. */
-const continuedAnyway = new SvelteMap<string, boolean>();
-/** Handoff successors pacing leaves alone while they read the handoff doc:
- *  null until the session is first seen working, then when the shield ends. */
-const shieldedUntil = new SvelteMap<string, number | null>();
 /** Each agent's account forecast per window, for the Config panel's live lines. */
 const forecasts = new SvelteMap<string, Partial<Record<PacedWindowKind, PaceForecast>>>();
 /** The live loop's sessions, for the count of those pacing slows. */
@@ -387,8 +392,7 @@ registerSessionState({
       verdicts.delete(id);
       histories.delete(id);
       skippedUntil.delete(id);
-      continuedAnyway.delete(id);
-      shieldedUntil.delete(id);
+      forgetLeftAlone(id);
       restEndedAt.delete(id);
       forgetLoads(id);
       accountKeys.delete(id);
@@ -712,13 +716,6 @@ export async function resumePacing(id: string) {
   await controller?.resume(id);
 }
 
-/** Leave a handoff's successor alone until it has read the handoff doc - its
- *  first HANDOFF_READ_GRACE_MS of work, or its first turn if that ends sooner
- *  - so a stop never lands before it knows what it is continuing. */
-export function shieldHandoffSuccessor(id: string) {
-  shieldedUntil.set(id, null);
-}
-
 /** A prompt was submitted in a session - by the user, or by a PADE flow such
  *  as a handoff: whatever pacing holds on it gives way to that turn, which
  *  keeps its slower model and effort. */
@@ -1013,6 +1010,9 @@ export function createUsagePacing(host: PacingHost) {
     continueAt: number;
     isResting: boolean;
   }) {
+    // Rested or stopped, a run the user continued is back on the regular
+    // schedule until they continue it again.
+    forgetContinuedRun(session.id);
     const now = Date.now();
     const restUntil = isResting
       ? slowRestUntil({
@@ -1258,11 +1258,15 @@ export function createUsagePacing(host: PacingHost) {
 
   // The user's own continue: unlike pacing's, it owns the run it starts.
   async function continueAnyway(id: string) {
-    continuedAnyway.set(id, false);
-    await pickUp({
-      id,
-      isOnlyAfterStoppedWork: false
-    });
+    startContinuedRun(id);
+    const session = sessionOf(id);
+    await Promise.all([
+      session && noteSessionPrompt(session),
+      pickUp({
+        id,
+        isOnlyAfterStoppedWork: false
+      })
+    ]);
   }
 
   // A prompt was sent to a session pacing holds back: that turn runs on the
@@ -1284,7 +1288,7 @@ export function createUsagePacing(host: PacingHost) {
       return;
     }
 
-    continuedAnyway.set(id, false);
+    startContinuedRun(id);
     await setThrottlePart({
       target: {
         command: session.agent.command,
@@ -1443,11 +1447,14 @@ export function createUsagePacing(host: PacingHost) {
   async function climb({
     session,
     binding,
-    keep
+    keep,
+    isCrowdedOut = false
   }: {
     session: AgentSession;
     binding: PaceBinding;
     keep: number | null;
+    /** The sessions left alone leave nothing: rest now. */
+    isCrowdedOut?: boolean;
   }) {
     const shed = keep === null ? null : shedFraction(keep);
     const restKeep = keep ?? binding.keep;
@@ -1479,6 +1486,7 @@ export function createUsagePacing(host: PacingHost) {
         binding
       });
       const isTooSoonToRest =
+        !isCrowdedOut &&
         isResting &&
         isBetweenRests({
           restEndedAt: restEndedAt.get(session.id) ?? null,
@@ -1686,7 +1694,7 @@ export function createUsagePacing(host: PacingHost) {
   // A session of this window the round stepped: its next allowed step, by the
   // window that held it when this window judged it. Another window's is not
   // this one's to take.
-  async function climbAssessed({ sessionId, keep }: RoundPlan["climb"][number]) {
+  async function climbAssessed({ sessionId, keep, isCrowdedOut }: RoundPlan["climb"][number]) {
     const assessment = assessed.get(sessionId);
     const binding = assessment?.binding ?? null;
     if (assessment === undefined || binding === null) {
@@ -1696,7 +1704,8 @@ export function createUsagePacing(host: PacingHost) {
     await climb({
       session: assessment.session,
       binding,
-      keep
+      keep,
+      isCrowdedOut
     });
   }
 
@@ -1826,6 +1835,52 @@ export function createUsagePacing(host: PacingHost) {
     await resume(id);
   }
 
+  // While the sessions left alone spend all there is, a pause stays: a rest
+  // that runs out starts over instead of buying a stretch of work. One still
+  // finishing its step is let through, to be seen stopping.
+  function staysForOthers({
+    id,
+    state,
+    account,
+    accountKey,
+    isDue
+  }: {
+    id: string;
+    state: PaceState;
+    account: AccountUsage | null;
+    accountKey: string;
+    isDue: boolean;
+  }) {
+    const now = Date.now();
+    const isCrowded =
+      account !== null &&
+      now < state.continueAt &&
+      isCrowdedOut({
+        accountKey,
+        account
+      });
+    if (!isCrowded) {
+      return false;
+    }
+
+    if (!isDue) {
+      return state.phase !== PacePhase.enum.pausing;
+    }
+
+    setPace({
+      id,
+      state: {
+        ...state,
+        restUntil: slowRestUntil({
+          keep: 0,
+          readyAt: state.continueAt,
+          now
+        })
+      }
+    });
+    return true;
+  }
+
   // A paused session: continue it at the end of its rest or its window, or move
   // it along as its runway reaches the reset. An unreadable account leaves it be.
   async function advancePaced({
@@ -1846,6 +1901,17 @@ export function createUsagePacing(host: PacingHost) {
     const isRestOver = !isRestPending(state) && state.restUntil !== null && now >= state.restUntil;
     const isStillStopping = state.phase === PacePhase.enum.pausing && isWorking(id);
     const isDue = now >= state.continueAt || (isRestOver && !isStillStopping);
+    const isStaying = staysForOthers({
+      id,
+      state,
+      account,
+      accountKey,
+      isDue
+    });
+    if (isStaying) {
+      return;
+    }
+
     if (isDue) {
       await continueAtReset({
         id,
@@ -1929,59 +1995,97 @@ export function createUsagePacing(host: PacingHost) {
     }
   }
 
-  // A run the user continued anyway is theirs until the agent goes quiet again -
-  // its background work included: the main turn often ends within seconds of
-  // launching the agents that do the job, and pacing must not cut those off
-  // five minutes later as if they were its own to judge.
-  function isContinuedRun(id: string) {
-    const isUnderway = continuedAnyway.get(id);
-    if (isUnderway === undefined) {
-      return false;
-    }
-
-    const isRunActive = isWorking(id) || backgroundAgentCount(id) > 0;
-    if (isRunActive) {
-      continuedAnyway.set(id, true);
-      return true;
-    }
-
-    if (isUnderway) {
-      continuedAnyway.delete(id);
-      return false;
-    }
-
-    return true;
+  // Skipped by the user, mid model switch, the user's own run, or a handoff
+  // successor still reading: pacing doesn't touch the session this scan. A
+  // run the user continued is theirs through its background work too: the main
+  // turn often ends within seconds of launching the agents that do the job.
+  function isLeftAlone(session: AgentSession) {
+    const id = session.id;
+    return (
+      isSkipped(id) ||
+      isModelSwitchApplying(id) ||
+      judgeRun({
+        session,
+        isRunActive: isWorking(id) || backgroundAgentCount(id) > 0
+      }) ||
+      judgeShield({
+        id,
+        isWorkingNow: isWorking(id)
+      })
+    );
   }
 
-  // A handoff successor still taking in the handoff doc (`shieldHandoffSuccessor`).
-  function isShielded(id: string) {
-    if (!shieldedUntil.has(id)) {
-      return false;
-    }
+  // The same, read without moving either judgement on.
+  function isExempt(session: AgentSession) {
+    const id = session.id;
+    return isSkipped(id) || isModelSwitchApplying(id) || isRunTheirs(session) || isShieldedNow(id);
+  }
 
-    const until = shieldedUntil.get(id) ?? null;
-    const isWorkingNow = isWorking(id);
-    if (until === null) {
-      if (isWorkingNow) {
-        shieldedUntil.set(id, Date.now() + HANDOFF_READ_GRACE_MS);
+  // What an account's spending sessions in this window load it by, and the
+  // part of it pacing leaves alone.
+  function chargedLoad(accountKey: string) {
+    let exemptLoad = 0;
+    let totalLoad = 0;
+    for (const session of host.sessions()) {
+      const isCounted = accountKeys.get(session.id) === accountKey && isSpending(session.id) && !isResting(session.id);
+      if (!isCounted) {
+        continue;
       }
 
-      return true;
+      const load = loads.loadOf(session);
+      totalLoad += load;
+      exemptLoad += isExempt(session) ? load : 0;
     }
 
-    const isShieldOver = !isWorkingNow || Date.now() >= until;
-    if (isShieldOver) {
-      shieldedUntil.delete(id);
+    return {
+      exemptLoad,
+      totalLoad
+    };
+  }
+
+  // Whether the sessions left alone already spend all the account may.
+  function isCrowdedOut({ accountKey, account }: { accountKey: string; account: AccountUsage }) {
+    const charged = chargedLoad(accountKey);
+    if (charged.exemptLoad <= 0) {
       return false;
     }
 
-    return true;
+    const binding = assessPace({
+      account,
+      now: Date.now(),
+      isPaused: false,
+      rateOf: window =>
+        paceOf({
+          accountKey,
+          window
+        })
+    });
+    return (
+      binding !== null &&
+      isNothingLeft({
+        ...charged,
+        keep: binding.keep
+      })
+    );
   }
 
-  // Skipped by the user, mid model switch, the user's own run, or a handoff
-  // successor still reading: pacing doesn't touch the session this scan.
-  function isLeftAlone(id: string) {
-    return isSkipped(id) || isModelSwitchApplying(id) || isContinuedRun(id) || isShielded(id);
+  // The sessions left alone, for the round to take their spend off first.
+  function exemptReports() {
+    return host
+      .sessions()
+      .filter(session => accountKeys.has(session.id) && isSpending(session.id) && isExempt(session))
+      .map(session => ({
+        ...reportedSession({
+          session,
+          accountKey: accountKeys.get(session.id) ?? session.agent.id
+        }),
+        isExempt: true,
+        isResting: false,
+        isUnpaced: false,
+        overPace: null,
+        canStepUp: false,
+        hasRoom: false
+      }));
   }
 
   function isSkipped(id: string) {
@@ -1995,15 +2099,15 @@ export function createUsagePacing(host: PacingHost) {
   }
 
   // What the loop alone knows of a session, for the backend engine's report.
-  // Reads only - the shields' own checks (`isContinuedRun`, `isShielded`)
+  // Reads only - the shields' own checks (`judgeRun`, `judgeShield`)
   // move their state on, and are made once per scan by `paceSession`.
   function ownedFactsOf(session: AgentSession) {
     const id = session.id;
     return {
       isWorking: isSpending(id),
       isSkipped: isSkipped(id),
-      isContinuedRun: continuedAnyway.has(id),
-      isShielded: shieldedUntil.has(id),
+      isContinuedRun: isRunTheirs(session),
+      isShielded: isShieldedNow(id),
       restEndedAt: restEndedAt.get(id) ?? null,
       workingShare: loads.workingShare(id),
       ownLoad: loads.demandOf(session).own,
@@ -2028,7 +2132,7 @@ export function createUsagePacing(host: PacingHost) {
       return null;
     }
 
-    if (isLeftAlone(id)) {
+    if (isLeftAlone(session)) {
       return null;
     }
 
@@ -2053,6 +2157,33 @@ export function createUsagePacing(host: PacingHost) {
     return null;
   }
 
+  // Hold the account's pace against the presence boost, and say when the
+  // continued runs alone will not last.
+  function judgeAccount({ accountKey, account }: { accountKey: string; account: AccountUsage }) {
+    function rateOf(window: UsageWindow) {
+      return paceOf({
+        accountKey,
+        window
+      });
+    }
+
+    judgeBoostFit({
+      accountKey,
+      account,
+      rateOf
+    });
+    const { exemptLoad, totalLoad } = chargedLoad(accountKey);
+    noteOvershoot({
+      accountKey,
+      overshoot: continuedOvershoot({
+        account,
+        now: Date.now(),
+        rateOf,
+        exemptShare: totalLoad > 0 ? exemptLoad / totalLoad : 0
+      })
+    });
+  }
+
   // Take one reading per account per scan, and only while one of its sessions
   // works - the burn rate measures work, not idle time.
   function sampleOnce({
@@ -2074,6 +2205,10 @@ export function createUsagePacing(host: PacingHost) {
     }
 
     sampled.add(accountKey);
+    judgeAccount({
+      accountKey,
+      account
+    });
     recordSamples({
       accountKey,
       account,
@@ -2198,6 +2333,8 @@ export function createUsagePacing(host: PacingHost) {
     const sampled = new SvelteSet<string>();
     assessed.clear();
     rolledOver.clear();
+    clearOvershoots();
+    await refreshUserAway();
     for (const session of sessions) {
       adapter.dropOutrun(session);
       const isWorthALook = paced.has(session.id) || isSpending(session.id) || adapter.isSteppedDown(session.id);
@@ -2218,7 +2355,11 @@ export function createUsagePacing(host: PacingHost) {
     await round.submit({
       label: windowLabel(),
       at: now,
-      sessions: [...[...assessed.values()].map(assessment => reportOf(assessment)), ...restingReports()]
+      sessions: [
+        ...[...assessed.values()].map(assessment => reportOf(assessment)),
+        ...restingReports(),
+        ...(host.isOn() ? exemptReports() : [])
+      ]
     });
     await releaseOnePerAccount();
     await sendPacingReport({

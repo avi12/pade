@@ -22,6 +22,9 @@
 //   * a session shedding NO_SPAWN_SHED or more may not start a subagent;
 //   * a resting session is reported with its demand, so it counts toward the
 //     level, and nothing more is asked of it;
+//   * a session pacing leaves alone (the user continued or skipped it) is
+//     reported as exempt: its spend comes off the account's first and only the
+//     remainder is levelled among the others (`continued-charge`);
 //   * with room again on every session of the account, the lightest
 //     stepped-down session climbs back and each subagent's hold eases;
 //   * a session nothing paces - its week about to reset or just reset
@@ -32,6 +35,7 @@
 // again, so a report older than the step never steps it twice.
 
 import { SubagentStep } from "@/lib/types/pacing";
+import { remainderKeep } from "@/lib/usage/pacing/engine/continued-charge";
 import {
   hasCoveringStep,
   isBetweenRests,
@@ -75,6 +79,9 @@ const SessionReport = z.object({
   /** Nothing paces it: its week is about to reset or has just done so, and no
    *  other window holds it. Whatever its subagents were held to is lifted. */
   isUnpaced: z.boolean(),
+  /** Left alone by pacing: nothing is asked of it, and what it spends comes off
+   *  before the others share. */
+  isExempt: z.boolean().optional(),
   /** Over pace: what the account must shed (null while unmeasured), what an
    *  effort or model step would save of its own load (0 when it has none),
    *  when its last rest ended, and whether what is left of the window can't
@@ -134,7 +141,9 @@ const RoundPlan = z.object({
   climb: z.array(
     z.object({
       sessionId: z.string(),
-      keep: z.number().min(0).max(1).nullable()
+      keep: z.number().min(0).max(1).nullable(),
+      /** The exempt sessions leave nothing: rest now, owing no work stretch. */
+      isCrowdedOut: z.boolean().optional()
     })
   ),
   /** Stepped-down sessions to step back up. */
@@ -241,6 +250,15 @@ function totalLoad(session: SessionReport) {
   return total;
 }
 
+function loadOfAll(sessions: readonly SessionReport[]) {
+  let total = 0;
+  for (const session of sessions) {
+    total += totalLoad(session);
+  }
+
+  return total;
+}
+
 /** The steps `stepOf` leaves each of the sessions' running subagents. */
 function stepsOf({
   sessions,
@@ -314,10 +332,12 @@ function paceSession({
   keep,
   steps,
   steppedAt,
-  now
+  now,
+  isCrowdedOut
 }: Omit<AccountInputs, "sessions"> & {
   session: SessionReport;
   keep: number;
+  isCrowdedOut: boolean;
 }) {
   const shed = shedFraction(keep) ?? 0;
   const { overPace } = session;
@@ -331,6 +351,7 @@ function paceSession({
     });
   const isWaitingToRest =
     isResting &&
+    !isCrowdedOut &&
     !overPace.isShortOfStretch &&
     isBetweenRests({
       restEndedAt: overPace.restEndedAt,
@@ -361,10 +382,16 @@ function paceSession({
 /** An account over pace: every session may spend up to the same level, and each
  *  one above it is slowed by its own share. */
 function levelAccount({ shed, ...inputs }: AccountInputs & { shed: number }) {
-  const { sessions, steps } = inputs;
+  const { steps } = inputs;
+  const sessions = inputs.sessions.filter(session => !session.isExempt);
+  const { keep: share, isCrowdedOut } = remainderKeep({
+    shed,
+    exemptLoad: loadOfAll(inputs.sessions.filter(session => session.isExempt)),
+    otherLoad: loadOfAll(sessions)
+  });
   const keeps = keepShares({
     loads: sessions.map(session => totalLoad(session)),
-    keep: 1 - shed
+    keep: share
   });
   const climb: RoundPlan["climb"] = [];
   const blocked = new Set<string>();
@@ -378,7 +405,8 @@ function levelAccount({ shed, ...inputs }: AccountInputs & { shed: number }) {
     const paced = paceSession({
       ...inputs,
       session,
-      keep
+      keep,
+      isCrowdedOut
     });
     nextSteps = {
       ...nextSteps,
@@ -388,7 +416,10 @@ function levelAccount({ shed, ...inputs }: AccountInputs & { shed: number }) {
     if (paced.isClimbing) {
       climb.push({
         sessionId: session.id,
-        keep
+        keep,
+        ...(isCrowdedOut && {
+          isCrowdedOut
+        })
       });
     }
 
@@ -490,14 +521,19 @@ function nudgeLargest(inputs: AccountInputs) {
 
 /** One account's sessions and the round's say over them. */
 function planAccount(inputs: AccountInputs) {
-  const isOverPace = inputs.sessions.some(session => session.overPace !== null);
+  // Easing and nudging never concern a session pacing leaves alone.
+  const judged = {
+    ...inputs,
+    sessions: inputs.sessions.filter(session => !session.isExempt)
+  };
+  const isOverPace = judged.sessions.some(session => session.overPace !== null);
   if (!isOverPace) {
-    return easeAccount(inputs);
+    return easeAccount(judged);
   }
 
-  const shed = accountShed(inputs.sessions);
+  const shed = accountShed(judged.sessions);
   if (shed === null) {
-    return nudgeLargest(inputs);
+    return nudgeLargest(judged);
   }
 
   return levelAccount({
