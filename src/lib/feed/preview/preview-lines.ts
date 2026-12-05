@@ -1,4 +1,5 @@
-import { parseDiff, unifiedDiff } from "@/lib/code/diff";
+import { parseDiff } from "@/lib/code/diff";
+import { unifiedDiff } from "@/lib/code/diff-unified";
 import type { FeedDiff } from "@/lib/types/feed";
 
 /** Turn the backend's session-baseline pair into diff lines to render. Normally
