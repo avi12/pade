@@ -389,13 +389,12 @@ writes.
   subagent is killed, no "continue" is typed afterwards, and a session that is
   quiet for minutes in a long command is left alone
   (`lib/usage/pacing/session-control/rest-hold.ts`). The main agent's running turn is also interrupted (the
-  interrupt key only, never the stop-all), so its screen doesn't show work, and
+  interrupt key only), so its screen doesn't show work, and
   it gets a short carry-on when the pause ends; subagents running inside that
   turn are left to wait instead. Where the hook can't hold (an
-  agent without one, or a pause it couldn't be told of), a session running
-  subagents is asked in one short line to pause them until the pause ends, and
-  nothing is stopped; one without subagents is stopped as below. What pacing tells an agent is kept to a sentence or
-  two. All of it reaches the agent through one pacing control
+  agent without one, or a pause it couldn't be told of), a running session's
+  turn is interrupted with Esc as below, and an idle one is left as it is.
+  What pacing tells an agent is kept to a sentence or two. All of it reaches the agent through one pacing control
   file per session, read by the agent's `PreToolUse` hook on every tool call
   (`agents/running_model/pacing_control.rs`; with no file the hook exits at
   once, about 17 ms). Claude gets all of it (hook input names the subagent in
@@ -404,23 +403,53 @@ writes.
   between turns. A session keeps the hooks it launched with, so every hook
   runs a **stable hook sink** the app refreshes to its current build at start
   (`agents/running_model/hook_sink.rs`): a session launched once runs the
-  newest sink logic for life, whichever PTY host launched it. A session whose
-  hook can't take the stop - it predates the hook, or the hook answers no call
-  within 10 seconds of the stop (Codex and Copilot have none) - is **stopped
-  through its terminal** (`lib/stores/usage/pacingInterrupt.svelte.ts`): with
-  a subagent running (its transcript written lately, or the screen listing
-  background agents) the agent's **stop-all-agents** action is pressed first,
-  since Esc ends only the foreground turn, then its interrupt; with none, the
-  interrupt alone. Each agent's keys live in one table
-  (`lib/agent/interrupt-keys.ts`): Claude Esc and `chat:killAgents`
-  (ctrl+x ctrl+k pressed twice within 3 s, or the user's own chord from
-  `~/.claude/keybindings.json`, read and never written), OpenCode Esc twice,
-  Codex and Copilot Esc, no stop-all for any but Claude. 15 seconds later the
-  subagents' transcripts are read again: one still writing gets one more press
-  and is then listed in the pacing card ("couldn't stop <task>: stop it in its
-  pane") instead of being pressed in a loop. The usage panel's pacing card
-  lists each paced subagent with its step (held Ns, wrapping up, spawns
-  blocked).
+  newest sink logic for life, whichever PTY host launched it. A running
+  session with no holding hook has its **turn interrupted through its
+  terminal** (`lib/stores/usage/pacingInterrupt.svelte.ts`): the interrupt key
+  alone, from one table (`lib/agent/interrupt-keys.ts`): Claude Esc (or the
+  user's own chord from `~/.claude/keybindings.json`, read and never written),
+  OpenCode Esc twice, and Esc for Codex, Copilot and any other terminal agent.
+  Only when subagents still run 15 seconds later (its transcripts, or the
+  screen's background-agent count) is one brief line typed, asking it to stop
+  them and start nothing new until the pause ends; a session with none is
+  typed nothing, and an idle one is not touched. The short carry-on at the end
+  names the subagents that were ended. The usage panel's pacing card lists each
+  paced subagent with its step (held Ns, wrapping up, spawns blocked).
+  **Per usage account**: windows, measured pace, presence boost state and
+  shares are kept per billing account, so agents sharing one share them and
+  others are untouched; presence and habits are machine-wide. An agent that
+  reports no 5-hour or weekly usage (Antigravity reports a plan name only;
+  Copilot a monthly quota) is left unpaced, and the card says so.
+  **Sessions you continued** (Continue anyway, a prompt typed into a paced
+  session, Skip this window) are never interrupted for that run; what they
+  spend comes off the account's budget first and only the remainder is shared
+  by the others, who rest longer - fully when nothing remains - headroom
+  included whenever the measured pace does not fit. A continued run stays yours
+  until it goes quiet, until Windows (when trusted) says you are away, or until
+  the session has gone untouched longer than your own reply rhythm: the gap
+  nine in ten of your recent replies beat, that session's own, else yours
+  across sessions, newer ones weighing more, with no limit until ten gaps are
+  known; gaps spanning sleep, a lock, inactivity or PADE being closed don't
+  count. Typing in it again makes it yours again until pacing pauses it. Once
+  the run ends it rejoins the others, and the overspend is paid back by the
+  usual even spread. When the continued runs alone run past a limit before it
+  resets, nothing overrides you: the card says which limit and roughly when.
+  **Work more while I'm here** (off unless switched on in the card; boost 5 to
+  30%, default 30): the weekly window - never the 5-hour one - may spend
+  `(1 + boost * present now) / (1 + boost * share of the rest of the window you
+  are expected here)` times as much, so it runs faster while you are at the
+  computer, slower while away, and the week's total and target stay put. Never
+  past what lands on the limit, never faster inside the headroom, never in the
+  last stretch before a reset or on a rationed week. While the measured pace is
+  past even the boosted allowance the boost is off (multiplier 1) until the
+  pace fits the plain allowance again. Presence is Windows' own verdict
+  (`GUID_SESSION_USER_PRESENCE`) plus the session lock - no idle threshold of
+  PADE's - and the expected share is learned per hour of the week (0.33 until
+  known; recent weeks weigh more), storing presence only, in
+  `%LOCALAPPDATA%\pade\presence-hours.json`. While the signal can't be trusted
+  (not registered, no value yet, a day of PADE running without one inactive
+  period, or "inactive" while you type in PADE) pacing runs as usual, learns
+  nothing and the card says why.
   Pacing has one goal - get as much done as possible without the weekly or the
   5-hour limit running out before it resets - and one setting: an **On / Off**
   switch (`prefs.usagePacing`, on unless turned off) in the **Usage pacing**
@@ -447,10 +476,9 @@ writes.
   own. A stop taken while the window still has room goes back to work at the
   next scan.
   After a step the account's pace is measured again (10 minutes of work) before
-  the next one. A pause types nothing: running work is
-  interrupted (Esc, and stop-all while subagents run) and the PreToolUse hook
-  refuses every further tool call, and "continue" is typed only into work
-  pacing stopped. A rest instead holds the tool calls until it ends, so nothing
+  the next one. A pause interrupts running work (Esc) and, for an agent with a
+  stop hook, refuses every further tool call; "continue" is typed only into
+  work pacing stopped. A rest instead holds the tool calls until it ends, so nothing
   is interrupted and nothing is continued. A tab's SLOWED / PAUSED badge says, in its hint and its
   details, when the session is back to normal - each time in the details
   reads "at 2:49 PM" or, clicked, "in 6h 59m". A live line per limit shows the active agent's spend,
