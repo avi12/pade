@@ -17,9 +17,13 @@
 // once rationed, and never so fast that what is left of the budget would be
 // gone within one payout time.
 //
-// While the user is away in a long enough calendar event, a window carries a
-// spacing plan (`event-spacing`): its may spend is then never more than the
-// plan's line allows, and no rest runs past the plan's end.
+// A window carries what is foretold of its time ahead (`absence-plan`), empty
+// when nothing is. The weekly one spreads what is left over weighed time, an
+// absent hour weighing less than 1, so the time before an absence runs faster
+// and the absence goes on steadily; its even spend follows the same weights. As
+// far as an absence is believed, a moment in it pays out no burst allowance and
+// takes no presence boost, and the weekly window never spends into what the
+// absences ahead keep.
 //
 // The budget is the whole of a session window, but the weekly one keeps a
 // headroom spare: its even spend climbs to the user's weekly target (90% unless
@@ -51,10 +55,15 @@
 // money, which is exactly what pacing is there to save.
 
 import { PacedWindowKind } from "@/lib/types/pacing";
-import type { SpacingPlan } from "@/lib/types/spacing";
 import type { AccountUsage, UsageWindow, UsageWindowKind } from "@/lib/types/usage";
 import { usageResetTime } from "@/lib/usage/groups/reset-time";
-import { isAheadOfLine, spacedRate } from "@/lib/usage/pacing/engine/event-spacing";
+import {
+  ABSENT_RATE_SHARE,
+  absentTime,
+  confidenceAt,
+  lentTime,
+  weightOf
+} from "@/lib/usage/pacing/engine/absence-plan";
 import {
   fitsToReset,
   isHeadroomReleased,
@@ -344,7 +353,7 @@ function pacedWindow({ window, now }: { window: UsageWindow; now: number }) {
         budget: window.budget ?? PACED_BUDGET_PERCENTAGE[kind],
         // Presence only ever moves a weekly window (`presence/presence-boost`).
         multiplier: kind === PacedWindowKind.enum.weekly ? (window.presenceMultiplier ?? 1) : 1,
-        spacing: window.spacing
+        absences: window.absences
       }
     : null;
 }
@@ -372,7 +381,7 @@ function isRationedBudget({ kind, budget }: Pick<PacedWindow, "kind" | "budget">
 
 /** What a window lets its account spend at `at`, in percent per millisecond,
  *  with `used` spent by then at a pace of `rate` (see the top of this file). */
-function unspacedMaySpendAt({ paced, used, rate, at }: { paced: PacedWindow; used: number; rate: number; at: number }) {
+function maySpendAt({ paced, used, rate, at }: { paced: PacedWindow; used: number; rate: number; at: number }) {
   const length = WINDOW_MS[paced.kind];
   const { budget } = paced;
   const left = paced.resetAt - at;
@@ -386,12 +395,29 @@ function unspacedMaySpendAt({ paced, used, rate, at }: { paced: PacedWindow; use
     return landing;
   }
 
+  const { absences } = paced;
+  const confidence = confidenceAt({
+    plan: absences,
+    at
+  });
+  // Only the weekly window lends time forward; a session window just stops
+  // paying out its burst while the user is away.
+  const isWeekly = paced.kind === PacedWindowKind.enum.weekly;
+  const weekly = isWeekly ? absences : undefined;
+  const ahead = {
+    plan: weekly,
+    from: at,
+    until: paced.resetAt
+  };
+  const lent = lentTime(ahead);
+  const weight = isWeekly ? weightOf(confidence) : 1;
   const isLastPercent = isRationedBudget(paced);
-  const allowanceCap = isLastPercent ? 0 : ALLOWANCE_PERCENTAGE;
+  const allowanceCap = isLastPercent ? 0 : ALLOWANCE_PERCENTAGE * (1 - confidence);
   const elapsed = Math.min(length, Math.max(0, at - (paced.resetAt - length)));
-  const even = (elapsed / length) * budget;
+  const even = (Math.min(length, elapsed + lent) / length) * budget;
   const allowance = Math.min(allowanceCap, Math.max(0, ALLOWANCE_PERCENTAGE - (used - even)));
-  const affordable = Math.max(0, budget - used) / left;
+  const unspent = Math.max(0, budget - used);
+  const affordable = (unspent * weight) / (left - lent);
   const maySpend = Math.max(0, affordable + allowance / (PAYOUT_SHARE * length));
   // With no time left to pay the allowance back, never past what lands on the
   // limit at the reset.
@@ -407,93 +433,16 @@ function unspacedMaySpendAt({ paced, used, rate, at }: { paced: PacedWindow; use
   // would be gone within one payout time, and adds nothing inside the headroom,
   // where only a pace that fits goes unslowed. The landing rate is no ceiling
   // for it: a fresh burst allowance is already above that.
-  const multiplier = used < budget ? paced.multiplier : Math.min(1, paced.multiplier);
-  const ceiling = Math.max(0, budget - used) / (PAYOUT_SHARE * length);
-  return Math.min(maySpend * multiplier, Math.max(maySpend, ceiling));
-}
-
-/** The same, held under the line of a spacing plan while the spend is ahead of
- *  it: no burst allowance front-loads an event. */
-function maySpendAt(check: { paced: PacedWindow; used: number; rate: number; at: number }) {
-  const maySpend = unspacedMaySpendAt(check);
-  const { spacing } = check.paced;
-  const isHeldToLine =
-    spacing !== undefined &&
-    check.at < spacing.endsAt &&
-    isAheadOfLine({
-      plan: spacing,
-      used: check.used,
-      at: check.at
-    });
-  return isHeldToLine
-    ? Math.min(
-        maySpend,
-        spacedRate({
-          plan: spacing,
-          used: check.used,
-          at: check.at
-        })
-      )
-    : maySpend;
-}
-
-/** The line to spend a window along from `now` over the event ending at
- *  `eventEnd`: what it may spend now, kept up over the event and bounded by
- *  its budget; a session window's share of what it has left, spread evenly to
- *  its reset, since its allowance is all burst. Null when the window isn't
- *  paced or is in its last stretch, where it lands on its limit as ever. */
-export function spacingPlanOf({
-  window,
-  rate,
-  eventEnd,
-  now
-}: {
-  window: UsageWindow;
-  rate: number;
-  eventEnd: number;
-  now: number;
-}) {
-  const paced = pacedWindow({
-    window: {
-      ...window,
-      spacing: undefined
-    },
-    now
-  });
-  const isUnspaced =
-    paced === null ||
-    eventEnd <= now ||
-    isFinalStretch({
-      paced,
-      rate,
-      now
-    });
-  if (isUnspaced) {
-    return null;
-  }
-
-  const endsAt = Math.min(eventEnd, paced.resetAt);
-  const span = endsAt - now;
-  const unspent = Math.max(0, paced.budget - window.utilization);
-  const atTodaysPace =
-    unspacedMaySpendAt({
-      paced,
-      used: window.utilization,
-      rate,
-      at: now
-    }) * span;
-  const evenShare = (unspent * span) / (paced.resetAt - now);
-  const isSessionWindow = paced.kind === PacedWindowKind.enum.session;
-  const amount = Math.min(unspent, isSessionWindow ? evenShare : atTodaysPace);
-  return {
-    eventEnd,
-    plannedAt: now,
-    endsAt,
-    usedAtPlan: window.utilization,
-    amount,
-    evenRate: amount / span,
-    resetsAt: window.resetsAt
-  } satisfies SpacingPlan;
+  // The boost answers idle nobody foresaw, so a foretold absence takes it only
+  // as far as it is doubted.
+  const unforeseen = 1 + (paced.multiplier - 1) * (1 - confidence);
+  const multiplier = used < budget ? unforeseen : Math.min(1, unforeseen);
+  const ceiling = unspent / (PAYOUT_SHARE * length);
+  const boosted = Math.min(maySpend * multiplier, Math.max(maySpend, ceiling));
+  // What the absences ahead keep, at the floor of an even spread, is not spent
+  // before them: that is what guarantees they never stop.
+  const kept = ABSENT_RATE_SHARE * (budget / length) * absentTime(ahead);
+  return kept > 0 ? Math.min(boosted, Math.max(0, unspent - kept) / (PAYOUT_SHARE * length)) : boosted;
 }
 
 /** What a window lets its account spend now, presence aside, in percent per
@@ -503,7 +452,7 @@ export function maySpendOf({ window, rate, now }: { window: UsageWindow; rate: n
     window: {
       ...window,
       presenceMultiplier: undefined,
-      spacing: undefined
+      absences: undefined
     },
     now
   });
@@ -540,7 +489,7 @@ export function presenceEffect({ window, rate, now }: { window: UsageWindow; rat
   const paced = pacedWindow({
     window: {
       ...window,
-      spacing: undefined
+      absences: undefined
     },
     now
   });
@@ -726,16 +675,12 @@ export function assessPace({
         window,
         rate,
         keep,
-        // Nothing rests past the end of an event it is spread over.
-        readyAt: Math.min(
-          readyTime({
-            paced,
-            window,
-            rate,
-            now
-          }),
-          paced.spacing?.endsAt ?? paced.resetAt
-        ),
+        readyAt: readyTime({
+          paced,
+          window,
+          rate,
+          now
+        }),
         continueAt: paced.resetAt
       };
     }

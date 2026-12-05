@@ -44,10 +44,9 @@ fn with_event(signal: PresenceSignal) -> Tracker {
 }
 
 fn is_present_at(tracker: &mut Tracker, elapsed: Duration) -> Option<bool> {
-    match tracker.reading(START + elapsed, moment(elapsed)) {
-        PresenceReading::Trusted { is_present, .. } => Some(is_present),
-        PresenceReading::Fallback { .. } => None,
-    }
+    tracker
+        .reading(START + elapsed, HOUR, moment(elapsed))
+        .is_present
 }
 
 #[test]
@@ -59,21 +58,23 @@ fn an_event_is_away_whatever_windows_says_and_windows_decides_around_it() {
 }
 
 #[test]
-fn the_reading_names_the_event_under_way_whole() {
-    let mut tracker = with_event(PRESENT);
-    let event_at =
-        |tracker: &mut Tracker, elapsed| match tracker.reading(START + elapsed, moment(elapsed)) {
-            PresenceReading::Trusted { event, .. } => event,
-            PresenceReading::Fallback { .. } => None,
-        };
-    assert_eq!(event_at(&mut tracker, MINUTE), None);
-    assert_eq!(
-        event_at(&mut tracker, HOUR + MINUTE),
-        Some(BusyInterval {
-            start: START + HOUR,
-            end: START + HOUR * 2,
-        })
-    );
+fn the_reading_foretells_the_calendar_whatever_windows_says() {
+    let mut tracker = Tracker::new(Memory::default());
+    tracker.fail_registration();
+    tracker.set_busy(event(), moment(Duration::ZERO));
+    let mut starts = |until: Duration, shortest: Duration| {
+        let reading = tracker.reading(START + until, shortest, moment(MINUTE));
+        reading
+            .forecast
+            .absences
+            .iter()
+            .map(|absence| absence.start)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(starts(HOUR * 3, HOUR), vec![START + HOUR]);
+    // Shorter than asked for, or past the reset.
+    assert_eq!(starts(HOUR * 3, HOUR * 2).len(), 0);
+    assert_eq!(starts(HOUR, HOUR).len(), 0);
 }
 
 #[test]

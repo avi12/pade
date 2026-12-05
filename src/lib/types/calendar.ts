@@ -42,12 +42,10 @@ export const CalendarDisconnectOutcome = z.enum(["revoked", "notRevoked", "notDe
 export type CalendarDisconnectOutcome = z.infer<typeof CalendarDisconnectOutcome>;
 
 /** A busy stretch of the primary calendar, in epoch milliseconds. */
-export const BusyStretch = z.object({
+const BusyStretch = z.object({
   start: z.number().int().nonnegative(),
   end: z.number().int().nonnegative()
 });
-
-export type BusyStretch = z.infer<typeof BusyStretch>;
 
 const EpochMilliseconds = z.number().int().nonnegative();
 

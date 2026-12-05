@@ -9,9 +9,6 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-use crate::pacing::units::Fraction;
-use crate::presence::busy::BusyTimes;
-
 const SECONDS_PER_HOUR: u64 = 3600;
 const HOURS_PER_WEEK: u64 = 7 * 24;
 /// What a week's observations are worth a week later: half after two weeks.
@@ -23,8 +20,6 @@ const PRIOR_SHARE: f64 = 0.33;
 const EVENT_PRIOR_SHARE: f64 = 0.0;
 /// How many observed hours that assumption weighs as much as.
 const PRIOR_HOURS: f64 = 1.0;
-/// As far ahead as an expected share looks: past any weekly reset.
-const LONGEST_LOOK_AHEAD: Duration = Duration::from_secs(8 * 24 * SECONDS_PER_HOUR);
 
 /// An hour since the Unix epoch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -102,6 +97,16 @@ impl Slot {
         let known = self.aged_to(week);
         (known.present_hours + prior * PRIOR_HOURS) / (known.observed_hours + PRIOR_HOURS)
     }
+
+    /// The same blend of the time away, kept in its two parts.
+    fn away(self, week: u64, prior: f64) -> AwayShare {
+        let known = self.aged_to(week);
+        let weight = known.observed_hours + PRIOR_HOURS;
+        AwayShare {
+            learned: (known.observed_hours - known.present_hours) / weight,
+            assumed: (1.0 - prior) * PRIOR_HOURS / weight,
+        }
+    }
 }
 
 /// How much of the user's calendar events they spend at the computer.
@@ -123,12 +128,13 @@ impl EventHabit {
     }
 }
 
-/// The calendar's say about the time ahead: when it is busy, and the share of
-/// that time the user is expected at the computer.
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct Events<'calendar> {
-    pub(crate) busy: &'calendar BusyTimes,
-    pub(crate) present_share: f64,
+/// How likely the user is away in an hour: the part observation shows, which
+/// grows with how much was observed and can be planned on, and the part still
+/// assumed, which can't.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct AwayShare {
+    pub(crate) learned: f64,
+    pub(crate) assumed: f64,
 }
 
 /// Every hour of the week something is known of.
@@ -147,52 +153,19 @@ impl HourBook {
             .add(hour.week(), span, is_present);
     }
 
-    /// The share of `hour` the person is expected at the computer outside
-    /// calendar events.
-    fn share_of(&self, hour: EpochHour) -> f64 {
+    /// How likely the person is away in `hour`.
+    pub(crate) fn away(&self, hour: EpochHour) -> AwayShare {
         self.slots
             .get(&hour.slot())
             .copied()
             .unwrap_or_default()
-            .share(hour.week(), PRIOR_SHARE)
-    }
-
-    /// The expected share of the time between `from` and `until` spent at the
-    /// computer, calendar events counting by their own share and every other
-    /// time by its hour's; the share right now once `until` is behind.
-    pub(crate) fn expected_share(
-        &self,
-        from: Duration,
-        until: Duration,
-        events: Events<'_>,
-    ) -> Fraction {
-        let span = until.saturating_sub(from).min(LONGEST_LOOK_AHEAD);
-        if span.is_zero() {
-            let is_in_event = events.busy.contains(from);
-            return Fraction::new(if is_in_event {
-                events.present_share
-            } else {
-                self.share_of(EpochHour::containing(from))
-            });
-        }
-
-        let mut weighted = 0.0;
-        let mut start = from;
-        for (hour, part) in by_hour(from, span) {
-            let in_events = events.busy.within(start, part);
-            weighted += self.share_of(hour) * part.saturating_sub(in_events).as_secs_f64()
-                + events.present_share * in_events.as_secs_f64();
-            start = start.saturating_add(part);
-        }
-
-        Fraction::new(weighted / span.as_secs_f64())
+            .away(hour.week(), PRIOR_SHARE)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use crate::presence::book::*;
-    use crate::presence::busy::BusyInterval;
 
     const HOUR: Duration = Duration::from_secs(SECONDS_PER_HOUR);
     const WEEK: Duration = Duration::from_secs(HOURS_PER_WEEK * SECONDS_PER_HOUR);
@@ -204,21 +177,16 @@ mod tests {
         EpochHour(time.as_secs() / SECONDS_PER_HOUR)
     }
 
-    fn without_events(book: &HourBook, from: Duration, until: Duration) -> f64 {
-        let events = Events {
-            busy: &BusyTimes::default(),
-            present_share: EVENT_PRIOR_SHARE,
-        };
-        book.expected_share(from, until, events).get()
-    }
-
-    fn share(book: &HourBook, from: Duration) -> f64 {
-        without_events(book, from, from + HOUR)
+    fn present_share(book: &HourBook, time: Duration) -> f64 {
+        let away = book.away(hour_at(time));
+        1.0 - away.learned - away.assumed
     }
 
     #[test]
-    fn an_unknown_hour_is_the_assumption() {
-        assert!((share(&HourBook::default(), START) - PRIOR_SHARE).abs() < TOLERANCE);
+    fn an_unknown_hour_is_all_assumption() {
+        let away = HourBook::default().away(hour_at(START));
+        assert!(away.learned.abs() < TOLERANCE);
+        assert!((away.assumed - (1.0 - PRIOR_SHARE)).abs() < TOLERANCE);
     }
 
     #[test]
@@ -226,7 +194,17 @@ mod tests {
         let mut book = HourBook::default();
         book.learn(hour_at(START), HOUR, true);
         let expected = f64::midpoint(1.0, PRIOR_SHARE);
-        assert!((share(&book, START) - expected).abs() < TOLERANCE);
+        assert!((present_share(&book, START) - expected).abs() < TOLERANCE);
+    }
+
+    #[test]
+    fn what_was_seen_away_grows_with_how_often_it_was_seen() {
+        let mut book = HourBook::default();
+        book.learn(hour_at(START), HOUR, false);
+        let once = book.away(hour_at(START)).learned;
+        book.learn(hour_at(START + WEEK), HOUR, false);
+        assert!(book.away(hour_at(START + WEEK)).learned > once);
+        assert!((once - 0.5).abs() < TOLERANCE);
     }
 
     #[test]
@@ -241,7 +219,7 @@ mod tests {
             book.learn(hour_at(time), HOUR, true);
             time += WEEK;
         }
-        assert!(share(&book, time) > 0.5);
+        assert!(present_share(&book, time) > 0.5);
     }
 
     #[test]
@@ -249,33 +227,6 @@ mod tests {
         let parts: Vec<_> = by_hour(START + HOUR / 2, HOUR).collect();
         assert_eq!(parts.len(), 2);
         assert_eq!(parts.iter().map(|(_, part)| *part).sum::<Duration>(), HOUR);
-    }
-
-    #[test]
-    fn the_expected_share_weighs_each_hour_by_its_time() {
-        let mut book = HourBook::default();
-        book.learn(hour_at(START), HOUR, true);
-        let both = without_events(&book, START, START + HOUR * 2);
-        let expected = f64::midpoint(share(&book, START), PRIOR_SHARE);
-        assert!((both - expected).abs() < TOLERANCE);
-    }
-
-    #[test]
-    fn an_event_ahead_counts_by_its_own_share_and_the_rest_by_the_hours() {
-        let busy = BusyTimes::new(vec![BusyInterval {
-            start: START + HOUR / 2,
-            end: START + HOUR,
-        }]);
-        let present_share = EVENT_PRIOR_SHARE;
-        let events = Events {
-            busy: &busy,
-            present_share,
-        };
-        let expected = f64::midpoint(PRIOR_SHARE, present_share);
-        let ahead = HourBook::default()
-            .expected_share(START, START + HOUR, events)
-            .get();
-        assert!((ahead - expected).abs() < TOLERANCE);
     }
 
     #[test]
