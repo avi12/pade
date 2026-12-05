@@ -463,7 +463,8 @@ writes.
   kept, sealed with DPAPI under
   `%LOCALAPPDATA%\pade\google-calendar\`; Disconnect revokes and deletes it,
   and nothing secret is logged. PADE reads only the primary calendar's busy
-  times, eight days ahead (past any weekly reset), kept in memory. It syncs on
+  times, from a day back (so an event under way keeps its start) to eight days
+  ahead (past any weekly reset), kept in memory. It syncs on
   start and connect, every 5 minutes, when the PC wakes, when a busy time starts
   or ends, and on **Sync now**; every sync restarts the 5 minutes, one runs at a
   time, and the button is disabled meanwhile. The card says when it last synced.
@@ -479,6 +480,20 @@ writes.
   for 5 minutes doubling to an hour; an expired
   or revoked grant waits for the user to connect again. The card says which.
   Not connected, nothing changes.
+  **Spreading work over an event** (with the away switch on): while you are away
+  in a busy time of at least 30 minutes (overlapping and adjacent ones count as
+  one), each paced window spends along a straight line over what is left of it,
+  instead of whenever the burst allowance lets it. The line's amount is fixed
+  when it is drawn: the weekly window's present may-spend (boost included, never
+  past the weekly target) over that time; the 5-hour window's remainder spread
+  evenly to its reset. A session ahead of the line rests until the line catches
+  up, in the usual rest rhythm; one behind it works. What goes unspent carries
+  over the rest of the event, at most 1.5 times the line's own slope. Coming
+  back (Windows, or typing in PADE), or the event ending or moving, returns to
+  normal pacing at the next scan: rests planned along the line end, and only
+  what was really spent counts. A window reset draws a new line. Shorter events
+  and Windows-only idle are paced as before. The card says "Spreading work over
+  your event until HH:MM".
   Pacing has one goal - get as much done as possible without the weekly or the
   5-hour limit running out before it resets - and one setting: an **On / Off**
   switch (`prefs.usagePacing`, on unless turned off) in the **Usage pacing**

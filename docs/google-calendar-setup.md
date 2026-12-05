@@ -80,7 +80,8 @@ can't be reached then, remove PADE at
 
 ## What PADE reads
 
-Only when your primary calendar is busy, from now to eight days ahead, through
+Only when your primary calendar is busy, from a day back to eight days ahead,
+through
 [`freeBusy.query`](https://developers.google.com/workspace/calendar/api/v3/reference/freebusy/query):
 start and end times, never titles, guests or details. The times are kept in
 memory only.
