@@ -1,3 +1,4 @@
+use crate::pacing::load_shedding::Load;
 use crate::pacing::test_support::{account, session_window, weekly_window, NOW};
 use crate::pacing::usage_pace::*;
 
