@@ -7,7 +7,10 @@ export const REPOSITORY = "avi12/pade";
 
 export const CARGO_MANIFEST = join(ROOT, "src-tauri", "Cargo.toml");
 export const CARGO_LOCK = join(ROOT, "src-tauri", "Cargo.lock");
-const RELEASE_TARGET = join(ROOT, "src-tauri", "target", "release");
+const TARGET_DIRECTORY = join(ROOT, "src-tauri", "target");
+const RELEASE_TARGET = join(TARGET_DIRECTORY, "release");
+/** A release builds where it reads from, whatever shared dir the checkout uses. */
+export const BUILD_ENVIRONMENT = { CARGO_TARGET_DIR: TARGET_DIRECTORY };
 export const OUTPUT_DIRECTORY = join(ROOT, "release");
 
 export const CONTEXT_MENU_HANDLER_FILE = "contextmenu_handler.dll";
