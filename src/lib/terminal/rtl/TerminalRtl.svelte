@@ -12,8 +12,9 @@
   nothing downstream can be confused by what is drawn here.
 -->
 <script lang="ts">
-  import type { PlacedRtlRun } from "@/lib/terminal/rtl/terminal-rtl";
-  import { RtlPartKind, rtlViewport } from "@/lib/terminal/rtl/terminal-rtl";
+  import type { PlacedRtlRun } from "@/lib/terminal/rtl/terminal-rtl-buffer";
+  import { rtlViewport } from "@/lib/terminal/rtl/terminal-rtl-buffer";
+  import { RtlPartKind } from "@/lib/terminal/rtl/terminal-rtl";
   import type { Terminal } from "@xterm/xterm";
 
   const {

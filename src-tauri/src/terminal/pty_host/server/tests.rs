@@ -1,3 +1,5 @@
+use crate::terminal::pty_host::protocol::{Outcome, Request};
+use crate::terminal::pty_host::server::dispatch::outcome_of;
 use crate::terminal::pty_host::server::*;
 use crate::terminal::session::registry::SessionError;
 
