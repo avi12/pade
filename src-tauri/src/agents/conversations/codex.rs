@@ -17,8 +17,10 @@ use crate::agents::running_model::session_resume_arguments;
 use crate::agents::{codex_home, ID_CODEX};
 use crate::util::milliseconds_since_unix_epoch;
 
-use super::records::ThreadNameRecord;
-use super::{modified_time, newest, non_blank, records, RecordedConversation};
+use crate::agents::conversations::records::ThreadNameRecord;
+use crate::agents::conversations::{
+    modified_time, newest, non_blank, records, RecordedConversation,
+};
 
 /// Each rollout's metadata parse, kept until the file is written again.
 static CODEX_SESSIONS: LazyLock<ParsedFiles<Option<InteractiveSession>>> =

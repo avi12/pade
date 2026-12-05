@@ -63,7 +63,8 @@ pub(crate) async fn session_summarize(
     conversation_id: Option<Identifier>,
     host: tauri::State<'_, crate::terminal::pty_host::client::HostClient>,
 ) -> Result<SummaryReply, String> {
-    if ARE_SUMMARIES_PAUSED || !is_dashboard_in_front(&app) {
+    let is_summary_deferred = ARE_SUMMARIES_PAUSED || !is_dashboard_in_front(&app);
+    if is_summary_deferred {
         return Ok(SummaryReply::Deferred);
     }
 

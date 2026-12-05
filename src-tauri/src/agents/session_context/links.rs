@@ -11,7 +11,7 @@ use std::sync::Mutex;
 use crate::agents::ID_CLAUDE;
 use crate::util::{json_string_field, newest_in_tail};
 
-use super::{claude_session_log, USER_ENTRY_KIND};
+use crate::agents::session_context::{claude_session_log, USER_ENTRY_KIND};
 
 /// The log entry kinds that belong to the conversation itself - what was said,
 /// what the tools returned, and the links Claude recorded (`pr-link`). The

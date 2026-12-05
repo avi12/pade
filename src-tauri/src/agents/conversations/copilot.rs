@@ -9,7 +9,7 @@ use crate::agents::ID_COPILOT;
 use crate::util::milliseconds_since_unix_epoch;
 use crate::util::same_path;
 
-use super::{modified_time, newest, RecordedConversation};
+use crate::agents::conversations::{modified_time, newest, RecordedConversation};
 
 /// Each workspace file's parse, kept until the file is written again.
 static COPILOT_WORKSPACES: LazyLock<ParsedFiles<Option<CopilotWorkspace>>> =

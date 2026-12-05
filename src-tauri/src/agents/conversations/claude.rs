@@ -13,8 +13,8 @@ use crate::util::encode_project;
 use crate::util::lenient::Lenient;
 use crate::util::milliseconds_since_unix_epoch;
 
-use super::records::{MessageContent, TranscriptRecord};
-use super::{
+use crate::agents::conversations::records::{MessageContent, TranscriptRecord};
+use crate::agents::conversations::{
     listed_modified_time, newest, non_blank, records, RecordedConversation, TRANSCRIPT_EXTENSION,
 };
 

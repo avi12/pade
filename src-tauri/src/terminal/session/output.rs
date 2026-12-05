@@ -149,10 +149,13 @@ fn skip_operating_system_command(characters: &mut std::iter::Peekable<impl Itera
 /// so a trim position computed in bytes never lands inside a multibyte character
 /// where slicing or draining would panic.
 fn next_char_boundary(text: &str, mut index: usize) -> usize {
-    while index < text.len() && !text.is_char_boundary(index) {
+    loop {
+        let is_inside_character = index < text.len() && !text.is_char_boundary(index);
+        if !is_inside_character {
+            return index;
+        }
         index += 1;
     }
-    index
 }
 
 /// Append cleaned output to a session's transcript, trimming the front to
