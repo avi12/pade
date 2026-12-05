@@ -50,14 +50,16 @@ rusqlite = { version = "0.40", features = ["bundled"] }
 # (arboard → image deps), so this adds no new supply-chain surface; the heavy
 # `image` crate stays out.
 png = "0.18"
-# Copilot (copilot.com) session namer: a chat over a TLS WebSocket. `tungstenite`
+# Microsoft Copilot session namer: a chat over a TLS WebSocket. `tungstenite`
 # is the minimal blocking WS client; `ureq` the minimal blocking HTTPS client
 # (session_context's model catalog); `sha2` fingerprints Codex hooks; `uuid`
-# mints the chat ids. All pure-Rust, no OpenSSL.
+# mints the chat ids; `url` builds the hub address with structured, encoded
+# query pairs (already in the tree via tungstenite). All pure-Rust, no OpenSSL.
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 tungstenite = { version = "0.30", default-features = false, features = ["handshake", "rustls-tls-native-roots"] }
 sha2 = "0.11"
 uuid = { version = "1", features = ["v4"] }
+url = "2"
 # The PTY host's transport: a named pipe (Windows) / Unix socket between the app
 # and the long-lived host process, plus the timers that bound every wait on it.
 # Already in the tree through tauri (its async runtime); listed directly only to

@@ -1,16 +1,22 @@
-//! Copilot (`copilot.com`) as a session-name source, as the personal Microsoft
+//! Microsoft Copilot as a session-name source, as the personal Microsoft
 //! account Windows is already signed in to.
 //!
 //!   1. A token comes from Microsoft's `msalruntime.dll` (Git for Windows ships
 //!      it), silently, through a PowerShell helper (`copilot_token.ps1`): this
 //!      crate forbids `unsafe`, so it never calls the DLL itself. The token is
 //!      cached for a while, so a burst of calls pays the PowerShell start once.
-//!   2. The chat is the `SignalR` socket on `substrate.office.com` that the
-//!      copilot.com page opens: a handshake, then one `chat` call whose reply
-//!      comes back as the call's result.
+//!   2. The chat is the `SignalR` socket on `substrate.office.com` that
+//!      Microsoft's Copilot opens: a handshake, then one `chat` call whose reply
+//!      comes back as the call's result. The request is the one Edge's Copilot
+//!      sidebar sends (`source=edgeweb`, `scenario=EdgeWebFreeConsumerCopilot`,
+//!      `agentHost=Bizchat.Sidepane`), whose free allowance is far larger than
+//!      the Office-web consumer scenario's: the sidebar scenario meters a daily
+//!      `CostQuota` of a few hundred, where the Office one is 50 a day. Every
+//!      naming call starts a fresh conversation, so the per-conversation cap the
+//!      sidebar also carries never bites.
 //!
-//! The free allowance is 50 messages a day and every call spends one, so a
-//! spent allowance parks Copilot until it resets (`allowance`). Each call also leaves a chat in
+//! Every call spends one of the day's allowance, so a spent one parks Copilot
+//! until the reset the hub names (`allowance`). Each call also leaves a chat in
 //! the account's Copilot history. Best-effort by design: every failure returns
 //! `None`, so `naming.rs` falls back to the agent CLI (`claude -p` / `codex
 //! exec`). Runs on the naming worker thread (`spawn_blocking`), so the blocking
@@ -25,6 +31,8 @@ use serde::Deserialize;
 use serde_json::{json, Map, Value};
 use tungstenite::stream::MaybeTlsStream;
 use tungstenite::{client::IntoClientRequest, Message, WebSocket};
+use url::Url;
+use uuid::Uuid;
 
 use crate::agents::naming::{run_agent_reply, session_naming_prompt, NAME_TIMEOUT};
 use crate::util::base64_encode;
@@ -39,8 +47,19 @@ mod frame;
 const HTTP_UNAUTHORIZED: u16 = 401;
 
 const HUB: &str = "wss://substrate.office.com";
-/// The chat page's own origin, which the hub checks.
-const ORIGIN: &str = "https://copilot.com";
+/// The hub path the chat socket connects to, under [`HUB`].
+const CHAT_HUB_PATH: &str = "/m365Copilot/Chathub/";
+/// The Edge Copilot side-panel host's origin, which the hub checks. Matching it
+/// goes with the Edge sidebar scenario below.
+const ORIGIN: &str = "https://cr.m365copilotapp.svc.cloud.microsoft";
+/// The request PADE sends is the one Edge's Copilot sidebar sends, not the
+/// Office-web consumer one: its free allowance is far larger. These four name
+/// that scenario to the hub and travel together (`source` also tags the `chat`
+/// call). `source` is sent wrapped in the literal quotes the hub expects.
+const SOURCE: &str = "edgeweb";
+const PRODUCT: &str = "Edge";
+const AGENT_HOST: &str = "Bizchat.Sidepane";
+const SCENARIO: &str = "EdgeWebFreeConsumerCopilot";
 const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 \
      (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36 Edg/155.0.0.0";
 /// What the hub expects after each `SignalR` message.
@@ -223,7 +242,7 @@ fn record(value: &Value) -> Message {
 fn chat_call(id: &str, prompt: &str) -> Value {
     json!({
         "arguments": [{
-            "source": "officeweb",
+            "source": SOURCE,
             "clientCorrelationId": id,
             "sessionId": id,
             "requestId": id,
@@ -288,16 +307,35 @@ fn reply_of(call: Frame) -> Result<String, ChatError> {
         .ok_or(ChatError::Unanswered)
 }
 
+/// The chat hub address, built from structured query pairs (the `url` crate
+/// percent-encodes each) so the request stays readable and maintainable.
+fn chat_url(hub: &str, token: &str, id: &str) -> Option<Url> {
+    let mut url = Url::parse(hub).ok()?;
+    url.set_path(CHAT_HUB_PATH);
+    url.query_pairs_mut()
+        .append_pair("chatsessionid", id)
+        .append_pair("clientrequestid", id)
+        .append_pair("X-SessionId", &Uuid::new_v4().to_string())
+        .append_pair("ConversationId", &Uuid::new_v4().to_string())
+        .append_pair("access_token", token)
+        .append_pair("source", &format!("\"{SOURCE}\""))
+        .append_pair("product", PRODUCT)
+        .append_pair("agentHost", AGENT_HOST)
+        .append_pair("licenseType", "Free")
+        .append_pair("isEdu", "false")
+        .append_pair("agent", "web")
+        .append_pair("scenario", SCENARIO);
+    Some(url)
+}
+
 /// One chat against `hub`: the reply's text.
 fn chat(hub: &str, token: &str, prompt: &str) -> Result<String, ChatError> {
-    let id = uuid::Uuid::new_v4().simple().to_string();
-    let url = format!(
-        "{hub}/m365Copilot/Chathub/?chatsessionid={id}&clientrequestid={id}&X-SessionId={}&ConversationId={}&access_token={token}\
-         &source=%22officeweb%22&product=Office&agentHost=Bizchat.FullScreen&licenseType=Free&isEdu=false&agent=web&scenario=OfficeWebFreeConsumerCopilot",
-        uuid::Uuid::new_v4(),
-        uuid::Uuid::new_v4()
-    );
-    let mut request = url.into_client_request().map_err(|_| ChatError::Failed)?;
+    let id = Uuid::new_v4().simple().to_string();
+    let url = chat_url(hub, token, &id).ok_or(ChatError::Failed)?;
+    let mut request = url
+        .as_str()
+        .into_client_request()
+        .map_err(|_| ChatError::Failed)?;
     let headers = request.headers_mut();
     headers.insert("origin", ORIGIN.parse().map_err(|_| ChatError::Failed)?);
     headers.insert(

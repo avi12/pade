@@ -6,7 +6,7 @@
 //! dir as its cwd, which Windows locks against rename. The label surfaces in the
 //! topbar and the Recent list.
 //!
-//! Copilot alone names things (`copilot.rs`): a `copilot.com` chat as the
+//! Copilot alone names things (`copilot.rs`): a Microsoft Copilot chat as the
 //! personal Microsoft account Windows is signed in to. With no account, offline
 //! or the day's allowance spent, nothing is renamed - no coding agent's usage is
 //! ever spent on a name.

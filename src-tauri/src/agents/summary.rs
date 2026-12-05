@@ -2,9 +2,9 @@
 //! doing now, for the agents dashboard.
 //!
 //! It reads the same rolling PTY transcript session naming reads, collapsed to
-//! its distinct lines, and asks Copilot first - the same copilot.com chat
-//! session naming uses (`copilot.rs`) - then the session's own agent CLI. The
-//! free Copilot allowance is 50 messages a day, so nothing is asked unless the
+//! its distinct lines, and asks Copilot first - the same chat session naming
+//! uses (`copilot.rs`) - then the session's own agent CLI. The free Copilot
+//! allowance is a few hundred messages a day, so nothing is asked unless the
 //! dashboard is the window in front (`ledger`); a spent allowance parks Copilot
 //! until it resets and the agent CLI answers.
 //!
@@ -27,7 +27,7 @@ static LEDGER: LazyLock<SummaryLedger> = LazyLock::new(SummaryLedger::default);
 
 /// Dashboard summaries are paused for now, so the free Copilot allowance is
 /// spent on session naming alone (an open dashboard re-summarizing every
-/// working session could otherwise burn the day's 50 messages in an hour). The
+/// working session could otherwise burn the day's allowance in an hour). The
 /// command then reads and spends nothing. Flip this back to re-enable them.
 const ARE_SUMMARIES_PAUSED: bool = true;
 
