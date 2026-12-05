@@ -1,5 +1,7 @@
 //! When Copilot's spent allowance is asked again: at the reset time the hub's
 //! metering reports, kept on disk so a restart spends no message relearning it.
+//! The in-memory pause loads from that file once at startup and holds until the
+//! reset, so a stale file left by an earlier build gates naming until it is gone.
 
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex, MutexGuard};
