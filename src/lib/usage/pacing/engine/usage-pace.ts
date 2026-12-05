@@ -11,9 +11,9 @@
 //     may spend  = affordable + allowance / payout time
 //     keep       = may spend / pace
 //
-// With "work more while I'm here" on, a weekly window's may spend is multiplied
+// With "work more while I'm away" on, a weekly window's may spend is multiplied
 // by its presence multiplier (`presence/presence-boost`): above 1 while the user
-// is here, below it while away - never in the last stretch before the reset or
+// is away, below it while here - never in the last stretch before the reset or
 // once rationed, and never past what lands on the limit.
 //
 // The budget is the whole of a session window, but the weekly one keeps a
@@ -357,6 +357,11 @@ function isFinalStretch({ paced, rate, now }: { paced: PacedWindow; rate: number
   );
 }
 
+/** Whether a weekly window is being rationed to its last percent. */
+function isRationedBudget({ kind, budget }: Pick<PacedWindow, "kind" | "budget">) {
+  return kind === PacedWindowKind.enum.weekly && budget >= RATIONED_BUDGET_PERCENTAGE;
+}
+
 /** What a window lets its account spend at `at`, in percent per millisecond,
  *  with `used` spent by then at a pace of `rate` (see the top of this file). */
 function maySpendAt({ paced, used, rate, at }: { paced: PacedWindow; used: number; rate: number; at: number }) {
@@ -373,8 +378,8 @@ function maySpendAt({ paced, used, rate, at }: { paced: PacedWindow; used: numbe
     return landing;
   }
 
-  const isRationed = paced.kind === PacedWindowKind.enum.weekly && budget >= RATIONED_BUDGET_PERCENTAGE;
-  const allowanceCap = isRationed ? 0 : ALLOWANCE_PERCENTAGE;
+  const isLastPercent = isRationedBudget(paced);
+  const allowanceCap = isLastPercent ? 0 : ALLOWANCE_PERCENTAGE;
   const elapsed = Math.min(length, Math.max(0, at - (paced.resetAt - length)));
   const even = (elapsed / length) * budget;
   const allowance = Math.min(allowanceCap, Math.max(0, ALLOWANCE_PERCENTAGE - (used - even)));
@@ -386,7 +391,7 @@ function maySpendAt({ paced, used, rate, at }: { paced: PacedWindow; used: numbe
     return Math.min(maySpend, landing);
   }
 
-  if (isRationed) {
+  if (isLastPercent) {
     return maySpend;
   }
 
@@ -414,6 +419,81 @@ export function maySpendOf({ window, rate, now }: { window: UsageWindow; rate: n
         rate,
         at: now
       });
+}
+
+/** Why a window takes no presence multiplier. */
+export const BoostBar = {
+  LAST_STRETCH: "lastStretch",
+  RATIONED: "rationed",
+  HEADROOM: "headroom"
+} as const;
+
+export type BoostBar = (typeof BoostBar)[keyof typeof BoostBar];
+
+function barred(bar: BoostBar) {
+  return {
+    bar,
+    multiplier: 1
+  };
+}
+
+/** What a window's presence multiplier really does to what it may spend now:
+ *  the factor, or why none applies. With no measured `rate`, only the last
+ *  stretch by time is known. */
+export function presenceEffect({ window, rate, now }: { window: UsageWindow; rate: number | null; now: number }) {
+  const paced = pacedWindow({
+    window,
+    now
+  });
+  const isLastStretch =
+    paced === null ||
+    (rate === null
+      ? paced.resetAt - now <= PAYOUT_SHARE * WINDOW_MS[paced.kind]
+      : isFinalStretch({
+          paced,
+          rate,
+          now
+        }));
+  if (paced === null || isLastStretch) {
+    return barred(BoostBar.LAST_STRETCH);
+  }
+
+  if (isRationedBudget(paced)) {
+    return barred(BoostBar.RATIONED);
+  }
+
+  const isFasterInHeadroom = window.utilization >= paced.budget && paced.multiplier > 1;
+  if (isFasterInHeadroom) {
+    return barred(BoostBar.HEADROOM);
+  }
+
+  if (rate === null) {
+    return {
+      bar: null,
+      multiplier: paced.multiplier
+    };
+  }
+
+  const check = {
+    used: window.utilization,
+    rate,
+    at: now
+  };
+  const plain = maySpendAt({
+    ...check,
+    paced: {
+      ...paced,
+      multiplier: 1
+    }
+  });
+  const applied = maySpendAt({
+    ...check,
+    paced
+  });
+  return {
+    bar: null,
+    multiplier: plain > 0 ? applied / plain : 1
+  };
 }
 
 /** The share of its spend at `rate` a window lets its account keep now: 1 is

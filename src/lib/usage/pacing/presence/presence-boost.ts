@@ -1,7 +1,8 @@
-// "Work more while I'm here": the weekly window may spend faster while the user
-// is at the computer and correspondingly slower while they are away.
+// "Work more while I'm away": the weekly window may spend faster while the user
+// is away (Windows says inactive, or the session is locked) and correspondingly
+// slower while they are at the computer.
 //
-//     multiplier = (1 + boost * present now) / (1 + boost * share still ahead)
+//     multiplier = (1 + boost * away now) / (1 + boost * away share still ahead)
 //
 // Over the rest of the window it averages out to 1, so the weekly total and
 // target stay as they are. Windows' verdict on presence and the learned share of
@@ -11,12 +12,14 @@
 import type { PresenceReading } from "@/lib/types/presence";
 import { PresenceDistrust, PresenceSignal } from "@/lib/types/presence";
 import type { AccountUsage } from "@/lib/types/usage";
+import { BoostBar } from "@/lib/usage/pacing/engine/usage-pace";
+import type { presenceEffect } from "@/lib/usage/pacing/engine/usage-pace";
 import { formatPercent } from "@/lib/util/format";
 import { z } from "@/lib/zod";
 
 export const MINIMUM_PRESENCE_BOOST_PERCENTAGE = 5;
-export const MAXIMUM_PRESENCE_BOOST_PERCENTAGE = 30;
-export const DEFAULT_PRESENCE_BOOST_PERCENTAGE = 30;
+export const MAXIMUM_PRESENCE_BOOST_PERCENTAGE = 50;
+export const DEFAULT_PRESENCE_BOOST_PERCENTAGE = 50;
 const FULL_PERCENTAGE = 100;
 
 export const PresenceBoostPercentage = z.coerce
@@ -45,8 +48,10 @@ export function presenceMultiplier({
   }
 
   const boost = boostPercentage / FULL_PERCENTAGE;
-  const presentNow = reading.isPresent ? 1 : 0;
-  return (1 + boost * presentNow) / (1 + boost * reading.expectedShare);
+  const awayNow = reading.isPresent ? 0 : 1;
+  // The backend learns the share of time the user is here; away is the rest.
+  const awayShareAhead = 1 - reading.expectedShare;
+  return (1 + boost * awayNow) / (1 + boost * awayShareAhead);
 }
 
 /** A reading with each weekly window carrying its multiplier, for pacing. */
@@ -100,24 +105,32 @@ export function isPaceTooHigh({
   const boosted = presenceMultiplier({
     reading: {
       ...reading,
-      isPresent: true
+      isPresent: false
     },
     boostPercentage
   });
   return rate > (hasBeenTooHigh ? allowance : allowance * boosted);
 }
 
-/** What the pacing card says the boost is doing right now. */
+const BARRED_REASONS: Record<BoostBar, string> = {
+  [BoostBar.LAST_STRETCH]: "Close to the reset",
+  [BoostBar.RATIONED]: "This week is down to its last percent",
+  [BoostBar.HEADROOM]: "Past your weekly target"
+};
+
+/** What the pacing card says the boost is doing right now. A percentage shows
+ *  only while one really applies. */
 export function presenceStatus({
   reading,
-  boostPercentage,
+  effect,
   isTooHigh = false
 }: {
   reading: PresenceReading | null;
-  boostPercentage: number;
+  /** What the multiplier does to the weekly window (`presenceEffect`). */
+  effect: ReturnType<typeof presenceEffect> | null;
   isTooHigh?: boolean;
 }) {
-  if (reading === null) {
+  if (reading === null || effect === null) {
     return "No weekly limit read yet";
   }
 
@@ -129,10 +142,15 @@ export function presenceStatus({
     return "Your pace is too high for the boost, so pacing runs as usual";
   }
 
-  const multiplier = presenceMultiplier({
-    reading,
-    boostPercentage
-  });
-  const change = formatPercent(Math.round(Math.abs(multiplier - 1) * FULL_PERCENTAGE));
-  return reading.isPresent ? `You're here: +${change} pace` : `You're away: ${change} slower`;
+  if (effect.bar !== null) {
+    return `${BARRED_REASONS[effect.bar]}, so pacing runs as usual`;
+  }
+
+  const percentage = Math.round(Math.abs(effect.multiplier - 1) * FULL_PERCENTAGE);
+  if (percentage === 0) {
+    return "No pace change right now";
+  }
+
+  const change = formatPercent(percentage);
+  return reading.isPresent ? `You're here: ${change} slower` : `You're away: +${change} pace`;
 }

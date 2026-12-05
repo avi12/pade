@@ -662,7 +662,7 @@ flowchart TB
   Verify -->|yes| Ask["type one line: stop your sub agents"]
 ```
 
-### Continued sessions and "work more while I'm here"
+### Continued sessions and "work more while I'm away"
 
 A session the user continued or skipped is **exempt**: it is reported to the
 round with its load, never stepped or held, and `engine/continued-charge` takes
@@ -675,7 +675,8 @@ user is away or the session is untouched past the user's own reply rhythm
 dropped when `presence_breaks` moved across it).
 
 The weekly window may carry a `presenceMultiplier`
-(`presence/presence-boost`), applied in `usage-pace`'s `maySpendAt` and nowhere
+(`presence/presence-boost`: above 1 while the user is away, below it while
+here), applied in `usage-pace`'s `maySpendAt` and nowhere
 else, per usage account (`stores/usage/presence`). The backend owns presence
 (`src-tauri/src/presence`, one writer for all windows): Windows' events arrive
 through the `user-presence` crate, `tracker` decides whether to believe them

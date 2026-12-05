@@ -102,9 +102,9 @@ const Prefs = z.object({
    *  running weeks the choice waits out (lib/usage/pacing/target). Absent =
    *  DEFAULT_WEEKLY_TARGET_PERCENTAGE. */
   weeklyUsageTarget: WeeklyTarget.nullish(),
-  /** Pace the weekly limit faster while the user is at the computer and slower
-   *  while away (lib/usage/pacing/presence). Opt-in: off unless true. */
-  workMoreWhilePresent: z.boolean().nullish(),
+  /** Pace the weekly limit faster while the user is away and slower while at
+   *  the computer (lib/usage/pacing/presence). Opt-in: off unless true. */
+  workMoreWhileAway: z.boolean().nullish(),
   /** How much faster, in percent. Absent = DEFAULT_PRESENCE_BOOST_PERCENTAGE. */
   presenceBoostPercentage: PresenceBoostPercentage.nullish(),
   /** Hide Change Feed entries the project's `.gitignore` ignores. Opt-out: on

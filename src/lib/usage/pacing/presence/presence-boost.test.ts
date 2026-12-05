@@ -4,7 +4,7 @@ import { PresenceDistrust, PresenceSignal } from "@/lib/types/presence";
 import type { PresenceReading } from "@/lib/types/presence";
 import { CreditsState, UsageWindowKind } from "@/lib/types/usage";
 import type { UsageWindow } from "@/lib/types/usage";
-import { assessPace } from "@/lib/usage/pacing/engine/usage-pace";
+import { assessPace, presenceEffect } from "@/lib/usage/pacing/engine/usage-pace";
 import {
   isPaceTooHigh,
   presenceMultiplier,
@@ -16,7 +16,7 @@ const NOW = new Date(2026, 9, 15, 12, 0, 0, 0).getTime();
 const HOUR_MS = 60 * 60_000;
 const DAY_MS = 24 * HOUR_MS;
 const WEEK_MS = 7 * DAY_MS;
-const BOOST = 30;
+const BOOST = 50;
 const TARGET = 90;
 /** How far the boost may move a week's total, in percent of the window. */
 const DRIFT_PERCENT = 0.5;
@@ -80,6 +80,13 @@ function keepOf({ window, now = NOW }: { window: UsageWindow; now?: number }) {
   })?.keep;
 }
 
+function applied(multiplier: number) {
+  return {
+    bar: null,
+    multiplier
+  };
+}
+
 describe("presenceMultiplier", () => {
   function multiplier(reading: PresenceReading | null) {
     return presenceMultiplier({
@@ -88,15 +95,7 @@ describe("presenceMultiplier", () => {
     });
   }
 
-  it("runs faster while present and slower while away", () => {
-    expect(
-      multiplier(
-        trusted({
-          isPresent: true,
-          expectedShare: 0.33
-        })
-      )
-    ).toBeCloseTo(1.3 / 1.099);
+  it("runs faster while away and slower while present", () => {
     expect(
       multiplier(
         trusted({
@@ -104,15 +103,23 @@ describe("presenceMultiplier", () => {
           expectedShare: 0.33
         })
       )
-    ).toBeCloseTo(1 / 1.099);
+    ).toBeCloseTo(1.5 / 1.335);
+    expect(
+      multiplier(
+        trusted({
+          isPresent: true,
+          expectedShare: 0.33
+        })
+      )
+    ).toBeCloseTo(1 / 1.335);
   });
 
   it("spans the extremes of the time still ahead", () => {
     const cases = [
-      [true, 0, 1.3],
-      [true, 1, 1],
+      [false, 1, 1.5],
       [false, 0, 1],
-      [false, 1, 1 / 1.3]
+      [true, 1, 1],
+      [true, 0, 1 / 1.5]
     ] as const;
     for (const [isPresent, expectedShare, expected] of cases) {
       const reading = trusted({
@@ -134,7 +141,7 @@ describe("presenceMultiplier", () => {
       expect(
         presenceStatus({
           reading,
-          boostPercentage: BOOST
+          effect: applied(1)
         })
       ).toMatch(/so pacing runs as usual$/);
     }
@@ -142,17 +149,70 @@ describe("presenceMultiplier", () => {
 
   it("says what it is doing", () => {
     function status(isPresent: boolean) {
+      const reading = trusted({
+        isPresent,
+        expectedShare: 0.33
+      });
       return presenceStatus({
-        reading: trusted({
-          isPresent,
-          expectedShare: 0.33
-        }),
-        boostPercentage: BOOST
+        reading,
+        effect: applied(multiplier(reading))
       });
     }
 
-    expect(status(true)).toBe("You're here: +18% pace");
-    expect(status(false)).toBe("You're away: 9% slower");
+    expect(status(false)).toBe("You're away: +12% pace");
+    expect(status(true)).toBe("You're here: 25% slower");
+  });
+
+  it("shows no percentage where no multiplier applies", () => {
+    const reading = trusted({
+      isPresent: false,
+      expectedShare: 0.33
+    });
+    function statusOf({ utilization, resetsIn, budget }: { utilization: number; resetsIn: number; budget: number }) {
+      return presenceStatus({
+        reading,
+        effect: presenceEffect({
+          window: usageWindow({
+            utilization,
+            resetsIn,
+            budget,
+            multiplier: multiplier(reading)
+          }),
+          rate: HEAVY_RATE,
+          now: NOW
+        })
+      });
+    }
+
+    const barred = [
+      statusOf({
+        utilization: 80,
+        resetsIn: FINAL_STRETCH_MS / 2,
+        budget: TARGET
+      }),
+      statusOf({
+        utilization: 98,
+        resetsIn: 3 * DAY_MS,
+        budget: 100
+      }),
+      statusOf({
+        utilization: 92,
+        resetsIn: DAY_MS,
+        budget: TARGET
+      })
+    ];
+    expect(barred).toEqual([
+      "Close to the reset, so pacing runs as usual",
+      "This week is down to its last percent, so pacing runs as usual",
+      "Past your weekly target, so pacing runs as usual"
+    ]);
+    expect(
+      statusOf({
+        utilization: 56,
+        resetsIn: 3.5 * DAY_MS,
+        budget: TARGET
+      })
+    ).toBe("You're away: +12% pace");
   });
 
   it("boosts weekly windows only", () => {
@@ -171,11 +231,11 @@ describe("presenceMultiplier", () => {
       boostPercentage: BOOST,
       readingOf: () =>
         trusted({
-          isPresent: true,
-          expectedShare: 0
+          isPresent: false,
+          expectedShare: 1
         })
     });
-    expect(boosted.windows.map(window => window.presenceMultiplier)).toEqual([undefined, 1.3]);
+    expect(boosted.windows.map(window => window.presenceMultiplier)).toEqual([undefined, 1.5]);
   });
 });
 
@@ -220,7 +280,7 @@ describe("pacing under the presence boost", () => {
         keepOf({
           window: usageWindow({
             ...window,
-            multiplier: 1.3
+            multiplier: 1.5
           })
         })
       ).toBe(keepOf({ window: usageWindow(window) }));
@@ -268,12 +328,12 @@ describe("pacing under the presence boost", () => {
         expectedShare: HOURS_AT_THE_COMPUTER / 24
       })
     );
-    // A share learned entirely wrong boosts the whole week, and still the
+    // A share learned entirely wrong boosts all the time away, and still the
     // total barely moves: what is spent early comes off what is left.
     const mistaken = simulatedWeek(isPresent =>
       multiplierAt({
         isPresent,
-        expectedShare: 0
+        expectedShare: 1
       })
     );
     expect(Math.abs(learned - plain)).toBeLessThan(DRIFT_PERCENT);
@@ -292,11 +352,11 @@ describe("a pace too high for the boost", () => {
     isPresent: false,
     expectedShare: 0.33
   } satisfies PresenceReading;
-  /** The present multiplier at this share: where the boosted edge lies. */
+  /** The away multiplier at this share: where the boosted edge lies. */
   const edge = presenceMultiplier({
     reading: {
       ...away,
-      isPresent: true
+      isPresent: false
     },
     boostPercentage: BOOST
   });
@@ -335,7 +395,7 @@ describe("a pace too high for the boost", () => {
     expect(
       presenceStatus({
         reading: away,
-        boostPercentage: BOOST,
+        effect: applied(1),
         isTooHigh: true
       })
     ).toMatch(/pace is too high/);

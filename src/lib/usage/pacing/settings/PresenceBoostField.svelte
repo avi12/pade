@@ -4,12 +4,14 @@
   import { latestAccount, rereadPresence } from "@/lib/stores/usage/accountReadings.svelte";
   import {
     isBoostTooFast,
+    paceRateOf,
     presenceBoostPercentage,
     presenceReadingOf,
     usageAccountKey
   } from "@/lib/stores/usage/presence.svelte";
   import PercentSlider from "@/lib/ui/controls/PercentSlider.svelte";
   import Segmented from "@/lib/ui/controls/Segmented.svelte";
+  import { presenceEffect } from "@/lib/usage/pacing/engine/usage-pace";
   import {
     MAXIMUM_PRESENCE_BOOST_PERCENTAGE,
     MINIMUM_PRESENCE_BOOST_PERCENTAGE,
@@ -18,7 +20,7 @@
   } from "@/lib/usage/pacing/presence/presence-boost";
   import { parseInput } from "@/lib/validate";
 
-  // "Work more while I'm here": the switch, how much faster, and what it is
+  // "Work more while I'm away": the switch, how much faster, and what it is
   // doing right now - or why pacing is running as usual instead.
   const { agent }: {
     /** The active agent, whose weekly limit the line speaks about. */
@@ -36,7 +38,7 @@
     }
   ] as const;
 
-  const isOn = $derived(prefs.workMoreWhilePresent === true);
+  const isOn = $derived(prefs.workMoreWhileAway === true);
   const percentage = $derived(presenceBoostPercentage());
 
   const status = $derived.by(() => {
@@ -45,7 +47,7 @@
     if (weekly === undefined) {
       return presenceStatus({
         reading: null,
-        boostPercentage: percentage
+        effect: null
       });
     }
 
@@ -58,7 +60,11 @@
     };
     return presenceStatus({
       reading: presenceReadingOf(window),
-      boostPercentage: percentage,
+      effect: presenceEffect({
+        window: weekly,
+        rate: paceRateOf(window),
+        now: Date.now()
+      }),
       isTooHigh: isBoostTooFast(window)
     });
   });
@@ -77,12 +83,12 @@
 
 <div class="field">
   <div class="field-row">
-    <span class="field-label">Work more while I'm here</span>
+    <span class="field-label">Work more while I'm away</span>
     <Segmented
       chosen={isOn}
-      label="Work more while I'm here"
+      label="Work more while I'm away"
       onchoose={async value => {
-        await updatePrefs({ workMoreWhilePresent: value });
+        await updatePrefs({ workMoreWhileAway: value });
         await rereadPresence(agent);
       }}
       options={SWITCH_OPTIONS}
@@ -92,7 +98,7 @@
     <div class="field-row">
       <output class="note">{status}</output>
       <PercentSlider
-        label="Pace boost while you're here"
+        label="Pace boost while you're away"
         maximum={MAXIMUM_PRESENCE_BOOST_PERCENTAGE}
         minimum={MINIMUM_PRESENCE_BOOST_PERCENTAGE}
         onchoose={apply}

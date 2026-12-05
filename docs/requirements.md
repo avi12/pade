@@ -434,15 +434,16 @@ writes.
   the run ends it rejoins the others, and the overspend is paid back by the
   usual even spread. When the continued runs alone run past a limit before it
   resets, nothing overrides you: the card says which limit and roughly when.
-  **Work more while I'm here** (off unless switched on in the card; boost 5 to
-  30%, default 30): the weekly window - never the 5-hour one - may spend
-  `(1 + boost * present now) / (1 + boost * share of the rest of the window you
-  are expected here)` times as much, so it runs faster while you are at the
-  computer, slower while away, and the week's total and target stay put. Never
-  past what lands on the limit, never faster inside the headroom, never in the
-  last stretch before a reset or on a rationed week. While the measured pace is
-  past even the boosted allowance the boost is off (multiplier 1) until the
-  pace fits the plain allowance again. Presence is Windows' own verdict
+  **Work more while I'm away** (off unless switched on in the card; boost 5 to
+  50%, default 50): the weekly window - never the 5-hour one - may spend
+  `(1 + boost * away now) / (1 + boost * share of the rest of the window you
+  are expected away)` times as much, so it runs faster while you are away
+  (Windows says inactive, or the session is locked), slower while you are at
+  the computer, and the week's total and target stay put. Never past what lands
+  on the limit, never faster inside the headroom, never in the last stretch
+  before a reset or on a rationed week - the card shows a percentage only while
+  one applies. While the measured pace is past even the boosted allowance the
+  boost is off (multiplier 1) until the pace fits the plain allowance again. Presence is Windows' own verdict
   (`GUID_SESSION_USER_PRESENCE`) plus the session lock - no idle threshold of
   PADE's - and the expected share is learned per hour of the week (0.33 until
   known; recent weeks weigh more), storing presence only, in

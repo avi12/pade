@@ -1,5 +1,5 @@
 //! Whether the person is at the computer, and how often they are at each hour of
-//! the week - what pacing's "work more while I'm here" reads.
+//! the week - what pacing's "work more while I'm away" reads.
 //!
 //! Windows decides who is present (the `user-presence` crate subscribes to its
 //! verdict and the session lock); `tracker` judges whether to believe it and

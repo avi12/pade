@@ -1,5 +1,5 @@
 // The newest presence reading for each weekly window, one store for pacing and
-// the pacing card. Read only while "work more while I'm here" is on.
+// the pacing card. Read only while "work more while I'm away" is on.
 
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 
@@ -21,6 +21,8 @@ import { settledValue } from "@/lib/util/async/settled";
 const INPUT_REPORT_SPACING_MS = 5000;
 
 const readings = new SvelteMap<string, PresenceReading | null>();
+/** Each window's last measured pace, for the card to say what applies. */
+const rates = new SvelteMap<string, number>();
 /** The windows whose pace is too high for the boost right now. */
 const tooFast = new SvelteSet<string>();
 let lastInputReportAt = 0;
@@ -52,7 +54,7 @@ export function presenceReadingOf({ accountKey, windowKey }: { accountKey: strin
 /** Ask where the user is for each weekly window of a reading. A failed ask
  *  leaves no reading, so pacing runs as usual. */
 export async function refreshPresence({ agent, account }: { agent: string; account: AccountUsage }) {
-  if (!prefs.workMoreWhilePresent) {
+  if (!prefs.workMoreWhileAway) {
     return;
   }
 
@@ -89,6 +91,18 @@ export function isBoostTooFast({ accountKey, windowKey }: { accountKey: string; 
   );
 }
 
+/** A window's last measured pace, or null before one. */
+export function paceRateOf({ accountKey, windowKey }: { accountKey: string; windowKey: string }) {
+  return (
+    rates.get(
+      windowName({
+        accountKey,
+        windowKey
+      })
+    ) ?? null
+  );
+}
+
 /** Hold each weekly window's measured pace against what it may spend, and take
  *  the boost off one the pace is too high for. */
 export function judgeBoostFit({
@@ -108,6 +122,10 @@ export function judgeBoostFit({
     });
     const reading = readings.get(name) ?? null;
     const rate = rateOf(window);
+    if (rate !== null) {
+      rates.set(name, rate);
+    }
+
     const allowance =
       rate === null
         ? null
@@ -138,7 +156,7 @@ export function judgeBoostFit({
 
 /** `account` as pacing should spread it, the boost on its weekly windows. */
 export function boostedByPresence({ agent, account }: { agent: string; account: AccountUsage }) {
-  if (!prefs.workMoreWhilePresent) {
+  if (!prefs.workMoreWhileAway) {
     return account;
   }
 
