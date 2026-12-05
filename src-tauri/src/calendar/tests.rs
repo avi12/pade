@@ -162,7 +162,7 @@ fn busy_times_are_read_with_a_refreshed_token() {
     assert!(asked.contains("client_id=an-id&client_secret=a-secret&grant_type=refresh_token"));
     assert!(asked.contains("freeBusy an-access-token "));
     assert!(asked.contains(r#""items":[{"id":"primary"}]"#));
-    assert!(asked.contains(r#""timeMin":"2026-12-05T12:00:00Z""#));
+    assert!(asked.contains(r#""timeMin":"2026-12-04T12:00:00Z""#));
     assert!(asked.contains(r#""timeMax":"2026-12-13T12:00:00Z""#));
 }
 

@@ -16,6 +16,9 @@ use crate::usage::window_time::unix_seconds_to_iso8601;
 use crate::util::duration_from_milliseconds;
 
 const FREE_BUSY_URL: &str = "https://www.googleapis.com/calendar/v3/freeBusy";
+/// How far back the read starts, so an event under way keeps its real start -
+/// pacing spreads work by an event's whole length.
+const LOOK_BEHIND: Duration = Duration::from_hours(24);
 /// Past any weekly reset, which is as far as the prediction looks.
 const LOOK_AHEAD: Duration = Duration::from_hours(8 * 24);
 
@@ -110,7 +113,7 @@ fn busy_times(body: &str) -> Result<BusyTimes, CalendarProblem> {
     ))
 }
 
-/// The primary calendar's busy times from `now` to past any weekly reset.
+/// The primary calendar's busy times from a day back to past any weekly reset.
 pub(super) fn read_busy(
     web: &impl Web,
     client: &Client,
@@ -119,7 +122,7 @@ pub(super) fn read_busy(
 ) -> Result<BusyTimes, CalendarProblem> {
     let token = access_token(web, client, grant)?;
     let request = Json::encode(&Request {
-        time_min: Rfc3339::from(now),
+        time_min: Rfc3339::from(now.saturating_sub(LOOK_BEHIND)),
         time_max: Rfc3339::from(now.saturating_add(LOOK_AHEAD)),
         items: [Item {
             id: CalendarId::Primary,

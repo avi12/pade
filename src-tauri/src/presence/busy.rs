@@ -39,8 +39,13 @@ impl BusyTimes {
     }
 
     pub(crate) fn contains(&self, time: Duration) -> bool {
+        self.under_way(time).is_some()
+    }
+
+    /// The stretch under way at `time`.
+    pub(crate) fn under_way(&self, time: Duration) -> Option<BusyInterval> {
         self.upcoming(time)
-            .is_some_and(|interval| interval.start <= time)
+            .filter(|interval| interval.start <= time)
     }
 
     /// The stretch under way at `time`, else the next one.

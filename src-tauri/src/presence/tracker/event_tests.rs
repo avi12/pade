@@ -59,6 +59,24 @@ fn an_event_is_away_whatever_windows_says_and_windows_decides_around_it() {
 }
 
 #[test]
+fn the_reading_names_the_event_under_way_whole() {
+    let mut tracker = with_event(PRESENT);
+    let event_at =
+        |tracker: &mut Tracker, elapsed| match tracker.reading(START + elapsed, moment(elapsed)) {
+            PresenceReading::Trusted { event, .. } => event,
+            PresenceReading::Fallback { .. } => None,
+        };
+    assert_eq!(event_at(&mut tracker, MINUTE), None);
+    assert_eq!(
+        event_at(&mut tracker, HOUR + MINUTE),
+        Some(BusyInterval {
+            start: START + HOUR,
+            end: START + HOUR * 2,
+        })
+    );
+}
+
+#[test]
 fn an_event_is_away_while_the_signal_is_untrusted() {
     let mut tracker = Tracker::new(Memory::default());
     tracker.fail_registration();

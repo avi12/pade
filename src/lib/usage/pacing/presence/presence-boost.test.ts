@@ -33,7 +33,8 @@ function trusted({ isPresent, expectedShare }: { isPresent: boolean; expectedSha
   return {
     signal: PresenceSignal.enum.trusted,
     isPresent,
-    expectedShare
+    expectedShare,
+    event: null
   } satisfies PresenceReading;
 }
 
@@ -365,7 +366,8 @@ describe("a pace too high for the boost", () => {
   const away = {
     signal: PresenceSignal.enum.trusted,
     isPresent: false,
-    expectedShare: 0.33
+    expectedShare: 0.33,
+    event: null
   } satisfies PresenceReading;
   /** The away multiplier at this share: where the boosted edge lies. */
   const edge = presenceMultiplier({

@@ -19,7 +19,7 @@ use user_presence::{PresenceSignal, SessionLock, UserActivity};
 
 use crate::pacing::units::Fraction;
 use crate::presence::book::{by_hour, EpochHour, EventHabit, Events, HourBook};
-use crate::presence::busy::BusyTimes;
+use crate::presence::busy::{BusyInterval, BusyTimes};
 use crate::presence::clock::Moment;
 
 /// Reporting present this long, PADE running, without one inactive period means
@@ -53,6 +53,8 @@ pub(crate) enum PresenceReading {
     Trusted {
         is_present: bool,
         expected_share: Fraction,
+        /// The calendar event under way.
+        event: Option<BusyInterval>,
     },
     Fallback {
         reason: Distrust,
@@ -303,7 +305,8 @@ impl Tracker {
 
     pub(crate) fn reading(&mut self, until: Duration, now: Moment) -> PresenceReading {
         self.advance(now);
-        let is_in_event = self.busy.contains(now.wall);
+        let event = self.busy.under_way(now.wall);
+        let is_in_event = event.is_some();
         let distrust = self.distrust().filter(|_| !is_in_event);
         if let Some(reason) = distrust {
             return PresenceReading::Fallback { reason };
@@ -320,6 +323,7 @@ impl Tracker {
                 self.is_present()
             },
             expected_share: self.memory.book.expected_share(now.wall, until, events),
+            event,
         }
     }
 }
