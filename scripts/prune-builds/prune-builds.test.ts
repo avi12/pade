@@ -11,6 +11,7 @@ import { holdCargoLocks } from "./cargo-lock.mjs";
 import { git } from "./git.mjs";
 import { Category, KEPT_UNITS, MILLISECONDS_PER_HOUR } from "./layout.mjs";
 import { prune } from "./prune.mjs";
+import { shareWorktreeTarget } from "./share-target.mjs";
 import { createTally, sweep } from "./sweep.mjs";
 
 const TWO_DAYS_HOURS = 48;
@@ -275,5 +276,16 @@ describe("prune worktrees", () => {
     const branches = run({ command: "branch --list worktree-*" });
     expect(branches).not.toContain("agent-finished");
     expect(branches).toContain("agent-unmerged");
+
+    // Three kept worktrees predate the guard; sharing starts once they have it.
+    const shared = join(root, ".claude", "worktrees", ".cargo", "config.toml");
+    expect(shareWorktreeTarget(root)).toBe(3);
+    expect(existsSync(shared)).toBe(false);
+    for (const path of [untracked, ignored, unmerged]) {
+      file({ path: join(path, ".cargo", "config.toml") });
+    }
+
+    expect(shareWorktreeTarget(root)).toBe(0);
+    expect(existsSync(shared)).toBe(true);
   });
 });

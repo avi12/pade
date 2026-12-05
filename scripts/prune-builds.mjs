@@ -32,10 +32,6 @@ function gigabytes(bytes) {
   return `${(bytes / BYTES_PER_GIGABYTE).toFixed(2)} GB`;
 }
 
-if (!IS_DRY_RUN) {
-  shareWorktreeTarget(root);
-}
-
 const tally = createTally({
   isDryRun: IS_DRY_RUN,
   deadline: budget ? startedAt + Number.parseFloat(budget) * MILLISECONDS_PER_SECOND : undefined
@@ -46,6 +42,12 @@ const { kept, removed } = await prune({
   tally,
   isBuildsOnly: options.includes("--builds-only")
 });
+
+// After the prune, which may have removed the last worktree in the way.
+const blocking = IS_DRY_RUN ? 0 : shareWorktreeTarget(root);
+if (blocking > 0) {
+  console.log(`  shared build dir waits for ${blocking} older worktree(s)`);
+}
 
 let total = 0;
 for (const [category, bytes] of tally.bytes) {

@@ -145,6 +145,7 @@ half first, for at most a few seconds; a release runs all of it.
 
 Worktrees under `.claude/worktrees` build into `target/worktree-check` through a
 `.cargo/config.toml` the script writes there, so they also wait for each other.
+It writes it only once every worktree there has the guard below.
 The tracked `.cargo/config.toml` makes a build from another checkout recompile
 the workspace crates instead of reusing them. A release always builds into its
 own checkout's `src-tauri/target`.
