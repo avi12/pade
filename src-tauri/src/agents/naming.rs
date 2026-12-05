@@ -50,6 +50,12 @@ pub(crate) enum SessionName {
     AllowanceSpent,
 }
 
+/// Whether Copilot's free chats are still used up. Costs no chat to ask.
+#[tauri::command]
+pub(crate) fn session_naming_unavailable() -> bool {
+    crate::agents::copilot::is_allowance_spent()
+}
+
 /// Minimum transcript length before a session name is worth generating.
 const MINIMUM_SESSION_NAME_INPUT_LENGTH: usize = 40;
 

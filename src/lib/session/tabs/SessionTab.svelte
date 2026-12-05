@@ -8,7 +8,7 @@
   import AgentStatusGlyph from "@/lib/session/AgentStatusGlyph.svelte";
   import TabRenameField from "@/lib/session/tabs/TabRenameField.svelte";
   import { sessionLabel } from "@/lib/stores/session/sessionLabels.svelte";
-  import { isNaming, toggleNaming } from "@/lib/stores/session/sessionNaming.svelte";
+  import { isNaming, isNamingUnavailable, toggleNaming } from "@/lib/stores/session/sessionNaming.svelte";
   import { sessionStatus } from "@/lib/stores/session/sessions.svelte";
   import type { AgentSession } from "@/lib/types/agent";
   import PacingBadge from "@/lib/usage/pacing/badge/PacingBadge.svelte";
@@ -55,6 +55,20 @@
       onclose();
     }
   }
+
+  // Off while Copilot's free chats are used up, whatever was chosen.
+  const isNamingShown = $derived(isNaming(session.id) && !isNamingUnavailable());
+  const namingHint = $derived.by(() => {
+    if (isNamingUnavailable()) {
+      return "Copilot's free chats are used up - AI naming is off until they return";
+    }
+
+    if (isNamingShown) {
+      return "Auto-naming on - click to turn off";
+    }
+
+    return "Auto-name this session with AI";
+  });
 </script>
 
 {#if isEditing}
@@ -85,19 +99,17 @@
   </button>
   <ModelTag isMeasuring={isMirror} {session} />
   <PacingBadge isMeasuring={isMirror} sessionId={session.id} />
-  <span
-    class="ai-wrap"
-    class:on={isNaming(session.id)}
-    data-tooltip={isNaming(session.id) ? "Auto-naming on - click to turn off" : "Auto-name this session with AI"}
-  >
+  <span class="ai-wrap" class:on={isNamingShown} data-tooltip={namingHint}>
     <button
       class="ai"
       aria-label="Auto-name this session with AI"
       data-noreorder
-      onclick={() => toggleNaming({
-        id: session.id,
-        agent: session.agent.command
-      })}
+      disabled={isNamingUnavailable()}
+      onclick={() => !isNamingUnavailable() &&
+        toggleNaming({
+          id: session.id,
+          agent: session.agent.command
+        })}
     ><Icon name="sparkles" size={13} /></button>
   </span>
 {/if}
@@ -197,6 +209,10 @@
       transition:
         opacity 140ms var(--ease),
         color 140ms var(--ease);
+
+      &:disabled {
+        cursor: default;
+      }
 
       /* Brighter on the pill being used. */
       :global(.tab:hover) .ai-wrap &,

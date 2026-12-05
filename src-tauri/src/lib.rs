@@ -274,6 +274,7 @@ pub fn run() {
             pacing::pacing_shadow_summary,
             agents::naming::project_autoname,
             agents::naming::session_generate_name,
+            agents::naming::session_naming_unavailable,
             agents::summary::session_summarize,
             workspace::launch::launch_context,
             workspace::store::settings_get,

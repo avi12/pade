@@ -2,6 +2,7 @@
   import { globalNaming, projectNamingChoice, withProjectNamingChoice } from "@/lib/agent/ai-naming-scope";
   import { updatePrefs } from "@/lib/settings/prefs.svelte";
   import { prefs } from "@/lib/settings/settings.svelte";
+  import { isNamingUnavailable } from "@/lib/stores/session/sessionNaming.svelte";
   import Segmented from "@/lib/ui/controls/Segmented.svelte";
 
   // The project scope of "name session tabs with AI". Three states, because the
@@ -50,7 +51,8 @@
   </span>
   <div class="naming-scope">
     <Segmented
-      chosen={namingChoice}
+      chosen={isNamingUnavailable() ? false : namingChoice}
+      disabled={isNamingUnavailable()}
       label="Name tabs with AI, in this project"
       onchoose={async choice => await updatePrefs({
         aiSessionNamingProjects: withProjectNamingChoice({
@@ -64,7 +66,9 @@
   </div>
 </div>
 <p class="field-hint">
-  {#if namingChoice === undefined}
+  {#if isNamingUnavailable()}
+    Copilot's free chats are used up, so AI naming is off. Your choice comes back with them.
+  {:else if namingChoice === undefined}
     Following the global setting, which is {globalNamingWord}. Change it for every project in the
     project picker.
   {:else}

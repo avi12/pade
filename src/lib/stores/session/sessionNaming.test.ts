@@ -8,7 +8,7 @@ import {
   savedSessionState
 } from "@/lib/session/lifecycle/session-scope";
 import { sessionLabel, setSessionLabel } from "@/lib/stores/session/sessionLabels.svelte";
-import { isNaming, setNaming } from "@/lib/stores/session/sessionNaming.svelte";
+import { isNaming, isNamingUnavailable, setNaming } from "@/lib/stores/session/sessionNaming.svelte";
 import { setSessionStatus } from "@/lib/stores/session/sessions.svelte";
 import { SessionStatus } from "@/lib/types/agent";
 
@@ -66,7 +66,7 @@ describe("session naming", () => {
 });
 
 describe("Copilot's free chats used up", () => {
-  it("puts a named session back to its agent's name, with naming still on", async () => {
+  it("switches naming off and shows the agent's name, keeping the choice", async () => {
     setSessionLabel({
       id: "a",
       label: "fix-the-build"
@@ -83,6 +83,7 @@ describe("Copilot's free chats used up", () => {
     });
 
     await vi.waitFor(() => expect(sessionLabel("a")).toBeUndefined());
+    expect(isNamingUnavailable()).toBe(true);
     expect(isNaming("a")).toBe(true);
   });
 });

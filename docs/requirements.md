@@ -578,7 +578,7 @@ writes.
   Free allowance is 50 messages a day - an open dashboard can spend it within the
   day, after which Copilot stands aside for an hour. A name is never asked of
   anything else, and with the allowance spent every AI-named session shows its
-  agent's name until it returns; on a Copilot failure the dashboard's summary alone falls back
+  agent's name and AI naming is switched off and unclickable until it returns, when each switch comes back as it was; on a Copilot failure the dashboard's summary alone falls back
   to a different LLM: every installed agent CLI with a headless mode,
   the session's own first, until one answers.
 - R1.9.5 ✅ **Move / rename re-points every linked reference** (`refs.rs`). Moving

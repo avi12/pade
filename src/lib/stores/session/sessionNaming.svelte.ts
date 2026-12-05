@@ -25,6 +25,8 @@ import { SessionStatus } from "@/lib/types/agent";
 import { isText } from "@/lib/zod-guard";
 
 const REFRESH_MS = 30_000;
+/** How often a spent allowance is asked after. */
+const ALLOWANCE_CHECK_MS = 5 * 60_000;
 type SessionNameReply = Awaited<ReturnType<typeof requestName>>;
 
 function requestName(id: string) {
@@ -55,10 +57,41 @@ function dueController(id: string) {
   return isDue ? controller : undefined;
 }
 
+// Copilot's free chats used up: AI naming is off everywhere until they return.
+// The choices themselves are kept, so each switch comes back as it was.
+let isUsedUp = $state(false);
+
+/** Whether AI naming is switched off because Copilot's free chats are used up
+ *  (reactive). */
+export function isNamingUnavailable() {
+  return isUsedUp;
+}
+
+function awaitAllowance() {
+  setTimeout(async () => {
+    try {
+      isUsedUp = await sendMessage(Command.SESSION_NAMING_UNAVAILABLE);
+    } catch (error) {
+      console.warn("pade: could not ask whether AI naming is back", error);
+    }
+
+    if (isUsedUp) {
+      awaitAllowance();
+      return;
+    }
+
+    for (const [id, controller] of controllers) {
+      controller.lastGeneratedAt = NEVER_GENERATED;
+
+      if (sessionStatus(id) === SessionStatus.enum.working) {
+        await generate(id);
+      }
+    }
+  }, ALLOWANCE_CHECK_MS);
+}
+
 /** Label the session with a generated name, unless naming was toggled off while
- *  the request ran. With Copilot's free chats used up, every session being named
- *  goes back to its agent's name until they return: the backend refuses without
- *  asking until then, so naming stays on and picks up by itself. */
+ *  the request ran. */
 function applyGeneratedName({ id, reply }: { id: string; reply: SessionNameReply }) {
   const isNotAwaitingName = reply === null || !naming.has(id);
   if (isNotAwaitingName) {
@@ -68,6 +101,12 @@ function applyGeneratedName({ id, reply }: { id: string; reply: SessionNameReply
   if (reply.kind === SessionNameKind.enum.allowanceSpent) {
     for (const named of naming.keys()) {
       clearSessionLabel(named);
+    }
+
+    // Several sessions can hear it at once; one wait is enough.
+    if (!isUsedUp) {
+      isUsedUp = true;
+      awaitAllowance();
     }
 
     return;
@@ -83,7 +122,7 @@ async function generate(id: string) {
   const controller = dueController(id);
   // A session pacing holds says nothing new, and each name costs one of the
   // day's few Copilot chats.
-  const isSkipped = !naming.has(id) || pacingPause(id) !== null;
+  const isSkipped = isUsedUp || !naming.has(id) || pacingPause(id) !== null;
   if (isSkipped || controller === undefined) {
     return;
   }

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { isNamingUnavailable } from "@/lib/stores/session/sessionNaming.svelte";
   import { globalNaming } from "@/lib/agent/ai-naming-scope";
   import { effective } from "@/lib/settings/prefs.svelte";
   import type { Prefs, StartMode } from "@/lib/types/settings";
@@ -39,7 +40,12 @@
     checked={autoName}
     onchange={onautoname}
   />
-  <ToggleRow caption="Name session tabs with AI, in every project" checked={aiNaming} onchange={onainaming} />
+  <ToggleRow
+    caption="Name session tabs with AI, in every project"
+    checked={aiNaming && !isNamingUnavailable()}
+    disabled={isNamingUnavailable()}
+    onchange={onainaming}
+  />
   <p class="scope-hint">A single project can opt in or out of this in its Config panel</p>
   <ExplorerContextMenuToggle />
 </section>

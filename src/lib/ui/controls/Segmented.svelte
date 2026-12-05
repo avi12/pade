@@ -5,7 +5,8 @@
   // A single-select row of options (buttons + aria-pressed). One row of equal
   // options by default; a parent lays them out otherwise through
   // `--segmented-columns` (a grid-template-columns value) on an ancestor.
-  const { label, options, chosen, onchoose }: {
+  const { label, options, chosen, onchoose, disabled = false }: {
+    disabled?: boolean;
     label: string;
     options: readonly {
       value: Value;
@@ -23,7 +24,8 @@
       class="option"
       class:on={chosen === option.value}
       aria-pressed={chosen === option.value}
-      onclick={() => onchoose(option.value)}
+      {disabled}
+      onclick={() => !disabled && onchoose(option.value)}
       type="button"
     >
       {#if option.icon}
@@ -47,6 +49,11 @@
   }
 
   .option {
+    &:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+
     display: inline-flex;
     gap: 6px;
     justify-content: center;
