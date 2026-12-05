@@ -16,6 +16,7 @@ license = "Apache-2.0"
 # handler must allow it).
 [workspace]
 members = [
+  "activity-history",
   "contextmenu-handler",
   "data-protection",
   "package-identity",
@@ -77,6 +78,9 @@ process-snapshot = { path = "process-snapshot" }
 # DPAPI for the Google Calendar grant (see src/calendar/grant.rs): unsafe FFI,
 # in its own member like the ones above.
 data-protection = { path = "data-protection" }
+# Windows' own in-use history (see src/presence/windows_history.rs): unsafe
+# FFI, in its own member like the ones above.
+activity-history = { path = "activity-history" }
 # Windows' own user presence and session lock (see src/presence.rs): unsafe
 # FFI, in its own member like the ones above.
 user-presence = { path = "user-presence" }

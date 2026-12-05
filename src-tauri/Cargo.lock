@@ -3,6 +3,13 @@
 version = 4
 
 [[package]]
+name = "activity-history"
+version = "0.0.1"
+dependencies = [
+ "windows",
+]
+
+[[package]]
 name = "adler2"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2826,6 +2833,7 @@ dependencies = [
 name = "pade"
 version = "0.31.2"
 dependencies = [
+ "activity-history",
  "data-protection",
  "notify",
  "package-identity",
