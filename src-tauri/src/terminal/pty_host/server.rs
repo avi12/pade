@@ -3,6 +3,10 @@
 //! `pade.exe` leaves every agent running here - and ends itself only when it
 //! has been idle (no sessions, no app) for a while, or when an app retires it.
 
+mod dispatch;
+mod events;
+mod log;
+
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -14,13 +18,16 @@ use tokio::sync::{mpsc, Notify};
 use crate::terminal::session::output::SessionEvents;
 use crate::terminal::session::registry::SessionRegistry;
 
+use self::dispatch::{answer, answer_in_order};
+use self::events::HostEvents;
+use self::log::HostLog;
 use crate::terminal::pty_host::discovery::{
     executable_fingerprint, fingerprint_of_copy, read_state, remove_state_if_owned, write_state,
     HostPaths, HostState,
 };
 use crate::terminal::pty_host::protocol::{
-    is_same_token, read_frame, write_frame, Greeting, HostMessage, Opening, Outcome, Request,
-    RequestFrame, PROTOCOL_VERSION,
+    is_same_token, read_frame, write_frame, Greeting, HostMessage, Opening, RequestFrame,
+    PROTOCOL_VERSION,
 };
 use crate::terminal::pty_host::transport::{self, Listener, ServerStream};
 
@@ -87,84 +94,6 @@ pub(crate) fn run(instance_directory: PathBuf) {
     }
     remove_state_if_owned(&paths.state_file(), std::process::id());
     log.write("exited");
-}
-
-/// A host's own diagnostics, in `host.log` beside its state file: a host has no
-/// console anyone sees. Started empty on every host start, and written only on
-/// connection-level events, so it stays small.
-struct HostLog {
-    path: PathBuf,
-}
-
-impl HostLog {
-    fn start(path: PathBuf) -> Self {
-        if let Err(error) = std::fs::write(&path, "") {
-            eprintln!("[pty-host] cannot start {}: {error}", path.display());
-        }
-        Self { path }
-    }
-
-    fn write(&self, message: &str) {
-        use std::io::Write;
-        let line = format!("{} {message}\n", crate::util::now_milliseconds());
-        let appended = std::fs::OpenOptions::new()
-            .append(true)
-            .open(&self.path)
-            .and_then(|mut file| file.write_all(line.as_bytes()));
-        if let Err(error) = appended {
-            eprintln!("[pty-host] {message} (log unwritable: {error})");
-        }
-    }
-}
-
-/// Forwards session output to the attached app, if there is one. With none,
-/// output is not lost: the session's history keeps it for the next attach.
-#[derive(Default)]
-struct HostEvents {
-    client: Mutex<Option<mpsc::Sender<HostMessage>>>,
-}
-
-impl HostEvents {
-    fn attach(&self, sender: mpsc::Sender<HostMessage>) {
-        if let Ok(mut client) = self.client.lock() {
-            *client = Some(sender);
-        }
-    }
-
-    fn detach(&self) {
-        if let Ok(mut client) = self.client.lock() {
-            *client = None;
-        }
-    }
-
-    /// Hand `message` to the attached app, waiting while its queue is full.
-    /// Called only from session threads, never from an async task.
-    fn send(&self, message: HostMessage) {
-        let sender = self.client.lock().ok().and_then(|client| client.clone());
-        let Some(sender) = sender else {
-            return;
-        };
-        // A closed queue means the app just detached; the history has the chunk.
-        let _ = sender.blocking_send(message);
-    }
-}
-
-impl SessionEvents for HostEvents {
-    fn output(&self, owner: &str, id: &str, data: &str, sequence: u64) {
-        self.send(HostMessage::Output {
-            id: id.to_string(),
-            owner: owner.to_string(),
-            data: data.to_string(),
-            sequence,
-        });
-    }
-
-    fn exited(&self, owner: &str, id: &str) {
-        self.send(HostMessage::Exited {
-            id: id.to_string(),
-            owner: owner.to_string(),
-        });
-    }
 }
 
 /// Everything one running host shares between its connections.
@@ -431,64 +360,6 @@ where
             .write(&format!("the request worker failed: {error}"));
     }
     writing.abort();
-}
-
-fn answer_in_order(
-    registry: &Arc<SessionRegistry>,
-    mut queue: mpsc::Receiver<RequestFrame>,
-    outbound: &mpsc::Sender<HostMessage>,
-) {
-    while let Some(frame) = queue.blocking_recv() {
-        if outbound.blocking_send(answer(registry, frame)).is_err() {
-            return;
-        }
-    }
-}
-
-fn answer(registry: &Arc<SessionRegistry>, frame: RequestFrame) -> HostMessage {
-    HostMessage::Reply {
-        request_id: frame.request_id,
-        outcome: outcome_of(registry, frame.request),
-    }
-}
-
-/// Run one request against the engine. Blocking for the slow ones (see
-/// `Request::is_long_running`).
-fn outcome_of(registry: &Arc<SessionRegistry>, request: Request) -> Outcome {
-    let done = |()| Outcome::Done;
-    let result = match request {
-        Request::Spawn { id, owner, launch } => registry.spawn(&id, &owner, &launch).map(done),
-        Request::Write { owner, id, data } => registry.write(&owner, &id, &data).map(done),
-        Request::Resize {
-            owner,
-            id,
-            columns,
-            rows,
-        } => registry.resize(&owner, &id, columns, rows).map(done),
-        Request::Kill { owner, id } => registry.kill(&owner, &id).map(done),
-        Request::List { owner } => registry
-            .list(owner.as_deref())
-            .map(|sessions| Outcome::Sessions { sessions }),
-        Request::History { owner, id } => registry
-            .history(&owner, &id)
-            .map(|snapshot| Outcome::History { snapshot }),
-        Request::Transcript { owner, id } => registry
-            .transcript(&owner, &id)
-            .map(|text| Outcome::Transcript { text }),
-        Request::RootProcessId { owner, id } => registry
-            .root_process_id(&owner, &id)
-            .map(|process_id| Outcome::RootProcessId { process_id }),
-        Request::Transfer { from, to, ids } => registry.transfer(&from, &to, &ids).map(done),
-        Request::KillOwned { owner } => {
-            registry.kill_owned(&owner);
-            Ok(Outcome::Done)
-        }
-        Request::KillAll => {
-            registry.kill_all();
-            Ok(Outcome::Done)
-        }
-    };
-    result.unwrap_or_else(|error| Outcome::Failed { error })
 }
 
 #[cfg(test)]
