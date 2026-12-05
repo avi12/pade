@@ -1,6 +1,7 @@
 mod agents;
 pub mod pacing;
 mod platform;
+mod presence;
 mod terminal;
 #[cfg(test)]
 mod test_support;
@@ -148,6 +149,7 @@ pub fn run() {
             agents::conversation_watch::init(handle);
             update::init(handle);
             pacing::init(handle);
+            presence::init(handle);
             workspace::ide::bridge::init(handle);
             app.manage(platform::window::WindowProjects::default());
             app.manage(platform::discord::DiscordState::default());
@@ -272,6 +274,8 @@ pub fn run() {
             usage::limit_reset::limit_reset_claim,
             pacing::pacing_report,
             pacing::pacing_shadow_summary,
+            presence::presence_reading,
+            presence::presence_user_input,
             agents::naming::project_autoname,
             agents::naming::session_generate_name,
             agents::naming::session_naming_unavailable,

@@ -1,0 +1,155 @@
+//! Whether the person is at the computer, and how often they are at each hour of
+//! the week - what pacing's "work more while I'm here" reads.
+//!
+//! Windows decides who is present (the `user-presence` crate subscribes to its
+//! verdict and the session lock); `tracker` judges whether to believe it and
+//! `book` learns the hours. This file is the wiring: one tracker for the app,
+//! the file under the PADE data directory, and the two commands.
+
+mod book;
+mod tracker;
+
+use std::path::PathBuf;
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use serde::Deserialize;
+use tauri::{AppHandle, Manager, State};
+
+use crate::presence::tracker::{Memory, Moment, PresenceReading, Tracker};
+use crate::util::{pade_data_directory, read_json, since_unix_epoch, write_json_atomically};
+
+const PRESENCE_FILE_NAME: &str = "presence-hours.json";
+/// How often the time so far is added up and saved. Presence itself is never
+/// polled: its changes arrive as events.
+const SAVE_PERIOD: Duration = Duration::from_secs(60);
+const MILLISECONDS_PER_SECOND: f64 = 1000.0;
+
+/// The app's one tracker. The lock is only held for in-memory work.
+#[derive(Debug)]
+pub(crate) struct Presence(Mutex<Tracker>);
+
+impl Presence {
+    fn tracker(&self) -> MutexGuard<'_, Tracker> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// A reset time as a window states it, in milliseconds since the Unix epoch.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(try_from = "f64")]
+pub(crate) struct ResetTime(Duration);
+
+impl TryFrom<f64> for ResetTime {
+    type Error = std::time::TryFromFloatSecsError;
+
+    fn try_from(milliseconds: f64) -> Result<Self, Self::Error> {
+        Duration::try_from_secs_f64(milliseconds / MILLISECONDS_PER_SECOND).map(Self)
+    }
+}
+
+fn now() -> Moment {
+    Moment {
+        wall: since_unix_epoch(),
+        awake: user_presence::awake_time(),
+    }
+}
+
+/// Whether the person is here, and the share of the time until `until` they are
+/// expected to be - or why Windows' signal is not believed.
+#[tauri::command]
+pub(crate) fn presence_reading(until: ResetTime, presence: State<'_, Presence>) -> PresenceReading {
+    presence.tracker().reading(until.0, now())
+}
+
+/// The user typed or clicked in a PADE window.
+#[tauri::command]
+pub(crate) fn presence_user_input(presence: State<'_, Presence>) {
+    presence.tracker().note_input(now());
+}
+
+fn presence_file() -> Option<PathBuf> {
+    pade_data_directory().map(|directory| directory.join(PRESENCE_FILE_NAME))
+}
+
+/// What the last run learned; nothing while there is no file or it can't be
+/// read, which only means learning starts over.
+fn load() -> Memory {
+    presence_file()
+        .and_then(|path| read_json(&path))
+        .and_then(|value| serde_json::from_value(value).ok())
+        .unwrap_or_default()
+}
+
+fn save(memory: &Memory) -> std::io::Result<()> {
+    let Some(path) = presence_file() else {
+        return Err(std::io::Error::other("there is no PADE data directory"));
+    };
+    if let Some(directory) = path.parent() {
+        std::fs::create_dir_all(directory)?;
+    }
+
+    write_json_atomically(&path, memory)
+}
+
+fn watch(app: &AppHandle) {
+    let handle = app.clone();
+    let watched = user_presence::watch(move |signal| {
+        handle.state::<Presence>().tracker().signal(signal, now());
+    });
+    if let Err(error) = watched {
+        eprintln!("[pade] presence: Windows' signals are unavailable: {error:?}");
+        app.state::<Presence>().tracker().fail_registration();
+    }
+}
+
+async fn run(app: AppHandle) {
+    let watching = app.clone();
+    if let Err(error) = tauri::async_runtime::spawn_blocking(move || watch(&watching)).await {
+        eprintln!("[pade] presence: the watch task failed: {error}");
+    }
+
+    let mut saved = app.state::<Presence>().tracker().memory().clone();
+    let mut ticks = tokio::time::interval(SAVE_PERIOD);
+    ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        ticks.tick().await;
+        let memory = {
+            let presence = app.state::<Presence>();
+            let mut tracker = presence.tracker();
+            tracker.advance(now());
+            tracker.memory().clone()
+        };
+        let is_unchanged = memory == saved;
+        if is_unchanged {
+            continue;
+        }
+
+        let written =
+            tauri::async_runtime::spawn_blocking(move || save(&memory).map(|()| memory)).await;
+        match written {
+            Ok(Ok(memory)) => saved = memory,
+            Ok(Err(error)) => eprintln!("[pade] presence: could not save the hours: {error}"),
+            Err(error) => eprintln!("[pade] presence: the save task failed: {error}"),
+        }
+    }
+}
+
+/// Manage the tracker, with what the last run learned, and start watching.
+pub(crate) fn init(app: &AppHandle) {
+    app.manage(Presence(Mutex::new(Tracker::new(load()))));
+    tauri::async_runtime::spawn(run(app.clone()));
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::presence::ResetTime;
+    use std::time::Duration;
+
+    #[test]
+    fn a_reset_time_is_milliseconds_since_the_epoch() {
+        let reset: ResetTime = serde_json::from_str("1500").expect("a time");
+        assert_eq!(reset.0, Duration::from_millis(1500));
+        assert!(serde_json::from_str::<ResetTime>("-1").is_err());
+    }
+}

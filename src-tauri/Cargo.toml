@@ -21,6 +21,7 @@ members = [
   "process-job",
   "process-priority",
   "process-snapshot",
+  "user-presence",
   "webview-recovery"
 ]
 resolver = "2"
@@ -73,6 +74,9 @@ process-job = { path = "process-job" }
 # Task tracking's process-tree reads (see src/terminal/process_tree.rs): Toolhelp
 # and per-process command lines, unsafe FFI in its own member like the two above.
 process-snapshot = { path = "process-snapshot" }
+# Windows' own user presence and session lock (see src/presence.rs): unsafe
+# FFI, in its own member like the ones above.
+user-presence = { path = "user-presence" }
 # Whether PADE runs from its MSIX package (see src/platform/package.rs):
 # `GetCurrentPackageFullName` is unsafe FFI, in its own member like the above.
 package-identity = { path = "package-identity" }

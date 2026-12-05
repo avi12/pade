@@ -2840,6 +2840,7 @@ dependencies = [
  "toml 1.1.8+spec-1.1.0",
  "tungstenite",
  "ureq",
+ "user-presence",
  "uuid",
  "webview-recovery",
 ]
@@ -4983,6 +4984,13 @@ dependencies = [
  "regex",
  "serde",
  "url",
+]
+
+[[package]]
+name = "user-presence"
+version = "0.0.1"
+dependencies = [
+ "windows",
 ]
 
 [[package]]
