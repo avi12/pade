@@ -8,7 +8,7 @@ import {
   boardTally,
   changedFiles,
   elsewhereSessions,
-  isDashboardOpen,
+  isPageInFront,
   isSummaryDue,
   orderedWindows,
   parseBoardMessage,
@@ -178,25 +178,41 @@ describe("changedFiles", () => {
   });
 });
 
-describe("isDashboardOpen", () => {
-  it("counts the dashboard open only while it keeps announcing itself", () => {
+describe("isPageInFront", () => {
+  function page({ isHidden, isFocused }: { isHidden: boolean; isFocused: boolean }) {
+    return {
+      hidden: isHidden,
+      hasFocus: () => isFocused
+    };
+  }
+
+  it("counts a page on screen with the focus", () => {
     expect(
-      isDashboardOpen({
-        seenAt: NOW - MINUTE_MS,
-        now: NOW
-      })
+      isPageInFront(
+        page({
+          isHidden: false,
+          isFocused: true
+        })
+      )
     ).toBe(true);
+  });
+
+  it("counts out a hidden page and one without the focus", () => {
     expect(
-      isDashboardOpen({
-        seenAt: NOW - 5 * MINUTE_MS,
-        now: NOW
-      })
+      isPageInFront(
+        page({
+          isHidden: true,
+          isFocused: true
+        })
+      )
     ).toBe(false);
     expect(
-      isDashboardOpen({
-        seenAt: null,
-        now: NOW
-      })
+      isPageInFront(
+        page({
+          isHidden: false,
+          isFocused: false
+        })
+      )
     ).toBe(false);
   });
 });

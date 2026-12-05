@@ -4,15 +4,23 @@
 //! It reads the same rolling PTY transcript session naming reads, collapsed to
 //! its distinct lines, and asks Copilot first - the same copilot.com chat
 //! session naming uses (`copilot.rs`) - then the session's own agent CLI. The
-//! free Copilot allowance is 50 messages a day and an open dashboard
-//! re-summarizes every working session about every 30 seconds, so a busy day
-//! spends it; Copilot then stands aside until it resets and the agent CLI answers.
+//! free Copilot allowance is 50 messages a day, so nothing is asked unless the
+//! dashboard is the window in front (`ledger`); a spent allowance parks Copilot
+//! until it resets and the agent CLI answers.
+
+use std::sync::LazyLock;
 
 use crate::agents::boundary::AgentCommand;
 use crate::agents::naming::{first_agent_reply, readable_transcript, tail};
 use crate::agents::session_context::session_links;
+use crate::platform::window::foreground::is_dashboard_in_front;
 use crate::util::off_worker_or_default;
 use crate::util::validated::Identifier;
+use ledger::{Sources, SummaryLedger, SummaryReply};
+
+mod ledger;
+
+static LEDGER: LazyLock<SummaryLedger> = LazyLock::new(SummaryLedger::default);
 
 /// Below this much readable conversation there is nothing worth summarizing.
 const MINIMUM_SUMMARY_INPUT_LENGTH: usize = 80;
@@ -34,17 +42,22 @@ const LINE_MARKERS: &[&str] = &["### ", "## ", "# ", "- ", "* "];
 /// Summarize the session `id` from its recent transcript, driven by `agent` (its
 /// command). `conversation_id` is the conversation the session is pinned to:
 /// the web addresses its own logs show it worked with go to the model, so the
-/// summary can link whatever it mentions. `None` until there is enough
-/// conversation, or when no source answers. Only the window that owns the
+/// summary can link whatever it mentions. Deferred, with nothing read or spent,
+/// unless the dashboard is the window in front. Only the window that owns the
 /// session may ask.
 #[tauri::command]
 pub(crate) async fn session_summarize(
     window: tauri::WebviewWindow,
+    app: tauri::AppHandle,
     id: Identifier,
     agent: AgentCommand,
     conversation_id: Option<Identifier>,
     host: tauri::State<'_, crate::terminal::pty_host::client::HostClient>,
-) -> Result<Option<String>, String> {
+) -> Result<SummaryReply, String> {
+    if !is_dashboard_in_front(&app) {
+        return Ok(SummaryReply::Deferred);
+    }
+
     let transcript =
         crate::terminal::pty::transcript_of(&host, window.label(), id.as_str()).await?;
     Ok(off_worker_or_default(move || {
@@ -52,23 +65,30 @@ pub(crate) async fn session_summarize(
             .as_ref()
             .map(Identifier::as_str)
             .map_or_default(session_links);
-        session_summary(&transcript, agent.as_str(), &links)
+        let Some(prompt) = prompt_for(&transcript, &links) else {
+            return SummaryReply::Nothing;
+        };
+        let is_watched = || is_dashboard_in_front(&app);
+        LEDGER.ask(
+            id.as_str(),
+            &prompt,
+            &Sources {
+                is_watched: &is_watched,
+                copilot: &|prompt| crate::agents::copilot::run_chat_if(prompt, &is_watched),
+                agent: &|prompt| first_agent_reply(agent.as_str(), prompt, tidy_summary),
+                tidy: &tidy_summary,
+            },
+        )
     })
     .await)
 }
 
-fn session_summary(transcript: &str, agent: &str, links: &[String]) -> Option<String> {
+/// The prompt a session's transcript makes, `None` while there is too little
+/// conversation to summarize.
+fn prompt_for(transcript: &str, links: &[String]) -> Option<String> {
     let readable = readable_transcript(transcript);
     let is_too_little_input = readable.len() < MINIMUM_SUMMARY_INPUT_LENGTH;
-    if is_too_little_input {
-        return None;
-    }
-
-    let prompt = summary_prompt(&readable, links);
-    crate::agents::copilot::run_chat(&prompt)
-        .ok()
-        .and_then(|raw| tidy_summary(&raw))
-        .or_else(|| first_agent_reply(agent, &prompt, tidy_summary))
+    (!is_too_little_input).then(|| summary_prompt(&readable, links))
 }
 
 fn summary_prompt(transcript: &str, links: &[String]) -> String {

@@ -1,11 +1,11 @@
 // The dashboard window's side of the agents board (lib/dashboard/agent-board):
-// announce itself so every project window publishes (and starts summarizing),
-// and keep announcing while open. Following the windows' snapshots is the
+// announce itself so every project window publishes, and, only while the user
+// is in it, pulse so they summarize. Following the windows' snapshots is the
 // shared listener's job (lib/dashboard/boardWindows).
 
 import { onMount } from "svelte";
 
-import { BoardMessageKind, DASHBOARD_HEARTBEAT_MS } from "@/lib/dashboard/agent-board";
+import { BoardMessageKind, isPageInFront, SUMMARY_PULSE_MS } from "@/lib/dashboard/agent-board";
 import { createBoardWindows } from "@/lib/dashboard/boardWindows.svelte";
 
 export function createBoardReader() {
@@ -16,19 +16,12 @@ export function createBoardReader() {
   });
 
   onMount(() => {
-    const heartbeat = setInterval(
-      () => board.post({ kind: BoardMessageKind.enum.dashboardOpen }),
-      DASHBOARD_HEARTBEAT_MS
-    );
-    function leave() {
-      board.post({ kind: BoardMessageKind.enum.dashboardClosed });
-    }
-
-    addEventListener("pagehide", leave);
-    return () => {
-      clearInterval(heartbeat);
-      removeEventListener("pagehide", leave);
-    };
+    const pulse = setInterval(() => {
+      if (isPageInFront(document)) {
+        board.post({ kind: BoardMessageKind.enum.dashboardInFront });
+      }
+    }, SUMMARY_PULSE_MS);
+    return () => clearInterval(pulse);
   });
 
   return board;

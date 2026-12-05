@@ -13,10 +13,10 @@ import { z } from "@/lib/zod";
 
 export const BOARD_CHANNEL = "pade.agents-board";
 
-/** How often the open dashboard re-announces itself. */
-export const DASHBOARD_HEARTBEAT_MS = 60_000;
-/** A window counts the dashboard as open this long after its last announcement. */
-const DASHBOARD_PRESENCE_MS = DASHBOARD_HEARTBEAT_MS * 1.5;
+/** How often a dashboard the user is in says so, and so how often one summary
+ *  may be asked for in each window. Sampled rather than driven by focus events,
+ *  which fire in a flurry while a window is dragged. */
+export const SUMMARY_PULSE_MS = 5000;
 
 /** No summary is asked for sooner than this after the last one. */
 const MINIMUM_SUMMARY_GAP_MS = 30_000;
@@ -62,7 +62,7 @@ export type BoardWindow = z.infer<typeof BoardWindow>;
 
 export const BoardMessageKind = z.enum([
   "dashboardOpen",
-  "dashboardClosed",
+  "dashboardInFront",
   "rollCall",
   "window",
   "windowGone",
@@ -75,7 +75,8 @@ const BoardMessage = z.discriminatedUnion("kind", [
   // A project window that just opened asks the others what they run, for its
   // left rail - without counting as a watching dashboard (no summaries paid).
   z.object({ kind: z.literal(BoardMessageKind.enum.rollCall) }),
-  z.object({ kind: z.literal(BoardMessageKind.enum.dashboardClosed) }),
+  // The one message summaries are paid on.
+  z.object({ kind: z.literal(BoardMessageKind.enum.dashboardInFront) }),
   z.object({
     kind: z.literal(BoardMessageKind.enum.window),
     window: BoardWindow
@@ -364,9 +365,10 @@ export function changedFiles(events: readonly { path: string }[]) {
   };
 }
 
-/** Whether the dashboard announced itself recently enough to count as open. */
-export function isDashboardOpen({ seenAt, now }: { seenAt: number | null; now: number }) {
-  return seenAt !== null && now - seenAt < DASHBOARD_PRESENCE_MS;
+/** Whether the dashboard's page is on screen and has the keyboard focus - the
+ *  backend checks the window itself again before anything is spent. */
+export function isPageInFront(page: Pick<Document, "hidden" | "hasFocus">) {
+  return !page.hidden && page.hasFocus();
 }
 
 /** Whether an agent's summary should be refreshed now: never more often than

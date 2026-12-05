@@ -7,6 +7,7 @@
 //! a window that loads the app with the right query. New windows clone the main
 //! window's sizing/decorations so they feel identical.
 
+pub(crate) mod foreground;
 pub(crate) mod label;
 pub(crate) mod order;
 #[cfg(test)]

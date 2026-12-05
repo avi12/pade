@@ -682,8 +682,11 @@ writes.
   A chat is named once, then renamed only when what the person asks changes topic
   (decided locally from the Claude, Codex or Copilot log, spending nothing; the
   other agents keep their first name), or when ✦ is turned on by hand. A reply no name can be made of is not asked for again until then. Names keep any script.
-  Free allowance is 50 messages a day - an open dashboard can spend it within the
-  day, after which Copilot stands aside until the reset it reports (an hour when it reports none). A name is never asked of
+  Free allowance is 50 messages a day, so a summary is asked for only while the
+  dashboard is on screen and the window the user is in (never minimized, behind
+  another window or another app): one at a time, the stalest due session first,
+  never twice about an unchanged transcript, and an unusable reply is not retried
+  until the transcript changes. Once the allowance is spent Copilot stands aside until the reset it reports (an hour when it reports none). A name is never asked of
   anything else, and with the allowance spent every AI-named session shows its
   agent's name and AI naming is switched off and unclickable until it returns, when each switch comes back as it was; on a Copilot failure the dashboard's summary alone falls back
   to a different LLM: every installed agent CLI with a headless mode,

@@ -2,22 +2,17 @@
 // publish a snapshot of this window's agents whenever any of it changes, answer
 // a dashboard that just opened or a window asking for a roll call (its left
 // rail shows every window's sessions), bring a session's tab forward when the
-// dashboard or another window's rail asks, and - only while a dashboard is open
-// - keep each agent's AI summary fresh. Summaries cost a model call, so no one
-// pays for them unwatched.
+// dashboard or another window's rail asks, and - on each pulse of a dashboard
+// the user is in - keep each agent's AI summary fresh. Summaries cost a model
+// call, so no one pays for them unwatched.
 
 import { onDestroy, onMount } from "svelte";
-import { SvelteMap, SvelteSet } from "svelte/reactivity";
+import { SvelteMap } from "svelte/reactivity";
 
-import {
-  BOARD_CHANNEL,
-  BoardMessageKind,
-  changedFiles,
-  isDashboardOpen,
-  isSummaryDue,
-  parseBoardMessage
-} from "@/lib/dashboard/agent-board";
+import { BOARD_CHANNEL, BoardMessageKind, changedFiles, parseBoardMessage } from "@/lib/dashboard/agent-board";
 import type { BoardMessage } from "@/lib/dashboard/agent-board";
+import { createSummaryQueue } from "@/lib/dashboard/summary-queue";
+import type { SessionSummary } from "@/lib/dashboard/summary-queue";
 import { Command, sendMessage } from "@/lib/ipc/messaging";
 import { windowLabel } from "@/lib/ipc/platform";
 import { modelLabel } from "@/lib/model/model-label";
@@ -29,9 +24,6 @@ import { sessionStatus } from "@/lib/stores/session/sessions.svelte";
 import { feedStore } from "@/lib/stores/workspace/change-feed/feed.svelte";
 import type { AgentSession, SessionStatus } from "@/lib/types/agent";
 
-/** How often a working agent's summary is reconsidered while the dashboard is
- *  open - the status changes that matter most re-check at once. */
-const SUMMARY_CHECK_MS = 30_000;
 /** A session not summarized yet. */
 const NO_SUMMARY = {
   text: null,
@@ -57,23 +49,23 @@ export function publishToBoard({
       at: number;
     }
   >();
-  const summaries = new SvelteMap<
-    string,
-    {
-      text: string;
-      at: number;
-    }
-  >();
-  const summarizing = new SvelteSet<string>();
-  let dashboardSeenAt = $state<number | null>(null);
-  let now = $state(Date.now());
+  const summaries = new SvelteMap<string, SessionSummary>();
+  const summaryQueue = createSummaryQueue({
+    summaries,
+    request: (session: AgentSession) =>
+      sendMessage(Command.SESSION_SUMMARIZE, {
+        id: session.id,
+        agent: session.agent.command,
+        conversationId: session.conversationId ?? null
+      })
+  });
 
   function post(message: BoardMessage) {
     channel.postMessage(message);
   }
 
   function statusSinceOf(id: string) {
-    return statusSince.get(id)?.at ?? now;
+    return statusSince.get(id)?.at ?? Date.now();
   }
 
   function boardAgent(session: AgentSession) {
@@ -139,53 +131,6 @@ export function publishToBoard({
 
   $effect(publish);
 
-  async function summarize(session: AgentSession) {
-    summarizing.add(session.id);
-    try {
-      const text = await sendMessage(Command.SESSION_SUMMARIZE, {
-        id: session.id,
-        agent: session.agent.command,
-        conversationId: session.conversationId ?? null
-      });
-      if (text !== null) {
-        summaries.set(session.id, {
-          text,
-          at: Date.now()
-        });
-      }
-    } catch (error) {
-      console.warn("pade: could not summarize a session for the dashboard", error);
-    } finally {
-      summarizing.delete(session.id);
-    }
-  }
-
-  function isSessionSummaryDue(session: AgentSession) {
-    return (
-      !summarizing.has(session.id) &&
-      isSummaryDue({
-        status: sessionStatus(session.id),
-        statusSince: statusSinceOf(session.id),
-        summarizedAt: summaries.get(session.id)?.at ?? null,
-        now
-      })
-    );
-  }
-
-  $effect(() => {
-    const isWatched = isDashboardOpen({
-      seenAt: dashboardSeenAt,
-      now
-    });
-    if (!isWatched) {
-      return;
-    }
-
-    for (const session of windowSessions.sessions.filter(isSessionSummaryDue)) {
-      void summarize(session);
-    }
-  });
-
   /** Bring a session's tab forward - into the active pane when it is already
    *  on screen in a split, else on its own. */
   function focusSession({ target, sessionId }: { target: string; sessionId: string }) {
@@ -200,20 +145,25 @@ export function publishToBoard({
     }
   }
 
+  async function summarizeStalest() {
+    await summaryQueue.pulse({
+      sessions: windowSessions.sessions,
+      statusOf: session => ({
+        status: sessionStatus(session.id),
+        statusSince: statusSinceOf(session.id)
+      }),
+      now: Date.now()
+    });
+  }
+
   // What each payload-free board signal does here.
-  const signalReceivers: Partial<Record<BoardMessageKind, () => void>> = {
-    [BoardMessageKind.enum.dashboardOpen]() {
-      dashboardSeenAt = Date.now();
-      now = dashboardSeenAt;
-      publish();
-    },
+  const signalReceivers: Partial<Record<BoardMessageKind, () => unknown>> = {
+    [BoardMessageKind.enum.dashboardOpen]: publish,
     [BoardMessageKind.enum.rollCall]: publish,
-    [BoardMessageKind.enum.dashboardClosed]() {
-      dashboardSeenAt = null;
-    }
+    [BoardMessageKind.enum.dashboardInFront]: summarizeStalest
   };
 
-  function receive(message: BoardMessage) {
+  async function receive(message: BoardMessage) {
     if (message.kind === BoardMessageKind.enum.focus) {
       focusSession({
         target: message.label,
@@ -222,18 +172,16 @@ export function publishToBoard({
       return;
     }
 
-    signalReceivers[message.kind]?.();
+    await signalReceivers[message.kind]?.();
   }
 
   onMount(() => {
-    const clock = setInterval(() => (now = Date.now()), SUMMARY_CHECK_MS);
-    channel.onmessage = event => {
+    channel.onmessage = async event => {
       const parsed = parseBoardMessage(event.data);
       if (parsed.success) {
-        receive(parsed.data);
+        await receive(parsed.data);
       }
     };
-    return () => clearInterval(clock);
   });
 
   // The page is going away (closed, reloaded): take this window off the board.

@@ -33,6 +33,21 @@ const SessionName = z.discriminatedUnion("kind", [
 
 type SessionName = z.infer<typeof SessionName>;
 
+export const SummaryReplyKind = z.enum(["written", "nothing", "deferred"]);
+
+/** What asking for a session's summary came to: the summary, nothing to say,
+ *  or not looked at (no watched dashboard, or another summary being written). */
+const SummaryReply = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal(SummaryReplyKind.enum.written),
+    text: z.string()
+  }),
+  z.object({ kind: z.literal(SummaryReplyKind.enum.nothing) }),
+  z.object({ kind: z.literal(SummaryReplyKind.enum.deferred) })
+]);
+
+export type SummaryReply = z.infer<typeof SummaryReply>;
+
 /** Copilot's free chats being waited out; `returnsAt` (epoch ms) only when
  *  Copilot itself said when they come back. */
 const NamingPause = z.object({ returnsAt: z.number().nullable() });
@@ -180,14 +195,15 @@ export interface AgentCommandProtocol {
    *  there is none. */
   [AGENT_COMMANDS.SESSION_NAMING_PAUSE]: () => NamingPause | null;
   /** A sentence or two on what the session has done and is doing now, from its
-   *  transcript, for the agents dashboard (null until there's enough). */
+   *  transcript, for the agents dashboard. Spends nothing unless the dashboard
+   *  is the window in front. */
   [AGENT_COMMANDS.SESSION_SUMMARIZE]: (data: {
     id: string;
     agent: string;
     /** The conversation the session is pinned to, whose own log may tie it
      *  to a pull request the summary then links. */
     conversationId: string | null;
-  }) => string | null;
+  }) => SummaryReply;
   /** What the person asked the conversation lately, oldest first, from the
    *  agent's own log (null when there is none to read). */
   [AGENT_COMMANDS.SESSION_USER_PROMPTS]: (data: { command: string; conversationId: string }) => UserPrompt[] | null;
@@ -214,7 +230,7 @@ export const AGENT_RESPONSE_SCHEMAS = {
   [AGENT_COMMANDS.PROJECT_AUTONAME]: z.string().nullable(),
   [AGENT_COMMANDS.SESSION_GENERATE_NAME]: SessionName.nullable(),
   [AGENT_COMMANDS.SESSION_NAMING_PAUSE]: NamingPause.nullable(),
-  [AGENT_COMMANDS.SESSION_SUMMARIZE]: z.string().nullable(),
+  [AGENT_COMMANDS.SESSION_SUMMARIZE]: SummaryReply,
   [AGENT_COMMANDS.SESSION_USER_PROMPTS]: z.array(UserPrompt).nullable()
 } satisfies { [Key in keyof AgentCommandProtocol]: z.ZodType<ReturnType<AgentCommandProtocol[Key]>> };
 
