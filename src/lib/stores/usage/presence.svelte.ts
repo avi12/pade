@@ -5,9 +5,11 @@ import { SvelteMap, SvelteSet } from "svelte/reactivity";
 
 import { Command, sendMessage } from "@/lib/ipc/messaging";
 import { prefs } from "@/lib/settings/settings.svelte";
+import { dropSpacing, planSpacing, withSpacing } from "@/lib/stores/usage/event-spacing-plans";
 import type { PresenceReading } from "@/lib/types/presence";
 import type { AccountUsage } from "@/lib/types/usage";
 import { usageResetTime } from "@/lib/usage/groups/reset-time";
+import { spacedEventOf } from "@/lib/usage/pacing/engine/event-spacing";
 import { maySpendOf } from "@/lib/usage/pacing/engine/usage-pace";
 import type { RateOf } from "@/lib/usage/pacing/engine/usage-pace";
 import {
@@ -51,17 +53,37 @@ export function presenceReadingOf({ accountKey, windowKey }: { accountKey: strin
   );
 }
 
+/** The event to spread this account's work over, by its weekly windows'
+ *  readings - presence is the same for all of them. */
+function spacedEvent({ accountKey, account }: { accountKey: string; account: AccountUsage }) {
+  for (const window of account.windows) {
+    const event = spacedEventOf(
+      presenceReadingOf({
+        accountKey,
+        windowKey: window.key
+      })
+    );
+    if (event !== null) {
+      return event;
+    }
+  }
+
+  return null;
+}
+
 /** Ask where the user is for each weekly window of a reading. A failed ask
  *  leaves no reading, so pacing runs as usual. */
 export async function refreshPresence({ agent, account }: { agent: string; account: AccountUsage }) {
-  if (!prefs.workMoreWhileAway) {
-    return;
-  }
-
   const accountKey = usageAccountKey({
     agent,
     account
   });
+  if (!prefs.workMoreWhileAway) {
+    // No line outlives the switch, to be found again with time spent against it.
+    dropSpacing(accountKey);
+    return;
+  }
+
   for (const window of account.windows) {
     const until = usageResetTime(window.resetsAt);
     const isUnboostable = window.kind !== "weekly" || !Number.isFinite(until);
@@ -79,6 +101,15 @@ export async function refreshPresence({ agent, account }: { agent: string; accou
         fallback: null
       })
     );
+  }
+
+  const isEventOver =
+    spacedEvent({
+      accountKey,
+      account
+    }) === null;
+  if (isEventOver) {
+    dropSpacing(accountKey);
   }
 }
 
@@ -154,7 +185,34 @@ export function judgeBoostFit({
   }
 }
 
-/** `account` as pacing should spread it, the boost on its weekly windows. */
+/** Draw the lines for an event the user is away in, once a pace is measured. */
+export function planEventSpacing({
+  accountKey,
+  account,
+  rateOf
+}: {
+  accountKey: string;
+  account: AccountUsage;
+  rateOf: RateOf;
+}) {
+  const event = prefs.workMoreWhileAway
+    ? spacedEvent({
+        accountKey,
+        account
+      })
+    : null;
+  if (event !== null) {
+    planSpacing({
+      accountKey,
+      account,
+      event,
+      rateOf
+    });
+  }
+}
+
+/** `account` as pacing should spread it: the boost on its weekly windows, and
+ *  the line of an event under way on each window it was drawn for. */
 export function boostedByPresence({ agent, account }: { agent: string; account: AccountUsage }) {
   if (!prefs.workMoreWhileAway) {
     return account;
@@ -164,7 +222,7 @@ export function boostedByPresence({ agent, account }: { agent: string; account: 
     agent,
     account
   });
-  return withPresenceBoost({
+  const boosted = withPresenceBoost({
     account,
     boostPercentage: presenceBoostPercentage(),
     readingOf: windowKey =>
@@ -178,6 +236,17 @@ export function boostedByPresence({ agent, account }: { agent: string; account: 
             windowKey
           })
   });
+  const event = spacedEvent({
+    accountKey,
+    account
+  });
+  return event === null
+    ? boosted
+    : withSpacing({
+        accountKey,
+        account: boosted,
+        event
+      });
 }
 
 async function sendUserInput() {

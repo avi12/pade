@@ -65,7 +65,8 @@
         rate: paceRateOf(window),
         now: Date.now()
       }),
-      isTooHigh: isBoostTooFast(window)
+      isTooHigh: isBoostTooFast(window),
+      spreadUntil: account?.windows.find(each => each.spacing !== undefined)?.spacing?.eventEnd ?? null
     });
   });
 

@@ -17,6 +17,10 @@
 // once rationed, and never so fast that what is left of the budget would be
 // gone within one payout time.
 //
+// While the user is away in a long enough calendar event, a window carries a
+// spacing plan (`event-spacing`): its may spend is then never more than the
+// plan's line allows, and no rest runs past the plan's end.
+//
 // The budget is the whole of a session window, but the weekly one keeps a
 // headroom spare: its even spend climbs to the user's weekly target (90% unless
 // chosen, `target/weekly-target`) by the reset, not 100%. A weekly window given
@@ -47,8 +51,10 @@
 // money, which is exactly what pacing is there to save.
 
 import { PacedWindowKind } from "@/lib/types/pacing";
+import type { SpacingPlan } from "@/lib/types/spacing";
 import type { AccountUsage, UsageWindow, UsageWindowKind } from "@/lib/types/usage";
 import { usageResetTime } from "@/lib/usage/groups/reset-time";
+import { isAheadOfLine, spacedRate } from "@/lib/usage/pacing/engine/event-spacing";
 import {
   fitsToReset,
   isHeadroomReleased,
@@ -337,7 +343,8 @@ function pacedWindow({ window, now }: { window: UsageWindow; now: number }) {
         resetAt,
         budget: window.budget ?? PACED_BUDGET_PERCENTAGE[kind],
         // Presence only ever moves a weekly window (`presence/presence-boost`).
-        multiplier: kind === PacedWindowKind.enum.weekly ? (window.presenceMultiplier ?? 1) : 1
+        multiplier: kind === PacedWindowKind.enum.weekly ? (window.presenceMultiplier ?? 1) : 1,
+        spacing: window.spacing
       }
     : null;
 }
@@ -365,7 +372,7 @@ function isRationedBudget({ kind, budget }: Pick<PacedWindow, "kind" | "budget">
 
 /** What a window lets its account spend at `at`, in percent per millisecond,
  *  with `used` spent by then at a pace of `rate` (see the top of this file). */
-function maySpendAt({ paced, used, rate, at }: { paced: PacedWindow; used: number; rate: number; at: number }) {
+function unspacedMaySpendAt({ paced, used, rate, at }: { paced: PacedWindow; used: number; rate: number; at: number }) {
   const length = WINDOW_MS[paced.kind];
   const { budget } = paced;
   const left = paced.resetAt - at;
@@ -405,13 +412,96 @@ function maySpendAt({ paced, used, rate, at }: { paced: PacedWindow; used: numbe
   return Math.min(maySpend * multiplier, Math.max(maySpend, ceiling));
 }
 
+/** The same, held under the line of a spacing plan while the spend is ahead of
+ *  it: no burst allowance front-loads an event. */
+function maySpendAt(check: { paced: PacedWindow; used: number; rate: number; at: number }) {
+  const maySpend = unspacedMaySpendAt(check);
+  const { spacing } = check.paced;
+  const isHeldToLine =
+    spacing !== undefined &&
+    check.at < spacing.endsAt &&
+    isAheadOfLine({
+      plan: spacing,
+      used: check.used,
+      at: check.at
+    });
+  return isHeldToLine
+    ? Math.min(
+        maySpend,
+        spacedRate({
+          plan: spacing,
+          used: check.used,
+          at: check.at
+        })
+      )
+    : maySpend;
+}
+
+/** The line to spend a window along from `now` over the event ending at
+ *  `eventEnd`: what it may spend now, kept up over the event and bounded by
+ *  its budget; a session window's share of what it has left, spread evenly to
+ *  its reset, since its allowance is all burst. Null when the window isn't
+ *  paced or is in its last stretch, where it lands on its limit as ever. */
+export function spacingPlanOf({
+  window,
+  rate,
+  eventEnd,
+  now
+}: {
+  window: UsageWindow;
+  rate: number;
+  eventEnd: number;
+  now: number;
+}) {
+  const paced = pacedWindow({
+    window: {
+      ...window,
+      spacing: undefined
+    },
+    now
+  });
+  const isUnspaced =
+    paced === null ||
+    eventEnd <= now ||
+    isFinalStretch({
+      paced,
+      rate,
+      now
+    });
+  if (isUnspaced) {
+    return null;
+  }
+
+  const endsAt = Math.min(eventEnd, paced.resetAt);
+  const span = endsAt - now;
+  const unspent = Math.max(0, paced.budget - window.utilization);
+  const atTodaysPace =
+    unspacedMaySpendAt({
+      paced,
+      used: window.utilization,
+      rate,
+      at: now
+    }) * span;
+  const evenShare = (unspent * span) / (paced.resetAt - now);
+  const isSessionWindow = paced.kind === PacedWindowKind.enum.session;
+  return {
+    eventEnd,
+    plannedAt: now,
+    endsAt,
+    usedAtPlan: window.utilization,
+    amount: Math.min(unspent, isSessionWindow ? evenShare : atTodaysPace),
+    resetsAt: window.resetsAt
+  } satisfies SpacingPlan;
+}
+
 /** What a window lets its account spend now, presence aside, in percent per
  *  millisecond - null once it paces no one. */
 export function maySpendOf({ window, rate, now }: { window: UsageWindow; rate: number; now: number }) {
   const paced = pacedWindow({
     window: {
       ...window,
-      presenceMultiplier: undefined
+      presenceMultiplier: undefined,
+      spacing: undefined
     },
     now
   });
@@ -446,7 +536,10 @@ function barred(bar: BoostBar) {
  *  stretch by time is known. */
 export function presenceEffect({ window, rate, now }: { window: UsageWindow; rate: number | null; now: number }) {
   const paced = pacedWindow({
-    window,
+    window: {
+      ...window,
+      spacing: undefined
+    },
     now
   });
   const isLastStretch =
@@ -631,12 +724,16 @@ export function assessPace({
         window,
         rate,
         keep,
-        readyAt: readyTime({
-          paced,
-          window,
-          rate,
-          now
-        }),
+        // Nothing rests past the end of an event it is spread over.
+        readyAt: Math.min(
+          readyTime({
+            paced,
+            window,
+            rate,
+            now
+          }),
+          paced.spacing?.endsAt ?? paced.resetAt
+        ),
         continueAt: paced.resetAt
       };
     }

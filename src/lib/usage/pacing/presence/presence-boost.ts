@@ -12,6 +12,7 @@
 import type { PresenceReading } from "@/lib/types/presence";
 import { PresenceDistrust, PresenceSignal } from "@/lib/types/presence";
 import type { AccountUsage } from "@/lib/types/usage";
+import { spokenTime } from "@/lib/usage/pacing/engine/pacing-policy";
 import { BoostBar } from "@/lib/usage/pacing/engine/usage-pace";
 import type { presenceEffect } from "@/lib/usage/pacing/engine/usage-pace";
 import { formatPercent } from "@/lib/util/format";
@@ -123,13 +124,24 @@ const BARRED_REASONS: Record<BoostBar, string> = {
 export function presenceStatus({
   reading,
   effect,
-  isTooHigh = false
+  isTooHigh = false,
+  spreadUntil = null
 }: {
   reading: PresenceReading | null;
   /** What the multiplier does to the weekly window (`presenceEffect`). */
   effect: ReturnType<typeof presenceEffect> | null;
   isTooHigh?: boolean;
+  /** The end of the event work is being spread over. */
+  spreadUntil?: number | null;
 }) {
+  if (spreadUntil !== null) {
+    const time = spokenTime({
+      time: spreadUntil,
+      now: Date.now()
+    });
+    return `Spreading work over your event until ${time}`;
+  }
+
   if (reading === null || effect === null) {
     return "No weekly limit read yet";
   }
