@@ -2817,7 +2817,7 @@ dependencies = [
 
 [[package]]
 name = "pade"
-version = "0.26.12"
+version = "0.26.13"
 dependencies = [
  "notify",
  "package-identity",
