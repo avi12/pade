@@ -4,6 +4,7 @@
   "entry": [
     "scripts/pacing-fixtures.ts",
     "scripts/check-file-size.mjs",
+    "scripts/prune-builds.mjs",
     "src/panels/ConfigPanel.svelte",
     "src/panels/TasksPanel.svelte",
     "src/panels/Terminal.svelte",
