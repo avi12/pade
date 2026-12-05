@@ -185,6 +185,7 @@ pub fn run() {
             workspace::ide::kinds::ide_kind_options,
             workspace::ide::kinds::ide_kinds,
             workspace::ide::kinds::ide_project_kinds,
+            workspace::project_icon::project_icons,
             workspace::ide::languages::ide_project_languages,
             workspace::ide::bridge::ide_bridge_publish,
             workspace::ide::bridge::ide_bridge_withdraw,

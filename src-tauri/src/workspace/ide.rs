@@ -12,7 +12,7 @@ pub(crate) mod kinds;
 pub(crate) mod languages;
 mod project_registry;
 pub(crate) mod suggest;
-pub(crate) use languages::{note_working_tree_change, project_key};
+pub(crate) use languages::{census_stamp, note_working_tree_change, project_key, CensusStamp};
 pub(crate) mod bridge;
 pub(crate) mod open;
 #[cfg(test)]

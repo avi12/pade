@@ -55,6 +55,7 @@ pub(crate) mod glob;
 pub(crate) mod ide;
 pub(crate) mod mcp;
 pub(crate) mod members;
+pub(crate) mod project_icon;
 pub(crate) mod provision;
 pub(crate) mod refs;
 mod settings_sync;

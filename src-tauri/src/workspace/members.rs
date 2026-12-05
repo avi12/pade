@@ -48,7 +48,7 @@ pub(crate) enum Ecosystem {
 /// Manifest filename → the ecosystem it confirms. Order is priority when one
 /// directory holds several manifests (a JS app with a `Cargo.toml` sidecar
 /// reads its name from `package.json`).
-const MANIFESTS: &[(&str, Ecosystem)] = &[
+pub(crate) const MANIFESTS: &[(&str, Ecosystem)] = &[
     ("package.json", Ecosystem::JavaScript),
     ("Cargo.toml", Ecosystem::Rust),
     ("go.mod", Ecosystem::Golang),

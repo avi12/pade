@@ -55,7 +55,7 @@ pub(crate) async fn ide_project_languages(
 /// when a watch reports an edit or a new file - a change the index never sees.
 /// A count is served only while both still match.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct CensusStamp {
+pub(crate) struct CensusStamp {
     index_modified: std::time::SystemTime,
     working_tree_generation: u64,
 }
@@ -114,6 +114,15 @@ pub(super) fn index_modified(project: &std::path::Path) -> Option<std::time::Sys
         .max()
 }
 
+/// The stamp a per-project answer is cached against, or `None` outside a git
+/// checkout, where nothing says whether an old answer still holds.
+pub(crate) fn census_stamp(project: &std::path::Path) -> Option<CensusStamp> {
+    index_modified(project).map(|index_modified| CensusStamp {
+        index_modified,
+        working_tree_generation: working_tree_generation(&project_key(project)),
+    })
+}
+
 /// A project's language shares, counted again only when its git index moved or
 /// a watch reported a working-tree change since the last count - so re-checking
 /// every row each time the switcher opens costs one `stat` (plus two map
@@ -123,10 +132,7 @@ pub(super) fn index_modified(project: &std::path::Path) -> Option<std::time::Sys
 pub(super) fn cached_language_shares(path: &str) -> Vec<LanguageShare> {
     let project = std::path::Path::new(path);
     let key = project_key(project);
-    let stamp = index_modified(project).map(|index_modified| CensusStamp {
-        index_modified,
-        working_tree_generation: working_tree_generation(&key),
-    });
+    let stamp = census_stamp(project);
     let cached = stamp.and_then(|stamp| {
         let cache = LANGUAGE_CACHE.lock().ok()?;
         let (counted_against, shares) = cache.get(&key)?;

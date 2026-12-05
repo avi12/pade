@@ -54,7 +54,7 @@ pub(crate) fn image_mime_type(path: &Path) -> Option<&'static str> {
 
 /// A `data:<mime>;base64,<bytes>` URL - the one shape every inline media preview
 /// hands the frontend, so it renders with a plain `src` and no asset protocol.
-fn data_url(mime: &str, bytes: &[u8]) -> String {
+pub(crate) fn data_url(mime: &str, bytes: &[u8]) -> String {
     format!("data:{mime};base64,{}", base64_encode(bytes))
 }
 
