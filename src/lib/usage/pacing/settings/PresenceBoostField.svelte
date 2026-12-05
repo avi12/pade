@@ -11,8 +11,10 @@
   } from "@/lib/stores/usage/presence.svelte";
   import PercentSlider from "@/lib/ui/controls/PercentSlider.svelte";
   import Segmented from "@/lib/ui/controls/Segmented.svelte";
+  import { usageResetTime } from "@/lib/usage/groups/reset-time";
   import { presenceEffect } from "@/lib/usage/pacing/engine/usage-pace";
   import {
+    absenceStatus,
     MAXIMUM_PRESENCE_BOOST_PERCENTAGE,
     MINIMUM_PRESENCE_BOOST_PERCENTAGE,
     PresenceBoostPercentage,
@@ -66,7 +68,11 @@
         now: Date.now()
       }),
       isTooHigh: isBoostTooFast(window),
-      spreadUntil: account?.windows.find(each => each.spacing !== undefined)?.spacing?.eventEnd ?? null
+      absence: absenceStatus({
+        plan: weekly.absences,
+        resetAt: usageResetTime(weekly.resetsAt),
+        now: Date.now()
+      })
     });
   });
 

@@ -53,6 +53,25 @@ impl BusyTimes {
         self.0.iter().copied().find(|interval| interval.end > time)
     }
 
+    /// The stretches at least `shortest` long, and the rest.
+    pub(crate) fn split_by_length(&self, shortest: Duration) -> (Self, Self) {
+        let (long, short) = self
+            .0
+            .iter()
+            .copied()
+            .partition(|interval| interval.end.saturating_sub(interval.start) >= shortest);
+        (Self(long), Self(short))
+    }
+
+    /// Whole stretches that reach into the time from `from` to `until`.
+    pub(crate) fn between(&self, from: Duration, until: Duration) -> Vec<BusyInterval> {
+        self.0
+            .iter()
+            .copied()
+            .filter(|interval| interval.end > from && interval.start < until)
+            .collect()
+    }
+
     /// The first start or end of a stretch after `time`.
     pub(crate) fn boundary_after(&self, time: Duration) -> Option<Duration> {
         self.0

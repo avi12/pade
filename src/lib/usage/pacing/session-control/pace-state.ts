@@ -2,6 +2,7 @@
 
 import { PacedWindowKind } from "@/lib/types/pacing";
 import type { AccountUsage } from "@/lib/types/usage";
+import { confidenceAt } from "@/lib/usage/pacing/engine/absence-plan";
 import { PacePhase } from "@/lib/usage/pacing/shadow-report/pacing-report";
 import { z } from "@/lib/zod";
 
@@ -36,20 +37,21 @@ const PaceState = z.object({
   isHeld: z.boolean().default(false),
   /** Pacing ended the main turn, so it is owed a carry-on afterwards. */
   isInterrupted: z.boolean().default(false),
-  /** Set on a rest planned along an event's line: its end. Once that line
-   *  is gone the session goes on at once. */
-  spacedUntil: z.number().nullable().default(null)
+  /** A rest planned while an absence was foretold: once none is, the user
+   *  back or the forecast changed, the session goes on at once. */
+  isAbsenceRest: z.boolean().default(false)
 });
 export type PaceState = z.infer<typeof PaceState>;
 
 export const PacedSessions = z.record(z.string(), PaceState);
 
-/** Whether the line a rest was planned along still stands. True for a rest
- *  planned along none, and while there is no reading to tell. */
-export function isStillSpaced({ account, spacedUntil }: { account: AccountUsage | null; spacedUntil: number | null }) {
-  if (spacedUntil === null || account === null) {
-    return true;
-  }
-
-  return account.windows.some(window => window.spacing?.endsAt === spacedUntil);
+/** Whether any window has the user foretold away at `now`. */
+export function isForetoldAway({ account, now }: { account: AccountUsage; now: number }) {
+  return account.windows.some(
+    window =>
+      confidenceAt({
+        plan: window.absences,
+        at: now
+      }) > 0
+  );
 }

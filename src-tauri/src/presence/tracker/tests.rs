@@ -30,35 +30,22 @@ fn watching(signal: PresenceSignal) -> Tracker {
 }
 
 fn read(tracker: &mut Tracker, elapsed: Duration) -> PresenceReading {
-    tracker.reading(START + elapsed + HOUR, moment(elapsed))
+    tracker.reading(START + elapsed + HOUR, HOUR, moment(elapsed))
 }
 
 fn reason_at(tracker: &mut Tracker, elapsed: Duration) -> Option<Distrust> {
-    match read(tracker, elapsed) {
-        PresenceReading::Fallback { reason } => Some(reason),
-        PresenceReading::Trusted { .. } => None,
-    }
+    read(tracker, elapsed).distrust
 }
 
 fn is_present_at(tracker: &mut Tracker, elapsed: Duration) -> Option<bool> {
-    match read(tracker, elapsed) {
-        PresenceReading::Trusted { is_present, .. } => Some(is_present),
-        PresenceReading::Fallback { .. } => None,
-    }
+    read(tracker, elapsed).is_present
 }
 
 /// What the book expects of the hour the test started in, a week on.
 fn learned_share(tracker: &Tracker) -> f64 {
-    let from = START + WEEK;
-    let events = Events {
-        busy: &BusyTimes::default(),
-        present_share: 0.0,
-    };
-    tracker
-        .memory
-        .book
-        .expected_share(from, from + HOUR, events)
-        .get()
+    let hour = by_hour(START + WEEK, HOUR).next().expect("an hour").0;
+    let away = tracker.memory.book.away(hour);
+    1.0 - away.learned - away.assumed
 }
 
 fn unlearned_share() -> f64 {

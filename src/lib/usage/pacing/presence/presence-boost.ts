@@ -4,14 +4,19 @@
 //
 //     multiplier = (1 + boost * away now) / (1 + boost * away share still ahead)
 //
-// Over the rest of the window it averages out to 1, so the weekly total and
-// target stay as they are. Windows' verdict on presence and the learned share of
-// each hour of the week come from the backend (src-tauri/src/presence); while it
-// doesn't believe the signal, the multiplier is 1 and pacing runs as usual.
+// This answers idle nobody foresaw. What is foretold ahead is
+// `engine/absence-plan`'s: the share here counts only what is still assumed, and
+// a foretold moment takes the boost only as far as it is doubted. The weekly
+// total and target stay as they are either way. The verdict, the share and the
+// forecast come from the backend (src-tauri/src/presence); while nothing says
+// whether the user is here, the multiplier is 1.
 
+import { AbsenceSource } from "@/lib/types/absence";
+import type { Absence, AbsencePlan } from "@/lib/types/absence";
 import type { PresenceReading } from "@/lib/types/presence";
-import { PresenceDistrust, PresenceSignal } from "@/lib/types/presence";
+import { PresenceDistrust } from "@/lib/types/presence";
 import type { AccountUsage } from "@/lib/types/usage";
+import { paceShare } from "@/lib/usage/pacing/engine/absence-plan";
 import { spokenTime } from "@/lib/usage/pacing/engine/pacing-policy";
 import { BoostBar } from "@/lib/usage/pacing/engine/usage-pace";
 import type { presenceEffect } from "@/lib/usage/pacing/engine/usage-pace";
@@ -44,15 +49,97 @@ export function presenceMultiplier({
   reading: PresenceReading | null;
   boostPercentage: number;
 }) {
-  if (reading?.signal !== PresenceSignal.enum.trusted) {
+  const isUnknown = reading === null || reading.isPresent === null;
+  if (isUnknown) {
     return 1;
   }
 
   const boost = boostPercentage / FULL_PERCENTAGE;
   const awayNow = reading.isPresent ? 0 : 1;
-  // The backend learns the share of time the user is here; away is the rest.
-  const awayShareAhead = 1 - reading.expectedShare;
-  return (1 + boost * awayNow) / (1 + boost * awayShareAhead);
+  return (1 + boost * awayNow) / (1 + boost * reading.unplannedAwayShare);
+}
+
+/** The forecast to plan around: the reading's, without what is under way once
+ *  the live signal says the user is here after all. */
+export function plannedAbsences({ reading, now }: { reading: PresenceReading; now: number }) {
+  return reading.isPresent === true
+    ? reading.absences.filter(absence => absence.start > now || absence.end <= now)
+    : reading.absences;
+}
+
+/** The absences of one source that follow on from each other, as one. */
+function runs(plan: AbsencePlan) {
+  /** Each run, with its length counted by how much it is believed. */
+  const merged: (Pick<Absence, "start" | "end" | "source"> & Record<"weighed", number>)[] = [];
+  for (const absence of plan) {
+    const last = merged.at(-1);
+    const weighed = (absence.end - absence.start) * absence.confidence;
+    const isFollowingOn = last !== undefined && last.source === absence.source && last.end >= absence.start;
+    if (isFollowingOn) {
+      last.end = absence.end;
+      last.weighed += weighed;
+    } else {
+      merged.push({
+        start: absence.start,
+        end: absence.end,
+        source: absence.source,
+        weighed
+      });
+    }
+  }
+
+  return merged;
+}
+
+/** A pace this close to the even one is not worth a line. */
+const NOTABLE_PACE_CHANGE = 0.01;
+
+/** "from HH:MM", saying "tomorrow" when it is. */
+function fromWhen({ time, now }: { time: number; now: number }) {
+  const tomorrow = new Date(now);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const isTomorrow = new Date(time).toDateString() === tomorrow.toDateString();
+  const spoken = spokenTime({
+    time,
+    now: isTomorrow ? time : now
+  });
+  return isTomorrow ? `tomorrow from ${spoken}` : `from ${spoken}`;
+}
+
+/** The line about what the forecast is doing to the weekly pace, or null when
+ *  nothing worth saying. */
+export function absenceStatus({ plan = [], resetAt, now }: { plan?: AbsencePlan; resetAt: number; now: number }) {
+  const share = paceShare({
+    plan,
+    at: now,
+    until: resetAt
+  });
+  const isLighter = share < 1 - NOTABLE_PACE_CHANGE;
+  const ahead = runs(plan).filter(run => run.end > now && run.start < resetAt);
+  const current = ahead.find(run => run.start <= now);
+  if (isLighter && current !== undefined) {
+    const until = spokenTime({
+      time: current.end,
+      now
+    });
+    return current.source === AbsenceSource.enum.calendar
+      ? `Spreading work over your event until ${until}`
+      : `Spreading work: you're usually away until ${until}`;
+  }
+
+  const [biggest] = ahead.filter(run => run.start > now).sort((first, second) => second.weighed - first.weighed);
+  const isBorrowing = share > 1 + NOTABLE_PACE_CHANGE && biggest !== undefined;
+  if (!isBorrowing) {
+    return null;
+  }
+
+  const when = fromWhen({
+    time: biggest.start,
+    now
+  });
+  return biggest.source === AbsenceSource.enum.calendar
+    ? `Using more now: you're away ${when}`
+    : `Using more now: you're usually away ${when}`;
 }
 
 /** A reading with each weekly window carrying its multiplier, for pacing. */
@@ -99,7 +186,7 @@ export function isPaceTooHigh({
   reading: PresenceReading;
   boostPercentage: number;
 }) {
-  if (reading.signal !== PresenceSignal.enum.trusted) {
+  if (reading.isPresent === null) {
     return false;
   }
 
@@ -125,29 +212,27 @@ export function presenceStatus({
   reading,
   effect,
   isTooHigh = false,
-  spreadUntil = null
+  absence = null
 }: {
   reading: PresenceReading | null;
   /** What the multiplier does to the weekly window (`presenceEffect`). */
   effect: ReturnType<typeof presenceEffect> | null;
   isTooHigh?: boolean;
-  /** The end of the event work is being spread over. */
-  spreadUntil?: number | null;
+  /** What the calendar's absences are doing (`absenceStatus`). */
+  absence?: string | null;
 }) {
-  if (spreadUntil !== null) {
-    const time = spokenTime({
-      time: spreadUntil,
-      now: Date.now()
-    });
-    return `Spreading work over your event until ${time}`;
+  if (absence !== null) {
+    return absence;
   }
 
   if (reading === null || effect === null) {
     return "No weekly limit read yet";
   }
 
-  if (reading.signal === PresenceSignal.enum.fallback) {
-    return `${FALLBACK_REASONS[reading.reason]}, so pacing runs as usual`;
+  const { distrust } = reading;
+  const isUnused = reading.isPresent === null && distrust !== null;
+  if (isUnused) {
+    return `${FALLBACK_REASONS[distrust]}, so pacing runs as usual`;
   }
 
   if (isTooHigh) {

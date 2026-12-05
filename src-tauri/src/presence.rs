@@ -10,6 +10,7 @@
 mod book;
 pub(crate) mod busy;
 pub(crate) mod clock;
+mod forecast;
 mod tracker;
 
 use std::path::PathBuf;
@@ -56,12 +57,13 @@ impl Presence {
     }
 }
 
-/// A reset time as a window states it, in milliseconds since the Unix epoch.
+/// A time since the Unix epoch, or a span, as a window states it: in
+/// milliseconds, refused when negative or not a number.
 #[derive(Debug, Clone, Copy, Deserialize)]
 #[serde(try_from = "f64")]
-pub(crate) struct ResetTime(Duration);
+pub(crate) struct Milliseconds(Duration);
 
-impl TryFrom<f64> for ResetTime {
+impl TryFrom<f64> for Milliseconds {
     type Error = std::time::TryFromFloatSecsError;
 
     fn try_from(milliseconds: f64) -> Result<Self, Self::Error> {
@@ -70,10 +72,17 @@ impl TryFrom<f64> for ResetTime {
 }
 
 /// Whether the person is here, and the share of the time until `until` they are
-/// expected to be - or why Windows' signal is not believed.
+/// expected to be - or why Windows' signal is not believed - with the calendar's
+/// absences at least `shortest_absence` long up to then.
 #[tauri::command]
-pub(crate) fn presence_reading(until: ResetTime, presence: State<'_, Presence>) -> PresenceReading {
-    presence.tracker().reading(until.0, Moment::now())
+pub(crate) fn presence_reading(
+    until: Milliseconds,
+    shortest_absence: Milliseconds,
+    presence: State<'_, Presence>,
+) -> PresenceReading {
+    presence
+        .tracker()
+        .reading(until.0, shortest_absence.0, Moment::now())
 }
 
 /// The user typed or clicked in a PADE window.
@@ -166,13 +175,13 @@ pub(crate) fn init(app: &AppHandle) {
 
 #[cfg(test)]
 mod tests {
-    use crate::presence::ResetTime;
+    use crate::presence::Milliseconds;
     use std::time::Duration;
 
     #[test]
     fn a_reset_time_is_milliseconds_since_the_epoch() {
-        let reset: ResetTime = serde_json::from_str("1500").expect("a time");
+        let reset: Milliseconds = serde_json::from_str("1500").expect("a time");
         assert_eq!(reset.0, Duration::from_millis(1500));
-        assert!(serde_json::from_str::<ResetTime>("-1").is_err());
+        assert!(serde_json::from_str::<Milliseconds>("-1").is_err());
     }
 }

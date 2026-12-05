@@ -446,12 +446,38 @@ writes.
   one applies. While the measured pace is past even the boosted allowance the
   boost is off (multiplier 1) until the pace fits the plain allowance again. Presence is Windows' own verdict
   (`GUID_SESSION_USER_PRESENCE`) plus the session lock - no idle threshold of
-  PADE's - and the expected share is learned per hour of the week (0.33 until
-  known; recent weeks weigh more), storing presence only, in
+  PADE's - and how often you are there is learned per hour of the week (0.33
+  assumed until seen; recent weeks weigh more), storing presence only, in
   `%LOCALAPPDATA%\pade\presence-hours.json`. While the signal can't be trusted
   (not registered, no value yet, a day of PADE running without one inactive
-  period, or "inactive" while you type in PADE) pacing runs as usual, learns
-  nothing and the card says why.
+  period, or "inactive" while you type in PADE) neither it nor what it taught is
+  used, nothing is learned and the card says why.
+  The boost is for idle nobody foresaw: its "share expected away" counts only
+  what is still assumed, not what is foretold below, and a foretold moment takes
+  the boost only as far as it is doubted.
+  **Planning around absences** (under the same switch; one path whatever sources
+  there are). A forecast lists the stretches you are expected away up to the
+  weekly reset, each with how much it is believed: a calendar busy time of 30
+  minutes or more (overlapping and adjacent ones as one; believed by the share
+  of event time you were seen away, fully until observed), and outside calendar
+  time each hour of the week as far as it was seen away - `seen away /
+  (observed + 1)`, so little data lends little and none changes nothing. A
+  missing, disconnected or distrusted source adds nothing, and an empty forecast
+  is plain even pacing through the same arithmetic. While you are here, what is
+  under way is dropped from it.
+  An hour weighs `1 - belief / 2`. The weekly window spends what is left over
+  the weighed time, so the time before an absence runs faster (never more than
+  twice as fast) and the absence goes on steadily at no less than half the pace
+  around it - never into the part of the target the absences ahead keep, half an
+  even spread of their time. Its even spend, and so its burst allowance, follows
+  the same weights; inside a foretold moment the allowance (on the 5-hour window
+  too) and the boost fall away as far as it is believed. The week's total and
+  target stay put. Nothing is stored: a moved or cancelled event, a wrong habit
+  or your return plans again from what was really spent, so borrowed time is
+  paid back by the usual even spread, and a rest planned during an absence ends
+  once none is foretold. The card says "Using more now: you're away tomorrow from
+  HH:MM" ("you're usually away" when it is the hours), or "Spreading work over
+  your event until HH:MM".
   **Google Calendar** (optional, under that switch; setup in
   `docs/google-calendar-setup.md`): the user's own Desktop OAuth client comes
   from the `PADE_GOOGLE_CLIENT_ID` and `PADE_GOOGLE_CLIENT_SECRET` keys of
@@ -471,30 +497,12 @@ writes.
   During a busy time the user is **away**, whatever Windows says or
   whether it can be trusted - except that typing or clicking in PADE then means
   here until Windows next reports inactive or locked, or the event ends. Outside
-  events Windows decides exactly as above. For the time ahead, events count as
-  away by the share of event time Windows actually saw the user away (fully
-  away until observed, recent weeks weighing more), other time by the learned
-  hours. Offline, refused or failed reads drop the busy times (as if not
+  events Windows decides. Offline, refused or failed reads drop the busy times (as if not
   connected) and retry with backoff (1 minute doubling to 5); being rate
   limited (403 or 429) keeps them and holds every sync, the button included,
   for 5 minutes doubling to an hour; an expired
   or revoked grant waits for the user to connect again. The card says which.
   Not connected, nothing changes.
-  **Spreading work over an event** (with the away switch on): while you are away
-  in a busy time of at least 30 minutes (overlapping and adjacent ones count as
-  one), each paced window spends along a straight line over what is left of it,
-  instead of whenever the burst allowance lets it. The line's amount is fixed
-  when it is drawn: the weekly window's present may-spend (boost included, never
-  past the weekly target) over that time; the 5-hour window's remainder spread
-  evenly to its reset. A session ahead of the line rests until the line catches
-  up, in the usual rest rhythm; one behind it works. A spend more than a percent
-  behind redraws the line from where it is, so what went unspent carries over the
-  rest of the event, never steeper than 1.5 times the slope first drawn. Coming
-  back (Windows, or typing in PADE), or the event ending or moving, returns to
-  normal pacing at the next scan: rests planned along the line end, and only
-  what was really spent counts. A window reset draws a new line. Shorter events
-  and Windows-only idle are paced as before. The card says "Spreading work over
-  your event until HH:MM".
   Pacing has one goal - get as much done as possible without the weekly or the
   5-hour limit running out before it resets - and one setting: an **On / Off**
   switch (`prefs.usagePacing`, on unless turned off) in the **Usage pacing**

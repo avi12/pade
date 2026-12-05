@@ -1,29 +1,24 @@
 // What the backend says about the user being at the computer
 // (src-tauri/src/presence).
 
-import { BusyStretch } from "@/lib/types/calendar";
+import { AbsencePlan } from "@/lib/types/absence";
 import { z } from "@/lib/zod";
-
-export const PresenceSignal = z.enum(["trusted", "fallback"]);
 
 /** Why Windows' verdict is not believed right now. */
 export const PresenceDistrust = z.enum(["notRegistered", "noSignal", "neverAway", "contradicted"]);
 
 export type PresenceDistrust = z.infer<typeof PresenceDistrust>;
 
-export const PresenceReading = z.discriminatedUnion("signal", [
-  z.object({
-    signal: z.literal(PresenceSignal.enum.trusted),
-    isPresent: z.boolean(),
-    /** The share of the time until the asked reset the user is expected here. */
-    expectedShare: z.number().min(0).max(1),
-    /** The calendar event under way, overlapping and adjacent ones as one. */
-    event: BusyStretch.nullable()
-  }),
-  z.object({
-    signal: z.literal(PresenceSignal.enum.fallback),
-    reason: PresenceDistrust
-  })
-]);
+export const PresenceReading = z.object({
+  /** Null while nothing says whether the user is here. */
+  isPresent: z.boolean().nullable(),
+  /** Why Windows' signal is not used right now. */
+  distrust: PresenceDistrust.nullable(),
+  /** The absences foretold up to the asked reset. */
+  absences: AbsencePlan,
+  /** The share of the rest of that time the user is assumed away without it
+   *  being foreseeable. */
+  unplannedAwayShare: z.number().min(0).max(1)
+});
 
 export type PresenceReading = z.infer<typeof PresenceReading>;

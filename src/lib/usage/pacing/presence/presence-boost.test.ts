@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { PresenceDistrust, PresenceSignal } from "@/lib/types/presence";
+import { PresenceDistrust } from "@/lib/types/presence";
 import type { PresenceReading } from "@/lib/types/presence";
 import { CreditsState, UsageWindowKind } from "@/lib/types/usage";
 import type { UsageWindow } from "@/lib/types/usage";
@@ -31,10 +31,10 @@ const HOURS_AT_THE_COMPUTER = 8;
 
 function trusted({ isPresent, expectedShare }: { isPresent: boolean; expectedShare: number }) {
   return {
-    signal: PresenceSignal.enum.trusted,
     isPresent,
-    expectedShare,
-    event: null
+    distrust: null,
+    unplannedAwayShare: 1 - expectedShare,
+    absences: []
   } satisfies PresenceReading;
 }
 
@@ -135,8 +135,10 @@ describe("presenceMultiplier", () => {
     expect(multiplier(null)).toBe(1);
     for (const reason of PresenceDistrust.options) {
       const reading = {
-        signal: PresenceSignal.enum.fallback,
-        reason
+        isPresent: null,
+        distrust: reason,
+        unplannedAwayShare: 0,
+        absences: []
       };
       expect(multiplier(reading)).toBe(1);
       expect(
@@ -363,12 +365,10 @@ describe("pacing under the presence boost", () => {
 });
 
 describe("a pace too high for the boost", () => {
-  const away = {
-    signal: PresenceSignal.enum.trusted,
+  const away = trusted({
     isPresent: false,
-    expectedShare: 0.33,
-    event: null
-  } satisfies PresenceReading;
+    expectedShare: 0.33
+  });
   /** The away multiplier at this share: where the boosted edge lies. */
   const edge = presenceMultiplier({
     reading: {

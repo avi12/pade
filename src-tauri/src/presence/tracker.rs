@@ -17,10 +17,10 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use user_presence::{PresenceSignal, SessionLock, UserActivity};
 
-use crate::pacing::units::Fraction;
-use crate::presence::book::{by_hour, EpochHour, EventHabit, Events, HourBook};
-use crate::presence::busy::{BusyInterval, BusyTimes};
+use crate::presence::book::{by_hour, EpochHour, EventHabit, HourBook};
+use crate::presence::busy::BusyTimes;
 use crate::presence::clock::Moment;
+use crate::presence::forecast::{forecast, Forecast, Sources};
 
 /// Reporting present this long, PADE running, without one inactive period means
 /// Windows is not going to report one.
@@ -43,22 +43,16 @@ pub(crate) enum Distrust {
 }
 
 /// What a window is told.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
-#[serde(
-    tag = "signal",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
-)]
-pub(crate) enum PresenceReading {
-    Trusted {
-        is_present: bool,
-        expected_share: Fraction,
-        /// The calendar event under way.
-        event: Option<BusyInterval>,
-    },
-    Fallback {
-        reason: Distrust,
-    },
+/// What a window is told, the same shape whatever can be known.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PresenceReading {
+    /// `None` while nothing says whether the user is here.
+    pub(crate) is_present: Option<bool>,
+    /// Why Windows' signal is not used right now.
+    pub(crate) distrust: Option<Distrust>,
+    #[serde(flatten)]
+    pub(crate) forecast: Forecast,
 }
 
 type Stretch = BTreeMap<EpochHour, Duration>;
@@ -303,27 +297,31 @@ impl Tracker {
         }
     }
 
-    pub(crate) fn reading(&mut self, until: Duration, now: Moment) -> PresenceReading {
+    pub(crate) fn reading(
+        &mut self,
+        until: Duration,
+        shortest_absence: Duration,
+        now: Moment,
+    ) -> PresenceReading {
         self.advance(now);
-        let event = self.busy.under_way(now.wall);
-        let is_in_event = event.is_some();
-        let distrust = self.distrust().filter(|_| !is_in_event);
-        if let Some(reason) = distrust {
-            return PresenceReading::Fallback { reason };
-        }
-
-        let events = Events {
-            busy: &self.busy,
-            present_share: self.memory.events.present_share(now.wall),
+        let is_in_event = self.busy.contains(now.wall);
+        let distrust = self.distrust();
+        let is_present = if is_in_event {
+            Some(self.is_here_in_event)
+        } else {
+            distrust.is_none().then(|| self.is_present())
         };
-        PresenceReading::Trusted {
-            is_present: if is_in_event {
-                self.is_here_in_event
-            } else {
-                self.is_present()
-            },
-            expected_share: self.memory.book.expected_share(now.wall, until, events),
-            event,
+        let (planned, short) = self.busy.split_by_length(shortest_absence);
+        let sources = Sources {
+            planned: &planned,
+            short: &short,
+            event_present_share: self.memory.events.present_share(now.wall),
+            habit: distrust.is_none().then_some(&self.memory.book),
+        };
+        PresenceReading {
+            is_present,
+            distrust,
+            forecast: forecast(sources, now.wall, until),
         }
     }
 }

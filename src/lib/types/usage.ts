@@ -1,4 +1,4 @@
-import { SpacingPlan } from "@/lib/types/spacing";
+import { AbsencePlan } from "@/lib/types/absence";
 import { z } from "@/lib/zod";
 
 /** Remaining usage / quota for the active agent. Every field is optional so an
@@ -45,9 +45,9 @@ const UsageWindow = z.object({
   /** Set by PADE, never by the vendor: how much faster or slower a weekly
    *  window may spend now (lib/usage/pacing/presence/presence-boost). */
   presenceMultiplier: z.number().optional(),
-  /** Set by PADE, never by the vendor: the line this window spends along over
-   *  the calendar event under way. */
-  spacing: SpacingPlan.optional()
+  /** Set by PADE, never by the vendor: the absences the calendar knows ahead
+   *  of this window. */
+  absences: AbsencePlan.optional()
 });
 
 export type UsageWindow = z.infer<typeof UsageWindow>;

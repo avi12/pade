@@ -92,7 +92,7 @@ import {
 } from "@/lib/stores/usage/pacingInterrupt.svelte";
 import { createPacingLoads, forgetLoads, noteRestEnded } from "@/lib/stores/usage/pacingLoads.svelte";
 import { markJudged, recordObserved, sendPacingReport } from "@/lib/stores/usage/pacingReport.svelte";
-import { judgeBoostFit, planEventSpacing } from "@/lib/stores/usage/presence.svelte";
+import { judgeBoostFit } from "@/lib/stores/usage/presence.svelte";
 import { carryOnAfterSpawnRefusals } from "@/lib/stores/usage/spawnRefusal.svelte";
 import { createAccountRound } from "@/lib/stores/usage/usageAccountRound.svelte";
 import { adaptedChoice, adaptedSteps, createUsageAdapter } from "@/lib/stores/usage/usageAdapt.svelte";
@@ -102,6 +102,7 @@ import { SessionStatus } from "@/lib/types/agent";
 import type { AgentSession } from "@/lib/types/agent";
 import { PacedWindowKind, PacingStep } from "@/lib/types/pacing";
 import type { AccountUsage, UsageWindow } from "@/lib/types/usage";
+import { confidenceAt } from "@/lib/usage/pacing/engine/absence-plan";
 import { isThrottling } from "@/lib/usage/pacing/engine/account-round";
 import type { RoundPlan } from "@/lib/usage/pacing/engine/account-round";
 import { continuedOvershoot, isNothingLeft } from "@/lib/usage/pacing/engine/continued-charge";
@@ -133,7 +134,7 @@ import {
 import type { PaceForecast, RateOf, UsageSample } from "@/lib/usage/pacing/engine/usage-pace";
 import { fitsToReset, isSinceWeekStarted, samplesOfWeek } from "@/lib/usage/pacing/engine/week-reset";
 import { totalDemand } from "@/lib/usage/pacing/session-control/demand";
-import { isStillSpaced, PacedSessions } from "@/lib/usage/pacing/session-control/pace-state";
+import { isForetoldAway, PacedSessions } from "@/lib/usage/pacing/session-control/pace-state";
 import type { PaceState } from "@/lib/usage/pacing/session-control/pace-state";
 import { canHoldRest, heldRestUntil, pauseMethod, PauseMethod } from "@/lib/usage/pacing/session-control/rest-hold";
 import { resumeRequest } from "@/lib/usage/pacing/session-control/resume-request";
@@ -1013,7 +1014,12 @@ export function createUsagePacing(host: PacingHost) {
         restMs: restUntil === null ? null : restUntil - now,
         isHeld: isHoldable,
         isInterrupted: false,
-        spacedUntil: restUntil === null ? null : (window.spacing?.endsAt ?? null)
+        isAbsenceRest:
+          restUntil !== null &&
+          confidenceAt({
+            plan: window.absences,
+            at: now
+          }) > 0
       }
     });
     record({
@@ -1870,12 +1876,15 @@ export function createUsagePacing(host: PacingHost) {
     // stopping - or stopped since the last scan - hasn't begun resting yet.
     const isRestOver = !isRestPending(state) && state.restUntil !== null && now >= state.restUntil;
     const isStillStopping = state.phase === PacePhase.enum.pausing && isWorking(id);
-    // The user came back, or the event ended or moved: normal pacing at once.
-    const isSpacingOver = !isStillSpaced({
-      account,
-      spacedUntil: state.spacedUntil
-    });
-    const isDue = now >= state.continueAt || ((isRestOver || isSpacingOver) && !isStillStopping);
+    // The user came back, or the forecast changed: normal pacing at once.
+    const isAbsenceOver =
+      state.isAbsenceRest &&
+      account !== null &&
+      !isForetoldAway({
+        account,
+        now
+      });
+    const isDue = now >= state.continueAt || ((isRestOver || isAbsenceOver) && !isStillStopping);
     const isStaying = staysForOthers({
       id,
       state,
@@ -2143,11 +2152,6 @@ export function createUsagePacing(host: PacingHost) {
     }
 
     judgeBoostFit({
-      accountKey,
-      account,
-      rateOf
-    });
-    planEventSpacing({
       accountKey,
       account,
       rateOf

@@ -6,6 +6,7 @@
 import { SvelteMap } from "svelte/reactivity";
 
 import { Command, sendMessage } from "@/lib/ipc/messaging";
+import { readPresence } from "@/lib/stores/usage/presence.svelte";
 import type { PacedWindowKind } from "@/lib/types/pacing";
 import { continuedRunAt, isStillTheirs, judgeContinuedRun } from "@/lib/usage/pacing/session-control/continued-run";
 import type { ContinuedRun } from "@/lib/usage/pacing/session-control/continued-run";
@@ -225,10 +226,10 @@ export async function refreshUserAway() {
   }
 
   const reading = await settledValue({
-    promise: sendMessage(Command.PRESENCE_READING, { until: Date.now() }),
+    promise: readPresence(Date.now()),
     fallback: null
   });
-  isUserAway = reading?.signal === "trusted" && !reading.isPresent;
+  isUserAway = reading?.isPresent === false;
 }
 
 export function noteOvershoot({
