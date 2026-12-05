@@ -169,7 +169,7 @@
     :global(:root[data-palette="cyberpunk"]) & {
       --row-gap: 0.4375rem;
       --row-padding-start: 0.375rem;
-      --project-kind-icon-size: 0.75rem;
+      --project-kind-icon-size: 1.25rem;
 
       /* The language bar lines up under the name, past the kind icon. */
       --language-bar-inset-inline:
