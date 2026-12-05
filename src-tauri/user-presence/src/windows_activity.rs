@@ -100,6 +100,12 @@ fn holds_the_display() -> bool {
     status.is_ok() && is_display_required(state)
 }
 
+pub(crate) fn is_foreground_window(address: usize) -> bool {
+    // SAFETY: asking which window is in front; nothing is dereferenced.
+    let window = unsafe { GetForegroundWindow() };
+    window.0.addr() == address
+}
+
 fn is_own_window_in_front() -> bool {
     let mut owner = 0_u32;
     // SAFETY: asking which window is in front; a null one has no owner.

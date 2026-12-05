@@ -108,6 +108,19 @@ pub fn has_activity_signs() -> bool {
     false
 }
 
+/// Whether the window at `address` (its `HWND`) is the one Windows has in
+/// front: the one the user is in, over every app's windows.
+#[cfg(windows)]
+pub fn is_foreground_window(address: usize) -> bool {
+    windows_activity::is_foreground_window(address)
+}
+
+/// Without Windows no window is known to be in front.
+#[cfg(not(windows))]
+pub fn is_foreground_window(_address: usize) -> bool {
+    false
+}
+
 /// How long the PC has been awake since it started: it stands still during
 /// sleep and hibernation, so a difference of two readings never counts them.
 #[cfg(windows)]
