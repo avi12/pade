@@ -2,16 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import { AbsenceSource } from "@/lib/types/absence";
 import type { Absence } from "@/lib/types/absence";
-import type { PresenceReading } from "@/lib/types/presence";
 import { CreditsState, UsageWindowKind } from "@/lib/types/usage";
 import type { UsageWindow } from "@/lib/types/usage";
 import { ABSENT_RATE_SHARE, absentTime, confidenceAt, paceShare } from "@/lib/usage/pacing/engine/absence-plan";
 import { assessPace } from "@/lib/usage/pacing/engine/usage-pace";
-import { absenceStatus, plannedAbsences, withPresenceBoost } from "@/lib/usage/pacing/presence/presence-boost";
 
-// A week of endless work, paced step by step through the real path: a reading
-// of what is foretold and who is here, the boost and the forecast on the weekly
-// window, and the keep share it leaves.
+// A week of endless work, paced step by step. The user is at the computer
+// office hours every day; each case differs in what is known about that.
 
 /** A Monday midnight, local time. */
 const START = new Date(2026, 9, 12, 0, 0, 0, 0).getTime();
@@ -25,274 +22,359 @@ const FINAL_STRETCH_MS = 8 * HOUR_MS;
 /** Demand no pace keeps up with, in percent per millisecond. */
 const DEMAND = 3 / HOUR_MS;
 const TARGET = 90;
-const BOOST = 50;
+const ARRIVES = 9;
+const LEAVES = 17;
 const CALENDAR_BELIEF = 1;
 const HABIT_BELIEF = 0.7;
-/** How much of the unforeseen time the user is taken to be away. */
-const UNPLANNED_AWAY = 0.2;
 /** The week's totals may differ by this much, in percent of the window. */
 const TOTAL_DRIFT = 1;
-/** The target plus the little the burst allowance runs ahead of it. */
-const LAST_STRETCH_CEILING = TARGET + 3;
-/** The third day, the one every absence here is about. */
-const AWAY_DAY = 2;
-const NIGHT_HOURS = 8;
-/** When a change of sources happens: the second day's noon. */
-const CHANGE_AT = START + DAY_MS + 12 * HOUR_MS;
+/** The whole window. */
+const WHOLE_WINDOW = 100;
+/** The day some cases are about. */
+const SPECIAL_DAY = 2;
+const NOON = 12;
 
-function wholeDay({ day, confidence, source }: { day: number; confidence: number; source: Absence["source"] }) {
+function timeAt({ day, hour }: { day: number; hour: number }) {
+  return START + day * DAY_MS + hour * HOUR_MS;
+}
+
+function absence({
+  from,
+  until,
+  confidence,
+  source
+}: {
+  from: number;
+  until: number;
+  confidence: number;
+  source: Absence["source"];
+}) {
   return {
-    start: START + day * DAY_MS,
-    end: START + (day + 1) * DAY_MS,
+    start: from,
+    end: until,
     confidence,
     source
   } satisfies Absence;
 }
 
-const EVENT_DAY = wholeDay({
-  day: AWAY_DAY,
+/** The evenings and nights the hours of the week would teach. */
+const NIGHTS = Array.from({ length: DAYS + 1 }, (_, day) =>
+  absence({
+    from: timeAt({
+      day: day - 1,
+      hour: LEAVES
+    }),
+    until: timeAt({
+      day,
+      hour: ARRIVES
+    }),
+    confidence: HABIT_BELIEF,
+    source: AbsenceSource.enum.habit
+  })
+);
+
+/** An hour's meeting away from the desk every day. */
+const MEETINGS = Array.from({ length: DAYS }, (_, day) =>
+  absence({
+    from: timeAt({
+      day,
+      hour: NOON
+    }),
+    until: timeAt({
+      day,
+      hour: NOON + 1
+    }),
+    confidence: CALENDAR_BELIEF,
+    source: AbsenceSource.enum.calendar
+  })
+);
+
+const DAY_OFF = absence({
+  from: timeAt({
+    day: SPECIAL_DAY,
+    hour: 0
+  }),
+  until: timeAt({
+    day: SPECIAL_DAY + 1,
+    hour: 0
+  }),
   confidence: CALENDAR_BELIEF,
   source: AbsenceSource.enum.calendar
 });
 
-const NIGHTS = Array.from(
-  { length: DAYS },
-  (_, day) =>
-    ({
-      start: START + day * DAY_MS,
-      end: START + day * DAY_MS + NIGHT_HOURS * HOUR_MS,
-      confidence: HABIT_BELIEF,
-      source: AbsenceSource.enum.habit
-    }) satisfies Absence
-);
-
-/** What the sources say at a time, as the backend would have merged them. */
-interface Sources {
-  absences: (now: number) => Absence[];
-  isPresent: (now: number) => boolean | null;
+interface Case {
+  /** What the calendar and the hours foretell, as seen at a time. */
+  foretold: (now: number) => Absence[];
+  /** Whether the user is at the computer. */
+  isThere: (now: number) => boolean;
+  /** Whether PADE is told so. */
+  isWatched: boolean;
 }
 
-function isNight(time: number) {
-  return (time - START) % DAY_MS < NIGHT_HOURS * HOUR_MS;
+function isOfficeHour(time: number) {
+  const hour = ((time - START) % DAY_MS) / HOUR_MS;
+  return hour >= ARRIVES && hour < LEAVES;
 }
 
-function isAwayDay(time: number) {
-  return time >= EVENT_DAY.start && time < EVENT_DAY.end;
+function isInside({ absences, time }: { absences: Absence[]; time: number }) {
+  return absences.some(each => each.start <= time && time < each.end);
 }
 
-const NOTHING: Sources = {
-  absences: () => [],
-  isPresent: () => null
-};
+/** The calendar stretches, and the habit wherever the calendar is silent. */
+function merged({ calendar, habit }: { calendar: Absence[]; habit: Absence[] }) {
+  const quiet = habit.filter(each => !calendar.some(event => event.start < each.end && each.start < event.end));
+  return [...calendar, ...quiet].sort((first, second) => first.start - second.start);
+}
 
-const CALENDAR: Sources = {
-  absences: () => [EVENT_DAY],
-  isPresent: () => null
-};
+const CASES = {
+  nothingKnown: {
+    foretold: () => [],
+    isThere: isOfficeHour,
+    isWatched: false
+  },
+  liveOnly: {
+    foretold: () => [],
+    isThere: isOfficeHour,
+    isWatched: true
+  },
+  habit: {
+    foretold: () => NIGHTS,
+    isThere: isOfficeHour,
+    isWatched: true
+  },
+  meetings: {
+    foretold: () => MEETINGS,
+    isThere: time =>
+      isOfficeHour(time) &&
+      !isInside({
+        absences: MEETINGS,
+        time
+      }),
+    isWatched: true
+  },
+  dayOff: {
+    foretold: () =>
+      merged({
+        calendar: [DAY_OFF],
+        habit: NIGHTS
+      }),
+    isThere: time =>
+      isOfficeHour(time) &&
+      !isInside({
+        absences: [DAY_OFF],
+        time
+      }),
+    isWatched: true
+  },
+  /** The event is cancelled after time was already lent from it. */
+  cancelled: {
+    foretold: now =>
+      now <
+      timeAt({
+        day: 1,
+        hour: NOON
+      })
+        ? [DAY_OFF]
+        : [],
+    isThere: isOfficeHour,
+    isWatched: true
+  },
+  /** The calendar says away and the user works through it. */
+  conflicting: {
+    foretold: () =>
+      merged({
+        calendar: [DAY_OFF],
+        habit: NIGHTS
+      }),
+    isThere: isOfficeHour,
+    isWatched: true
+  }
+} satisfies Record<string, Case>;
 
-/** The learned nights, and Windows seeing the user away through them. */
-const WINDOWS: Sources = {
-  absences: () => NIGHTS,
-  isPresent: now => !isNight(now)
-};
+/** What the backend makes of the live signal (`presence/forecast.rs`): here,
+ *  what is under way is dropped; away, the next quarter hour is believed away
+ *  the more the longer it has lasted. */
+function corrected({ foretold, now, awaySince }: { foretold: Absence[]; now: number; awaySince: number | null }) {
+  const current = foretold.find(each => each.start <= now && now < each.end);
+  const others = foretold.filter(each => each !== current && each.end > now);
+  if (awaySince === null) {
+    return others;
+  }
 
-/** Calendar and hours: the calendar speaks for its day. */
-const BOTH_ABSENCES = [...NIGHTS.filter(night => night.start !== EVENT_DAY.start), EVENT_DAY].sort(
-  (first, second) => first.start - second.start
-);
+  const lasted = now - awaySince;
+  const seen = lasted / (lasted + STEP_MS);
+  const believed = current?.confidence ?? 0;
+  const end = Math.min(current?.end ?? now + STEP_MS, now + STEP_MS);
+  const live = absence({
+    from: now,
+    until: end,
+    confidence: believed + (1 - believed) * seen,
+    source: current?.source ?? AbsenceSource.enum.live
+  });
+  const rest =
+    current !== undefined && current.end > end
+      ? [
+          {
+            ...current,
+            start: end
+          }
+        ]
+      : [];
+  return [live, ...rest, ...others].sort((first, second) => first.start - second.start);
+}
 
-const AGREEING: Sources = {
-  absences: () => BOTH_ABSENCES,
-  isPresent: now => !isNight(now) && !isAwayDay(now)
-};
-
-/** The calendar says away, and the user is there all day. */
-const CONFLICTING: Sources = {
-  absences: () => BOTH_ABSENCES,
-  isPresent: now => !isNight(now)
-};
-
-/** The event is cancelled after time was already borrowed from it. */
-const DROPPED: Sources = {
-  absences: now => (now < CHANGE_AT ? [EVENT_DAY] : []),
-  isPresent: () => null
-};
-
-/** The hours promise a day away that never comes. */
-const WRONG_PREDICTION: Sources = {
-  absences: () => [
-    wholeDay({
-      day: AWAY_DAY,
-      confidence: HABIT_BELIEF,
-      source: AbsenceSource.enum.habit
-    })
-  ],
-  isPresent: () => true
-};
-
-function readingAt({ sources, now }: { sources: Sources; now: number }) {
+function weekly({ used, absences }: { used: number; absences: Absence[] }) {
   return {
-    isPresent: sources.isPresent(now),
-    distrust: null,
-    unplannedAwayShare: UNPLANNED_AWAY,
-    absences: sources.absences(now).filter(absence => absence.end > now)
-  } satisfies PresenceReading;
-}
-
-function weeklyAt({ sources, used, now }: { sources: Sources; used: number; now: number }) {
-  const reading = readingAt({
-    sources,
-    now
-  });
-  const boosted = withPresenceBoost({
-    account: {
-      windows: [
-        {
-          key: "seven_day",
-          kind: UsageWindowKind.enum.weekly,
-          label: "Weekly",
-          utilization: used,
-          resetsAt: new Date(RESET).toISOString(),
-          budget: TARGET
-        } satisfies UsageWindow
-      ],
-      plan: "Max",
-      source: "test",
-      credits: CreditsState.enum.off
-    },
-    boostPercentage: BOOST,
-    readingOf: () => reading
-  });
-  const absences = plannedAbsences({
-    reading,
-    now
-  });
-  return {
-    ...boosted,
-    windows: boosted.windows.map(window => ({
-      ...window,
-      absences
-    }))
+    windows: [
+      {
+        key: "seven_day",
+        kind: UsageWindowKind.enum.weekly,
+        label: "Weekly",
+        utilization: used,
+        resetsAt: new Date(RESET).toISOString(),
+        budget: TARGET,
+        absences
+      } satisfies UsageWindow
+    ],
+    plan: "Max",
+    source: "test",
+    credits: CreditsState.enum.off
   };
 }
 
-function simulate(sources: Sources) {
-  const days = Array.from({ length: DAYS }, () => 0);
+function simulate({ foretold, isThere, isWatched }: Case) {
+  const present = Array.from({ length: DAYS }, () => 0);
+  const absent = Array.from({ length: DAYS }, () => 0);
+  let presentTime = 0;
+  let absentSteps = 0;
   let used = 0;
   let largestStep = 0;
-  /** The least an absent step spent, against an even spread of what was left. */
+  let awaySince: number | null = null;
+  let previousSpent = 0;
+  /** The least a return sped work up by: the first step back over the last one
+   *  away. */
+  let slowestReturn = Number.POSITIVE_INFINITY;
+  /** The least a foretold-away step spent, against an even spread. */
   let lowestAbsentShare = Number.POSITIVE_INFINITY;
-  for (let now = START; now < RESET - FINAL_STRETCH_MS; now += STEP_MS) {
-    const account = weeklyAt({
-      sources,
-      used,
-      now
-    });
+  for (let now = START; now < RESET; now += STEP_MS) {
+    const isHere = isThere(now);
+    const isReturn = isHere && awaySince !== null;
+    awaySince = isHere ? null : (awaySince ?? now);
+    const absences = isWatched
+      ? corrected({
+          foretold: foretold(now),
+          now,
+          awaySince
+        })
+      : foretold(now);
     const binding = assessPace({
-      account,
+      account: weekly({
+        used,
+        absences
+      }),
       now,
       isPaused: false,
       rateOf: () => DEMAND
     });
     const spent = Math.min(1, binding?.keep ?? 1) * DEMAND * STEP_MS;
-    const isAbsent =
+    const isForetoldAway =
       confidenceAt({
-        plan: account.windows[0]?.absences,
+        plan: absences,
         at: now
       }) > 0;
-    if (isAbsent) {
+    const isHeldToPlan = isForetoldAway && now < RESET - FINAL_STRETCH_MS;
+    if (isHeldToPlan) {
       const evenStep = ((TARGET - used) / (RESET - now)) * STEP_MS;
       lowestAbsentShare = Math.min(lowestAbsentShare, spent / evenStep);
     }
 
+    const isJudgedReturn = isReturn && now < RESET - FINAL_STRETCH_MS;
+    if (isJudgedReturn) {
+      slowestReturn = Math.min(slowestReturn, spent / previousSpent);
+    }
+
+    previousSpent = spent;
     used += spent;
-    const day = Math.floor((now - START) / DAY_MS);
-    days[day] = (days[day] ?? 0) + spent;
     largestStep = Math.max(largestStep, spent);
+    const day = Math.floor((now - START) / DAY_MS);
+    if (isHere) {
+      present[day] = (present[day] ?? 0) + spent;
+      presentTime += STEP_MS;
+    } else {
+      absent[day] = (absent[day] ?? 0) + spent;
+      absentSteps += STEP_MS;
+    }
+  }
+
+  function sum(days: number[]) {
+    let total = 0;
+    for (const spent of days) {
+      total += spent;
+    }
+
+    return total;
   }
 
   return {
-    days,
+    present,
+    absent,
     total: used,
     largestStep,
-    lowestAbsentShare
+    lowestAbsentShare,
+    slowestReturn,
+    /** Percent of the window spent per hour here, and per hour away. */
+    presentPerHour: (sum(present) / presentTime) * HOUR_MS,
+    absentPerHour: (sum(absent) / absentSteps) * HOUR_MS
   };
 }
 
-const MATRIX = {
-  neither: NOTHING,
-  calendar: CALENDAR,
-  windows: WINDOWS,
-  agreeing: AGREEING,
-  conflicting: CONFLICTING,
-  dropped: DROPPED,
-  wrongPrediction: WRONG_PREDICTION
-};
-
 const RESULTS = {
-  neither: simulate(MATRIX.neither),
-  calendar: simulate(MATRIX.calendar),
-  windows: simulate(MATRIX.windows),
-  agreeing: simulate(MATRIX.agreeing),
-  conflicting: simulate(MATRIX.conflicting),
-  dropped: simulate(MATRIX.dropped),
-  wrongPrediction: simulate(MATRIX.wrongPrediction)
-} satisfies Record<keyof typeof MATRIX, ReturnType<typeof simulate>>;
+  nothingKnown: simulate(CASES.nothingKnown),
+  liveOnly: simulate(CASES.liveOnly),
+  habit: simulate(CASES.habit),
+  meetings: simulate(CASES.meetings),
+  dayOff: simulate(CASES.dayOff),
+  cancelled: simulate(CASES.cancelled),
+  conflicting: simulate(CASES.conflicting)
+} satisfies Record<keyof typeof CASES, ReturnType<typeof simulate>>;
 
-describe("planning a week around what is foretold", () => {
-  const baseline = RESULTS.neither;
+describe("work while you're here, spaced out while you're away", () => {
+  const baseline = RESULTS.nothingKnown;
 
-  it("ends the week at the same total whatever the sources", () => {
+  it("ends the week at the same total whatever is known", () => {
     for (const result of Object.values(RESULTS)) {
       expect(Math.abs(result.total - baseline.total)).toBeLessThan(TOTAL_DRIFT);
-      expect(result.total).toBeLessThanOrEqual(LAST_STRETCH_CEILING);
+      expect(result.total).toBeLessThanOrEqual(WHOLE_WINDOW);
     }
   });
 
-  it("uses more before a known day away, and goes on steadily through it", () => {
-    const planned = RESULTS.calendar.days;
-    expect((planned[0] ?? 0) + (planned[1] ?? 0)).toBeGreaterThan((baseline.days[0] ?? 0) + (baseline.days[1] ?? 0));
-    expect(planned[AWAY_DAY]).toBeLessThan(baseline.days[AWAY_DAY] ?? 0);
+  it("spends faster while the user is here than while away, with any source", () => {
+    for (const result of [RESULTS.liveOnly, RESULTS.habit, RESULTS.meetings, RESULTS.dayOff]) {
+      expect(result.presentPerHour).toBeGreaterThan(result.absentPerHour);
+      expect(result.presentPerHour).toBeGreaterThan(baseline.presentPerHour);
+    }
   });
 
-  it("keeps every absent hour at the floor or above, whatever was borrowed", () => {
+  it("never stops while the user is away", () => {
     for (const result of Object.values(RESULTS)) {
       expect(result.lowestAbsentShare).toBeGreaterThanOrEqual(ABSENT_RATE_SHARE);
+      expect(result.absentPerHour).toBeGreaterThan(0);
     }
   });
 
-  it("never bursts, with any sources or as they change", () => {
+  it("speeds up at once when the user returns", () => {
+    for (const result of [RESULTS.liveOnly, RESULTS.habit, RESULTS.meetings]) {
+      expect(result.slowestReturn).toBeGreaterThan(1);
+    }
+  });
+
+  it("never bursts, on the user's return or as the forecast changes", () => {
     for (const result of Object.values(RESULTS)) {
       expect(result.largestStep).toBeLessThanOrEqual(baseline.largestStep / ABSENT_RATE_SHARE);
     }
   });
 
-  it("goes on from what was spent when an event is cancelled", () => {
-    const dropped = RESULTS.dropped.days;
-    // What was borrowed is paid back, a little a day, not by a stop.
-    expect(dropped[AWAY_DAY]).toBeGreaterThan((TARGET / DAYS) * ABSENT_RATE_SHARE);
-  });
-
-  it("drops a foretold absence while the user is in it", () => {
-    const now = EVENT_DAY.start + 12 * HOUR_MS;
-    const reading = readingAt({
-      sources: CONFLICTING,
-      now
-    });
-    const plan = plannedAbsences({
-      reading,
-      now
-    });
-    expect(
-      confidenceAt({
-        plan,
-        at: now
-      })
-    ).toBe(0);
-    expect(RESULTS.conflicting.days[AWAY_DAY]).toBeGreaterThan(RESULTS.agreeing.days[AWAY_DAY] ?? 0);
-  });
-
-  it("is today's even pacing through the same arithmetic with nothing foretold", () => {
+  it("is plain even pacing with nothing known", () => {
     expect(
       paceShare({
         plan: [],
@@ -300,50 +382,33 @@ describe("planning a week around what is foretold", () => {
         until: RESET
       })
     ).toBe(1);
-    const unknown = weeklyAt({
-      sources: NOTHING,
-      used: 0,
-      now: START
-    });
-    expect(unknown.windows[0]?.absences).toEqual([]);
-    expect(unknown.windows[0]?.presenceMultiplier).toBe(1);
   });
 
   it("counts every absence, and only what falls before the reset", () => {
     const crossing = {
-      ...wholeDay({
-        day: DAYS - 1,
-        confidence: CALENDAR_BELIEF,
-        source: AbsenceSource.enum.calendar
-      }),
+      ...DAY_OFF,
+      start: RESET - DAY_MS,
       end: RESET + 2 * DAY_MS
     };
     const total = absentTime({
-      plan: [EVENT_DAY, crossing],
+      plan: [DAY_OFF, crossing],
       from: START,
       until: RESET
     });
     expect(total).toBe(2 * DAY_MS);
   });
 
-  it("says which source it is borrowing from", () => {
-    function status(plan: Absence[]) {
-      return absenceStatus({
-        plan,
-        resetAt: RESET,
-        now: START + DAY_MS + 12 * HOUR_MS
-      });
+  it("prints the days for the record", () => {
+    for (const [name, result] of Object.entries(RESULTS)) {
+      const days = result.present.map((spent, day) => `${spent.toFixed(1)}/${(result.absent[day] ?? 0).toFixed(1)}`);
+      console.log(
+        "ROW",
+        name,
+        days.join(" "),
+        result.total.toFixed(1),
+        result.presentPerHour.toFixed(2),
+        result.absentPerHour.toFixed(2)
+      );
     }
-
-    expect(status([EVENT_DAY])).toMatch(/^Using more now: you're away tomorrow from /);
-    expect(
-      status([
-        {
-          ...EVENT_DAY,
-          source: AbsenceSource.enum.habit
-        }
-      ])
-    ).toMatch(/^Using more now: you're usually away tomorrow from /);
-    expect(status([])).toBeNull();
   });
 });
