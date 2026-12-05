@@ -8,7 +8,12 @@
   import AgentStatusGlyph from "@/lib/session/AgentStatusGlyph.svelte";
   import TabRenameField from "@/lib/session/tabs/TabRenameField.svelte";
   import { sessionLabel } from "@/lib/stores/session/sessionLabels.svelte";
-  import { isNaming, isNamingUnavailable, toggleNaming } from "@/lib/stores/session/sessionNaming.svelte";
+  import {
+    isNaming,
+    isNamingUnavailable,
+    namingReturnText,
+    toggleNaming
+  } from "@/lib/stores/session/sessionNaming.svelte";
   import { sessionStatus } from "@/lib/stores/session/sessions.svelte";
   import type { AgentSession } from "@/lib/types/agent";
   import PacingBadge from "@/lib/usage/pacing/badge/PacingBadge.svelte";
@@ -60,7 +65,7 @@
   const isNamingShown = $derived(isNaming(session.id) && !isNamingUnavailable());
   const namingHint = $derived.by(() => {
     if (isNamingUnavailable()) {
-      return "Copilot's free chats are used up - AI naming is off until they return";
+      return `Copilot's free chats are used up - AI naming is off ${namingReturnText()}`;
     }
 
     if (isNamingShown) {

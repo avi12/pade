@@ -10,7 +10,7 @@
 //!      comes back as the call's result.
 //!
 //! The free allowance is 50 messages a day and every call spends one, so a
-//! spent allowance parks Copilot for a while. Each call also leaves a chat in
+//! spent allowance parks Copilot until it resets (`allowance`). Each call also leaves a chat in
 //! the account's Copilot history. Best-effort by design: every failure returns
 //! `None`, so `naming.rs` falls back to the agent CLI (`claude -p` / `codex
 //! exec`). Runs on the naming worker thread (`spawn_blocking`), so the blocking
@@ -28,8 +28,12 @@ use tungstenite::{client::IntoClientRequest, Message, WebSocket};
 
 use crate::agents::naming::{run_agent_reply, session_naming_prompt, NAME_TIMEOUT};
 use crate::util::base64_encode;
+use allowance::ResetTime;
 use frame::Frame;
 
+pub(crate) use allowance::{naming_pause, NamingPause};
+
+mod allowance;
 mod frame;
 
 const HTTP_UNAUTHORIZED: u16 = 401;
@@ -56,9 +60,6 @@ const POWERSHELL_FLAGS: [&str; 5] = [
 
 /// How long a token is reused. They last longer; this keeps one fresh.
 const TOKEN_LIFETIME: Duration = Duration::from_mins(20);
-/// How long Copilot is left alone once its allowance is spent. The hub names a
-/// reset time, but a fixed pause is simpler and checks back in the same day.
-const SPENT_ALLOWANCE_PAUSE: Duration = Duration::from_hours(1);
 
 /// How long to block on any single socket read before looping back to re-check
 /// the overall deadline - so a silent server can't wedge the naming worker.
@@ -71,18 +72,16 @@ const SIGNALR_CLOSE: u64 = 7;
 
 /// A token and when it was minted.
 static TOKEN: Mutex<Option<(String, Instant)>> = Mutex::new(None);
-/// When a spent allowance was noticed.
-static SPENT_SINCE: Mutex<Option<Instant>> = Mutex::new(None);
 
 type Socket = WebSocket<MaybeTlsStream<TcpStream>>;
 
 /// Why a chat gave no reply.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq)]
 enum ChatError {
     /// The hub turned the token away, so the cached one is stale.
     TokenRefused,
-    /// The day's free messages are used up.
-    AllowanceSpent,
+    /// The day's free messages are used up, until the reset the hub names.
+    AllowanceSpent(Option<ResetTime>),
     Failed,
 }
 
@@ -98,14 +97,14 @@ pub(crate) fn suggest_session_name(transcript: &str) -> Option<String> {
 /// account, offline, spent allowance, malformed frames), so a caller falls back
 /// to the agent CLI. Session naming and the dashboard's summaries both ask here.
 pub(crate) fn run_chat(prompt: &str) -> Option<String> {
-    if is_allowance_spent() {
+    if naming_pause().is_some() {
         return None;
     }
     let token = cached_token()?;
     match chat(HUB, &token, prompt) {
         Ok(reply) => Some(reply),
-        Err(ChatError::AllowanceSpent) => {
-            *lock(&SPENT_SINCE) = Some(Instant::now());
+        Err(ChatError::AllowanceSpent(reset)) => {
+            allowance::remember_spent(reset);
             None
         }
         Err(ChatError::TokenRefused) => {
@@ -120,10 +119,6 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
-}
-
-pub(crate) fn is_allowance_spent() -> bool {
-    lock(&SPENT_SINCE).is_some_and(|since| since.elapsed() < SPENT_ALLOWANCE_PAUSE)
 }
 
 /// The cached token while it is fresh, else a new one from Windows.
@@ -254,7 +249,8 @@ fn reply_of(call: Frame) -> Result<String, ChatError> {
         meter.has_access == Some(false) || meter.remaining_allowance == Some(0.0)
     });
     if is_allowance_spent {
-        return Err(ChatError::AllowanceSpent);
+        let reset = meter.and_then(|meter| meter.reset_at);
+        return Err(ChatError::AllowanceSpent(reset));
     }
     let is_success = item.result.and_then(|result| result.value).as_deref() == Some("Success");
     if !is_success {
@@ -442,7 +438,9 @@ mod tests {
         ));
         assert_eq!(
             chat(&hub, "a-token", "Name it please"),
-            Err(ChatError::AllowanceSpent)
+            Err(ChatError::AllowanceSpent(
+                ResetTime::try_from("2026-10-22T00:00:00+00:00".to_string()).ok()
+            ))
         );
     }
 

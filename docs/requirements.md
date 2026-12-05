@@ -680,7 +680,7 @@ writes.
   agents-dashboard summarizer: the copilot.com chat hub with a token from
   `msalruntime.dll` for the signed-in personal Microsoft account (`copilot.rs`).
   Free allowance is 50 messages a day - an open dashboard can spend it within the
-  day, after which Copilot stands aside for an hour. A name is never asked of
+  day, after which Copilot stands aside until the reset it reports (an hour when it reports none). A name is never asked of
   anything else, and with the allowance spent every AI-named session shows its
   agent's name and AI naming is switched off and unclickable until it returns, when each switch comes back as it was; on a Copilot failure the dashboard's summary alone falls back
   to a different LLM: every installed agent CLI with a headless mode,

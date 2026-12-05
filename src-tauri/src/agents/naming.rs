@@ -11,6 +11,7 @@
 //! or the day's allowance spent, nothing is renamed - no coding agent's usage is
 //! ever spent on a name.
 
+use crate::agents::copilot::{naming_pause, NamingPause};
 use crate::agents::{oneshot_invocation, program};
 use crate::util::off_worker_or_default;
 use std::path::Path;
@@ -50,10 +51,11 @@ pub(crate) enum SessionName {
     AllowanceSpent,
 }
 
-/// Whether Copilot's free chats are still used up. Costs no chat to ask.
+/// The pause on naming while Copilot's free chats are used up, `None` when
+/// there is none. Costs no chat to ask.
 #[tauri::command]
-pub(crate) fn session_naming_unavailable() -> bool {
-    crate::agents::copilot::is_allowance_spent()
+pub(crate) fn session_naming_pause() -> Option<NamingPause> {
+    naming_pause()
 }
 
 /// Minimum transcript length before a session name is worth generating.
@@ -91,7 +93,7 @@ fn session_name(transcript: &str) -> Option<SessionName> {
     let name =
         crate::agents::copilot::suggest_session_name(&readable).and_then(|raw| sanitize(&raw));
     // A spent allowance is learnt from the very chat that is refused.
-    if crate::agents::copilot::is_allowance_spent() {
+    if naming_pause().is_some() {
         return Some(SessionName::AllowanceSpent);
     }
     name.map(SessionName::Named)

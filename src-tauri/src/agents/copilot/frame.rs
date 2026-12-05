@@ -2,6 +2,7 @@
 
 use serde::Deserialize;
 
+use crate::agents::copilot::allowance::ResetTime;
 use crate::util::lenient::{is_present, known_items, known_or_none};
 
 /// One `SignalR` message from the hub.
@@ -40,6 +41,8 @@ pub(super) struct Meter {
     pub(super) has_access: Option<bool>,
     #[serde(default, deserialize_with = "known_or_none")]
     pub(super) remaining_allowance: Option<f64>,
+    #[serde(default, deserialize_with = "known_or_none")]
+    pub(super) reset_at: Option<ResetTime>,
 }
 
 #[derive(Debug, Deserialize)]

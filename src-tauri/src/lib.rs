@@ -289,7 +289,7 @@ pub fn run() {
             calendar::commands::calendar_sync,
             agents::naming::project_autoname,
             agents::naming::session_generate_name,
-            agents::naming::session_naming_unavailable,
+            agents::naming::session_naming_pause,
             agents::summary::session_summarize,
             workspace::launch::launch_context,
             workspace::store::settings_get,

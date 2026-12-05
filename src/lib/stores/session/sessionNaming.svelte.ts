@@ -15,7 +15,7 @@
 
 import { SvelteMap } from "svelte/reactivity";
 
-import { SessionNameKind } from "@/lib/ipc/domains/agent";
+import { type NamingPause, SessionNameKind } from "@/lib/ipc/domains/agent";
 import { Command, sendMessage } from "@/lib/ipc/messaging";
 import { registerSessionState, SessionStateKey } from "@/lib/session/lifecycle/session-scope";
 import { clearSessionLabel, setSessionLabel } from "@/lib/stores/session/sessionLabels.svelte";
@@ -59,23 +59,58 @@ function dueController(id: string) {
 
 // Copilot's free chats used up: AI naming is off everywhere until they return.
 // The choices themselves are kept, so each switch comes back as it was.
-let isUsedUp = $state(false);
+let pause = $state<NamingPause | null>(null);
+const RETURN_CLOCK = new Intl.DateTimeFormat(undefined, { timeStyle: "short" });
 
 /** Whether AI naming is switched off because Copilot's free chats are used up
  *  (reactive). */
 export function isNamingUnavailable() {
-  return isUsedUp;
+  return pause !== null;
+}
+
+/** When AI naming comes back, as the end of a sentence (reactive). */
+export function namingReturnText() {
+  const returnsAt = pause?.returnsAt ?? null;
+  return returnsAt === null ? "until they return" : `until ${RETURN_CLOCK.format(returnsAt)}`;
+}
+
+/** The pause in force, as the backend knows it - the one in memory when it
+ *  can't be asked. Asking costs no chat. */
+async function askPause() {
+  try {
+    return await sendMessage(Command.SESSION_NAMING_PAUSE);
+  } catch (error) {
+    console.warn("pade: could not ask whether AI naming is paused", error);
+    return pause;
+  }
+}
+
+/** Switch naming off everywhere if Copilot's free chats are used up, and wait
+ *  for them. Several sessions can hear it at once; one wait is enough. */
+async function noticePause() {
+  const noticed = await askPause();
+  if (noticed === null) {
+    return false;
+  }
+
+  const isAlreadyWaiting = pause !== null;
+  pause = noticed;
+  for (const named of naming.keys()) {
+    clearSessionLabel(named);
+  }
+
+  if (!isAlreadyWaiting) {
+    awaitAllowance();
+  }
+
+  return true;
 }
 
 function awaitAllowance() {
   setTimeout(async () => {
-    try {
-      isUsedUp = await sendMessage(Command.SESSION_NAMING_UNAVAILABLE);
-    } catch (error) {
-      console.warn("pade: could not ask whether AI naming is back", error);
-    }
+    pause = await askPause();
 
-    if (isUsedUp) {
+    if (pause !== null) {
       awaitAllowance();
       return;
     }
@@ -92,23 +127,14 @@ function awaitAllowance() {
 
 /** Label the session with a generated name, unless naming was toggled off while
  *  the request ran. */
-function applyGeneratedName({ id, reply }: { id: string; reply: SessionNameReply }) {
+async function applyGeneratedName({ id, reply }: { id: string; reply: SessionNameReply }) {
   const isNotAwaitingName = reply === null || !naming.has(id);
   if (isNotAwaitingName) {
     return;
   }
 
   if (reply.kind === SessionNameKind.enum.allowanceSpent) {
-    for (const named of naming.keys()) {
-      clearSessionLabel(named);
-    }
-
-    // Several sessions can hear it at once; one wait is enough.
-    if (!isUsedUp) {
-      isUsedUp = true;
-      awaitAllowance();
-    }
-
+    await noticePause();
     return;
   }
 
@@ -122,7 +148,7 @@ async function generate(id: string) {
   const controller = dueController(id);
   // A session pacing holds says nothing new, and each name costs one of the
   // day's few Copilot chats.
-  const isSkipped = isUsedUp || !naming.has(id) || pacingPause(id) !== null;
+  const isSkipped = isNamingUnavailable() || !naming.has(id) || pacingPause(id) !== null;
   if (isSkipped || controller === undefined) {
     return;
   }
@@ -131,7 +157,7 @@ async function generate(id: string) {
   // can't slip a second one in.
   controller.lastGeneratedAt = Date.now();
   try {
-    applyGeneratedName({
+    await applyGeneratedName({
       id,
       reply: await requestName(id)
     });
@@ -315,10 +341,16 @@ registerSessionState({
   }
 });
 
+// A restart finds a pause already running, with no chat spent to learn it.
+async function resumePause() {
+  await noticePause();
+}
+
 // Reconcile every named session against its live status. Re-runs whenever a
 // named session's status changes - the status is read here, before anything can
 // bail, so every named session stays a dependency of the effect.
 $effect.root(() => {
+  resumePause();
   $effect(() => {
     for (const id of naming.keys()) {
       reconcileNaming({

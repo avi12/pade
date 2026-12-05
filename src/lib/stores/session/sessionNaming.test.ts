@@ -8,13 +8,27 @@ import {
   savedSessionState
 } from "@/lib/session/lifecycle/session-scope";
 import { sessionLabel, setSessionLabel } from "@/lib/stores/session/sessionLabels.svelte";
-import { isNaming, isNamingUnavailable, setNaming } from "@/lib/stores/session/sessionNaming.svelte";
+import {
+  isNaming,
+  isNamingUnavailable,
+  namingReturnText,
+  setNaming
+} from "@/lib/stores/session/sessionNaming.svelte";
 import { setSessionStatus } from "@/lib/stores/session/sessions.svelte";
 import { SessionStatus } from "@/lib/types/agent";
 
+const mocks = vi.hoisted((): { pause: { returnsAt: number } | null } => ({ pause: null }));
+
 vi.mock("@/lib/ipc/messaging", async importOriginal => ({
   ...(await importOriginal<typeof messagingModule>()),
-  sendMessage: vi.fn(async () => ({ kind: "allowanceSpent" }))
+  sendMessage: vi.fn(async (command: string) => {
+    if (command === "session_naming_pause") {
+      return mocks.pause;
+    }
+
+    mocks.pause = { returnsAt: Date.UTC(2026, 9, 22) };
+    return { kind: "allowanceSpent" };
+  })
 }));
 vi.mock("@/lib/stores/usage/pacingPause.svelte", () => ({ pacingPause: () => null }));
 
@@ -84,6 +98,9 @@ describe("Copilot's free chats used up", () => {
 
     await vi.waitFor(() => expect(sessionLabel("a")).toBeUndefined());
     expect(isNamingUnavailable()).toBe(true);
+    expect(namingReturnText()).toBe(
+      `until ${new Intl.DateTimeFormat(undefined, { timeStyle: "short" }).format(Date.UTC(2026, 9, 22))}`
+    );
     expect(isNaming("a")).toBe(true);
   });
 });

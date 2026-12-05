@@ -6,7 +6,7 @@
 //! session naming uses (`copilot.rs`) - then the session's own agent CLI. The
 //! free Copilot allowance is 50 messages a day and an open dashboard
 //! re-summarizes every working session about every 30 seconds, so a busy day
-//! spends it; Copilot then stands aside for a while and the agent CLI answers.
+//! spends it; Copilot then stands aside until it resets and the agent CLI answers.
 
 use crate::agents::boundary::AgentCommand;
 use crate::agents::naming::{first_agent_reply, readable_transcript, tail};

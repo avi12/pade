@@ -32,6 +32,12 @@ const SessionName = z.discriminatedUnion("kind", [
 
 type SessionName = z.infer<typeof SessionName>;
 
+/** Copilot's free chats being waited out; `returnsAt` (epoch ms) only when
+ *  Copilot itself said when they come back. */
+const NamingPause = z.object({ returnsAt: z.number().nullable() });
+
+export type NamingPause = z.infer<typeof NamingPause>;
+
 export const AGENT_COMMANDS = {
   AGENTS_DETECT: "agents_detect",
   AGENT_THEME_PUBLISH: "agent_theme_publish",
@@ -52,7 +58,7 @@ export const AGENT_COMMANDS = {
   AGENT_RUNNING_MODEL: "agent_running_model",
   PROJECT_AUTONAME: "project_autoname",
   SESSION_GENERATE_NAME: "session_generate_name",
-  SESSION_NAMING_UNAVAILABLE: "session_naming_unavailable",
+  SESSION_NAMING_PAUSE: "session_naming_pause",
   SESSION_SUMMARIZE: "session_summarize"
 } as const;
 
@@ -161,8 +167,9 @@ export interface AgentCommandProtocol {
   /** A concise session name from its transcript (null until there's enough
    *  conversation, or if nothing usable is produced). */
   [AGENT_COMMANDS.SESSION_GENERATE_NAME]: (data: { id: string }) => SessionName | null;
-  /** Whether Copilot's free chats are still used up. */
-  [AGENT_COMMANDS.SESSION_NAMING_UNAVAILABLE]: () => boolean;
+  /** The pause on naming while Copilot's free chats are used up, null when
+   *  there is none. */
+  [AGENT_COMMANDS.SESSION_NAMING_PAUSE]: () => NamingPause | null;
   /** A sentence or two on what the session has done and is doing now, from its
    *  transcript, for the agents dashboard (null until there's enough). */
   [AGENT_COMMANDS.SESSION_SUMMARIZE]: (data: {
@@ -194,7 +201,7 @@ export const AGENT_RESPONSE_SCHEMAS = {
   [AGENT_COMMANDS.AGENT_RUNNING_MODEL]: RunningModel.nullable(),
   [AGENT_COMMANDS.PROJECT_AUTONAME]: z.string().nullable(),
   [AGENT_COMMANDS.SESSION_GENERATE_NAME]: SessionName.nullable(),
-  [AGENT_COMMANDS.SESSION_NAMING_UNAVAILABLE]: z.boolean(),
+  [AGENT_COMMANDS.SESSION_NAMING_PAUSE]: NamingPause.nullable(),
   [AGENT_COMMANDS.SESSION_SUMMARIZE]: z.string().nullable()
 } satisfies { [Key in keyof AgentCommandProtocol]: z.ZodType<ReturnType<AgentCommandProtocol[Key]>> };
 
