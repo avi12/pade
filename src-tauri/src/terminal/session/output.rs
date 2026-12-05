@@ -145,6 +145,16 @@ fn skip_operating_system_command(characters: &mut std::iter::Peekable<impl Itera
     }
 }
 
+/// The smallest char boundary at or after `index`, clamped to the string's end,
+/// so a trim position computed in bytes never lands inside a multibyte character
+/// where slicing or draining would panic.
+fn next_char_boundary(text: &str, mut index: usize) -> usize {
+    while index < text.len() && !text.is_char_boundary(index) {
+        index += 1;
+    }
+    index
+}
+
 /// Append cleaned output to a session's transcript, trimming the front to
 /// `TRANSCRIPT_CAPACITY` on a char boundary so it never grows unbounded.
 fn append_transcript(transcript: &Mutex<String>, cleaned: &str) {
@@ -157,15 +167,7 @@ fn append_transcript(transcript: &Mutex<String>, cleaned: &str) {
     buffer.push_str(cleaned);
     let is_over_capacity = buffer.len() > TRANSCRIPT_CAPACITY;
     if is_over_capacity {
-        let mut cut = buffer.len() - TRANSCRIPT_CAPACITY;
-        loop {
-            let is_inside_character = cut < buffer.len() && !buffer.is_char_boundary(cut);
-            if !is_inside_character {
-                break;
-            }
-
-            cut += 1;
-        }
+        let cut = next_char_boundary(&buffer, buffer.len() - TRANSCRIPT_CAPACITY);
         buffer.drain(..cut);
     }
 }
@@ -200,10 +202,10 @@ fn append_history(history: &Mutex<History>, raw: &str) -> u64 {
     // boundary, so a switch sequence split across two reads still counts once its
     // tail arrives.
     let lookback = raw.len() + ENTER_ALTERNATE_SCREEN.len() - 1;
-    let mut window_start = buffer.data.len().saturating_sub(lookback).max(buffer.start);
-    while !buffer.data.is_char_boundary(window_start) {
-        window_start += 1;
-    }
+    let window_start = next_char_boundary(
+        &buffer.data,
+        buffer.data.len().saturating_sub(lookback).max(buffer.start),
+    );
     if let Some(is_alternate) = last_screen_switch(&buffer.data[window_start..]) {
         buffer.is_alternate = is_alternate;
     }
@@ -214,10 +216,10 @@ fn append_history(history: &Mutex<History>, raw: &str) -> u64 {
         // a multibyte character would panic - then cut just past the first line
         // break so a replay starts on a whole line. A tail with no line break at
         // all is dropped entirely rather than replayed torn.
-        let mut overflow = buffer.start + (buffer.data.len() - buffer.start - HISTORY_CAPACITY);
-        while !buffer.data.is_char_boundary(overflow) {
-            overflow += 1;
-        }
+        let overflow = next_char_boundary(
+            &buffer.data,
+            buffer.start + (buffer.data.len() - buffer.start - HISTORY_CAPACITY),
+        );
         let cut = buffer.data[overflow..]
             .find('\n')
             .map_or(buffer.data.len(), |line_break| overflow + line_break + 1);
