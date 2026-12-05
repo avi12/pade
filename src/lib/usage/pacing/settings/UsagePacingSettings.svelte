@@ -6,7 +6,6 @@
   import { usageAccountKey } from "@/lib/stores/usage/presence.svelte";
   import Segmented from "@/lib/ui/controls/Segmented.svelte";
   import PacedSubagents from "@/lib/usage/pacing/badge/PacedSubagents.svelte";
-  import UnstoppedSubagents from "@/lib/usage/pacing/badge/UnstoppedSubagents.svelte";
   import { isPacingOn, spokenTime } from "@/lib/usage/pacing/engine/pacing-policy";
   import { reportedPacedKinds, windowName } from "@/lib/usage/pacing/engine/usage-pace";
   import PacingForecast from "@/lib/usage/pacing/settings/PacingForecast.svelte";
@@ -98,7 +97,6 @@
     {/if}
 
     <PacedSubagents />
-    <UnstoppedSubagents />
   {/if}
 </section>
 

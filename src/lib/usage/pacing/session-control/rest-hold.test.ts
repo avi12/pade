@@ -10,9 +10,8 @@ describe("canHoldRest", () => {
     expect(canHoldRest(HOLDING_KEYS)).toBe(true);
   });
 
-  it("stops an agent with no hook that can hold", () => {
+  it("interrupts an agent with no hook that can hold", () => {
     expect(canHoldRest(STOPPING_KEYS)).toBe(false);
-    expect(canHoldRest(null)).toBe(false);
   });
 });
 
@@ -50,29 +49,19 @@ describe("heldRestUntil", () => {
 });
 
 describe("pauseMethod", () => {
-  function method({ isHeld = false, isIdle = false, hasSubagents = false }) {
+  function method({ isHeld = false, isIdle = false }) {
     return pauseMethod({
       isHeld,
-      isIdle,
-      hasSubagents
+      isIdle
     });
   }
 
   it("holds through the hook whenever it can", () => {
-    expect(
-      method({
-        isHeld: true,
-        hasSubagents: true
-      })
-    ).toBe(PauseMethod.HOLD);
+    expect(method({ isHeld: true })).toBe(PauseMethod.HOLD);
   });
 
-  it("asks, never stops, a running session with sub agents and no hold", () => {
-    expect(method({ hasSubagents: true })).toBe(PauseMethod.ASK);
-  });
-
-  it("leaves an idle session alone and stops a running one with no sub agents", () => {
+  it("leaves an idle session alone and interrupts a running one", () => {
     expect(method({ isIdle: true })).toBe(PauseMethod.NONE);
-    expect(method({})).toBe(PauseMethod.STOP);
+    expect(method({})).toBe(PauseMethod.INTERRUPT);
   });
 });

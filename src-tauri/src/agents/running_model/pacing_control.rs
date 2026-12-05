@@ -246,10 +246,6 @@ pub(crate) async fn agent_set_pacing_control(
         let next = read_control(conversation_id)
             .unwrap_or_default()
             .with_part(command.as_str(), part);
-        let is_resumed = !next.is_stopped && next.rest_until.is_none();
-        if is_resumed {
-            HookNote::StopSeen.forget(conversation_id);
-        }
         if next.is_empty() {
             return match std::fs::remove_file(&path) {
                 Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
@@ -270,9 +266,6 @@ pub(super) fn answer_tool_use(conversation_id: &str, report: &HookReport) {
     let Some(first) = read_control(conversation_id) else {
         return;
     };
-    if first.is_holding(tool_name(report), EpochMilliseconds::now()) {
-        HookNote::StopSeen.stamp(conversation_id);
-    }
     let Some(control) = hold_through_rest(
         first,
         tool_name(report),
@@ -290,9 +283,6 @@ pub(super) fn answer_tool_use(conversation_id: &str, report: &HookReport) {
     } else {
         decide(&control, report)
     };
-    if control.is_stopped {
-        HookNote::StopSeen.stamp(conversation_id);
-    }
     let is_spawn_refused = decision.denial() == Some(SPAWN_REASON);
     if is_spawn_refused {
         HookNote::SpawnRefused.stamp(conversation_id);

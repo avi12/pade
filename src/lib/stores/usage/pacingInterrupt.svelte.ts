@@ -1,79 +1,34 @@
-// Usage pacing's terminal stop: when pacing stops a session mid-turn and the
-// session can't take the stop through its hook - it was launched before the
-// hook existed, or the hook never fired within a short grace - PADE presses
-// the agent's own keys in its terminal (lib/agent/interrupt-keys): the
-// stop-all-agents action while a subagent runs (Esc leaves background
-// subagents running), then the interrupt. It then checks the subagents'
-// transcripts: one still writing gets one more press, and is then listed in
-// the usage panel for the user to stop by hand, never pressed in a loop.
-// The decisions are lib/usage/pacing/session-control/terminal-stop; this runs them.
+// What pacing presses and types into an agent's terminal. A held session's turn
+// is ended with the interrupt alone, and an agent with no holding hook has its
+// running turn interrupted the same way (Esc, lib/agent/interrupt-keys). Only
+// if sub agents still run after that - they would keep spending - is one brief
+// line typed, asking it to stop them. The ones ended are named in the request
+// that resumes the session (session-control/resume-request).
 
 import { SvelteMap } from "svelte/reactivity";
 
 import { interruptKeys } from "@/lib/agent/interrupt-keys";
-import type { InterruptKeys, KeyPress } from "@/lib/agent/interrupt-keys";
+import type { KeyPress } from "@/lib/agent/interrupt-keys";
+import { submitPastedPrompt } from "@/lib/agent/submit-prompt";
 import { Command, sendMessage } from "@/lib/ipc/messaging";
-import { sessionLabel } from "@/lib/stores/session/sessionLabels.svelte";
 import type { AgentSession } from "@/lib/types/agent";
 import { RUNNING_SUBAGENT_MS, subagentsWrittenSince } from "@/lib/usage/pacing/session-control/measured-burn";
+import { pauseRequest } from "@/lib/usage/pacing/session-control/resume-request";
 import type { StoppedSubagent } from "@/lib/usage/pacing/session-control/resume-request";
-import {
-  interruptPresses,
-  isHookTakingStop,
-  MAXIMUM_STOP_ATTEMPTS,
-  stillWritingSubagents,
-  StopVerdict,
-  stopVerdict
-} from "@/lib/usage/pacing/session-control/terminal-stop";
+import { isStillRunningAfterInterrupt } from "@/lib/usage/pacing/session-control/subagents-after-interrupt";
 import { afterDelay } from "@/lib/util/async/delay";
 
-/** How long a session's hook has to take the stop on its next tool call. */
-const HOOK_GRACE_MS = 10_000;
-/** How long the keys get to stop a subagent before its transcript is read. */
+/** How long the interrupt gets to end the sub agents before they are checked. */
 const VERIFY_GRACE_MS = 15_000;
 /** Between the keystrokes of one chord - each its own write, as a person types
  *  them, so the agent reads two keys and not one pasted burst. */
 const KEYSTROKE_GAP_MS = 150;
-/** Between presses of a shortcut pressed twice - well inside each agent's
- *  confirm window (Claude 3 s, OpenCode 5 s). */
+/** Between presses of a shortcut pressed twice - well inside the agent's
+ *  confirm window (OpenCode 5 s). */
 const PRESS_GAP_MS = 600;
-/** After a stop-all, before the interrupt: the agent starts a turn to say its
- *  subagents were stopped, and the interrupt is what ends it. */
-const STOP_ALL_SETTLE_MS = 1500;
 
-/** A subagent the keys couldn't stop, as the usage panel names it. */
-interface UnstoppedSubagent {
-  id: string;
-  description: string | null;
-}
-
-/** Each session's subagents the terminal stop gave up on (reactive). */
-const unstopped = new SvelteMap<
-  string,
-  {
-    sessionName: string;
-    subagents: readonly UnstoppedSubagent[];
-  }
->();
-/** Each session's current run, so a newer stop or a resume ends an older one. */
-const runs = new SvelteMap<string, symbol>();
-/** Each session's subagents the keys ended, until its resume names them. */
-const stoppedByKeys = new SvelteMap<string, readonly StoppedSubagent[]>();
-
-/** The subagents pacing couldn't stop, per session, across this window. */
-export function unstoppedSubagents() {
-  return [...unstopped].map(([sessionId, entry]) => ({
-    sessionId,
-    ...entry
-  }));
-}
-
-/** Drop a session's terminal stop: it was resumed, or it is gone. */
-export function forgetTerminalStop(id: string) {
-  runs.delete(id);
-  unstopped.delete(id);
-  stoppedByKeys.delete(id);
-}
+/** Each session's sub agents pacing ended, until its resume names them. */
+const endedByPacing = new SvelteMap<string, readonly StoppedSubagent[]>();
 
 async function press({ id, keyPress }: { id: string; keyPress: KeyPress }) {
   for (let i = 0; i < keyPress.presses; i++) {
@@ -91,24 +46,10 @@ async function press({ id, keyPress }: { id: string; keyPress: KeyPress }) {
   }
 }
 
-async function pressAll({ id, presses }: { id: string; presses: readonly KeyPress[] }) {
-  for (const [i, keyPress] of presses.entries()) {
-    if (i > 0) {
-      await afterDelay(STOP_ALL_SETTLE_MS);
-    }
-
-    await press({
-      id,
-      keyPress
-    });
-  }
-}
-
-/** End a held session's running turn with the interrupt alone, which leaves its
- *  background subagents running into the hold. */
+/** End a session's running turn with the interrupt alone. */
 export async function interruptTurn(session: AgentSession) {
   const keys = await interruptKeys(session.agent.command);
-  if (keys === null || keys.interrupt === null) {
+  if (keys.interrupt === null) {
     return false;
   }
 
@@ -119,46 +60,7 @@ export async function interruptTurn(session: AgentSession) {
   return true;
 }
 
-async function hookStopSeenAt(conversationId: string | undefined) {
-  if (conversationId === undefined) {
-    return null;
-  }
-
-  try {
-    return await sendMessage(Command.AGENT_PACING_STOP_SEEN, { conversationId });
-  } catch (error) {
-    console.warn("pade: could not read whether the hook took the stop", error);
-    return null;
-  }
-}
-
-/** What a terminal stop works from. The probes are re-read at every step, so
- *  a session resumed or gone quiet meanwhile is left alone. */
-interface TerminalStopRequest {
-  session: AgentSession;
-  /** When pacing wrote the stop the hook would take, epoch ms. */
-  stopWrittenAt: number;
-  isStillStopping: () => boolean;
-  isWorking: () => boolean;
-  /** The agent's screen lists background agents. */
-  hasBackgroundAgents: () => boolean;
-}
-
-/** Wait out the grace, then whether the session's own hook took the stop. */
-async function isTakenByHook({ request, keys }: { request: TerminalStopRequest; keys: InterruptKeys }) {
-  if (!keys.hasMidTurnStopHook) {
-    return false;
-  }
-
-  await afterDelay(HOOK_GRACE_MS);
-  return isHookTakingStop({
-    keys,
-    stopSeenAt: await hookStopSeenAt(request.session.conversationId),
-    stopWrittenAt: request.stopWrittenAt
-  });
-}
-
-/** Whether the session has a subagent running: the screen lists background
+/** Whether a session has a sub agent running: its own report of background
  *  agents, or a subagent's transcript was written lately - each alone misses
  *  some, and the interrupt alone leaves every one of them running. */
 export async function hasRunningSubagents({
@@ -179,129 +81,81 @@ export async function hasRunningSubagents({
   return running.length > 0;
 }
 
-/** One press of the keys, then the subagents still writing after it - none
- *  when no subagent was running. */
-async function pressAndVerify({ request, keys }: { request: TerminalStopRequest; keys: InterruptKeys }) {
-  const { session } = request;
-  const running = await subagentsWrittenSince({
-    session,
-    since: Date.now() - RUNNING_SUBAGENT_MS
-  });
-  const isAnySubagentRunning = request.hasBackgroundAgents() || running.length > 0;
-  const interruptedAt = Date.now();
-  await pressAll({
-    id: session.id,
-    presses: interruptPresses({
-      keys,
-      hasRunningSubagents: isAnySubagentRunning,
-      isWorking: request.isWorking()
-    })
-  });
-
-  if (!isAnySubagentRunning) {
-    return [];
-  }
-
-  await afterDelay(VERIFY_GRACE_MS);
-  const stillWriting = stillWritingSubagents({
-    subagents: await subagentsWrittenSince({
-      session,
-      since: interruptedAt
-    }),
-    interruptedAt
-  });
-  noteStoppedSubagents({
-    id: session.id,
-    subagents: running.filter(subagent => !stillWriting.some(each => each.id === subagent.id))
-  });
-  return stillWriting;
+/** Drop what a session's pause ended: it was resumed, or it is gone. */
+export function forgetEndedSubagents(id: string) {
+  endedByPacing.delete(id);
 }
 
-/** Remember the subagents a press ended, so the resume can ask for each to be
- *  restarted - added to any an earlier press of the same stop ended. */
-function noteStoppedSubagents({ id, subagents }: { id: string; subagents: readonly StoppedSubagent[] }) {
-  const earlier = stoppedByKeys.get(id) ?? [];
-  stoppedByKeys.set(id, [
-    ...earlier,
-    ...subagents
-      .filter(subagent => !earlier.some(each => each.id === subagent.id))
-      .map(({ id: subagentId, description }) => ({
-        id: subagentId,
-        description
-      }))
-  ]);
-}
-
-/** The subagents the keys ended since the session was last picked up, for
- *  the request that resumes it - each handed out once. */
+/** The sub agents pacing ended since the session was last picked up, for the
+ *  request that resumes it - each handed out once. */
 export function takeStoppedSubagents(id: string) {
-  const subagents = stoppedByKeys.get(id);
-  stoppedByKeys.delete(id);
+  const subagents = endedByPacing.get(id);
+  endedByPacing.delete(id);
   return {
     subagents: subagents ?? [],
     hasStoppedSubagents: subagents !== undefined
   };
 }
 
-/** Stop the session through its terminal unless its hook takes the stop
- *  first: press, verify, press once more, then list what still runs for the
- *  user. Never rejects. */
-export async function stopThroughTerminal(request: TerminalStopRequest) {
-  const { session } = request;
-  const id = session.id;
-  const run = Symbol(id);
-  runs.set(id, run);
-  unstopped.delete(id);
-  function isCurrent() {
-    return runs.get(id) === run && request.isStillStopping();
-  }
-
+/** Pause a session whose agent can't hold: interrupt its turn, then, only if
+ *  sub agents still run, ask it to stop them. Resolves whether it asked. Never
+ *  rejects. */
+export async function interruptSession({
+  session,
+  until,
+  hasBackgroundAgents,
+  isStillPaused
+}: {
+  session: AgentSession;
+  /** When the pause ends, as spoken in the request. */
+  until: string;
+  hasBackgroundAgents: () => boolean;
+  /** Whether the same pause still stands. */
+  isStillPaused: () => boolean;
+}) {
   try {
-    const keys = await interruptKeys(session.agent.command);
-    if (keys === null) {
-      return;
+    const running = await subagentsWrittenSince({
+      session,
+      since: Date.now() - RUNNING_SUBAGENT_MS
+    });
+    const hadSubagents = hasBackgroundAgents() || running.length > 0;
+    const interruptedAt = Date.now();
+    await interruptTurn(session);
+
+    if (!hadSubagents) {
+      return false;
     }
 
-    // The hook taking the stop ends the turn it refused, but a subagent still
-    // writing outlives that - so the keys still go in while one runs.
-    const isTakenByHookAlone =
-      (await isTakenByHook({
-        request,
-        keys
-      })) &&
-      !(await hasRunningSubagents({
-        session,
-        hasBackgroundAgents: request.hasBackgroundAgents()
-      }));
-    if (isTakenByHookAlone) {
-      return;
+    // Ended by the interrupt or by the request after it, each is owed a restart.
+    endedByPacing.set(
+      session.id,
+      running.map(({ id, description }) => ({
+        id,
+        description
+      }))
+    );
+    await afterDelay(VERIFY_GRACE_MS);
+    const isAskDue =
+      isStillRunningAfterInterrupt({
+        subagents: await subagentsWrittenSince({
+          session,
+          since: interruptedAt
+        }),
+        hasBackgroundAgents: hasBackgroundAgents(),
+        interruptedAt
+      }) && isStillPaused();
+    if (!isAskDue) {
+      return false;
     }
 
-    for (let attempt = 1; attempt <= MAXIMUM_STOP_ATTEMPTS && isCurrent(); attempt++) {
-      const stillWriting = await pressAndVerify({
-        request,
-        keys
-      });
-      const verdict = stopVerdict({
-        stillWritingCount: stillWriting.length,
-        attempt
-      });
-      const isGivenUp = verdict === StopVerdict.enum.unstoppable && runs.get(id) === run;
-      if (isGivenUp) {
-        unstopped.set(id, {
-          sessionName: sessionLabel(id) ?? session.agent.label,
-          subagents: stillWriting.map(({ id: subagentId, description }) => ({
-            id: subagentId,
-            description
-          }))
-        });
-      }
-
-      if (verdict !== StopVerdict.enum.retry) {
-        return;
-      }
-    }
+    await submitPastedPrompt({
+      id: session.id,
+      text: pauseRequest(until),
+      wait: afterDelay
+    });
+    return true;
   } catch (error) {
-    console.warn("pade: could not stop the session through its terminal", error);
+    console.warn("pade: could not interrupt the session through its terminal", error);
+    return false;
   }
 }

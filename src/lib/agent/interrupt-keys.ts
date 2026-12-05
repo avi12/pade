@@ -1,21 +1,16 @@
-// The keys each agent answers to when PADE must interrupt it through its
-// terminal: its interrupt (end the running turn) and, where it has one, its
-// stop-all-agents action (end every background subagent, which the interrupt
-// leaves running). Usage pacing presses them when a stop can't reach a session
-// through its hook (lib/stores/usage/pacingInterrupt).
+// The key each agent answers to when PADE must interrupt its running turn
+// through its terminal, and whether its hook can hold a pause instead. Usage
+// pacing presses it (lib/stores/usage/pacingInterrupt).
 //
-// One table, each entry from the agent's own build, never guessed - an action
-// nobody verified is `null` (unsupported):
+// One table, each entry from the agent's own build:
 //
-//   * Claude Code 2.1.302: Esc is `chat:cancel`; `chat:killAgents` is
-//     ctrl+x ctrl+k, pressed twice within 3 s (the first press only asks
-//     "again to stop background agents"). Both live in the Chat context and
-//     the user may rebind them in ~/.claude/keybindings.json. Proven on a real
-//     background subagent: the chord stopped it, Esc alone does not.
-//   * OpenCode: `session_interrupt` is Esc, pressed twice within 5 s; it has
-//     no stop-all action.
-//   * Codex: Esc interrupts the turn; no stop-all action is known.
-//   * Copilot: Esc cancels; no stop-all action is known.
+//   * Claude Code 2.1.302: Esc is `chat:cancel`, in the Chat context, which the
+//     user may rebind in ~/.claude/keybindings.json.
+//   * OpenCode: `session_interrupt` is Esc, pressed twice within 5 s.
+//   * Codex: Esc interrupts the turn.
+//   * Copilot: Esc cancels.
+//
+// Any other agent runs in a terminal UI, where Esc is the interrupt.
 
 import { AgentId } from "@/lib/agent/agent-icon";
 import { Command, sendMessage } from "@/lib/ipc/messaging";
@@ -35,12 +30,8 @@ interface AgentShortcut {
 
 interface AgentInterruptShortcuts {
   interrupt: AgentShortcut;
-  stopAll: AgentShortcut | null;
-  /** Whether the agent can take pacing's stop mid-turn on its own (a hook or
-   *  plugin refusing its tool calls) - else the terminal is the only way. */
-  hasMidTurnStopHook: boolean;
   /** Whether the agent's hook can hold each tool call through a rest (pause
-   *  without killing anything) - else a rest stops the session. */
+   *  without killing anything) - else a pause interrupts its turn. */
   canHoldToolCalls: boolean;
 }
 
@@ -53,6 +44,12 @@ const ESCAPE_ONCE: AgentShortcut = {
   binding: null
 };
 
+/** What an agent with no entry of its own answers to. */
+const TERMINAL_UI_SHORTCUTS: AgentInterruptShortcuts = {
+  interrupt: ESCAPE_ONCE,
+  canHoldToolCalls: false
+};
+
 const AGENT_INTERRUPT_SHORTCUTS: Readonly<Partial<Record<string, AgentInterruptShortcuts>>> = {
   [AgentId.CLAUDE]: {
     interrupt: {
@@ -63,15 +60,6 @@ const AGENT_INTERRUPT_SHORTCUTS: Readonly<Partial<Record<string, AgentInterruptS
         context: CLAUDE_CHAT_CONTEXT
       }
     },
-    stopAll: {
-      chord: "ctrl+x ctrl+k",
-      presses: 2,
-      binding: {
-        action: "chat:killAgents",
-        context: CLAUDE_CHAT_CONTEXT
-      }
-    },
-    hasMidTurnStopHook: true,
     canHoldToolCalls: true
   },
   [AgentId.OPENCODE]: {
@@ -79,20 +67,6 @@ const AGENT_INTERRUPT_SHORTCUTS: Readonly<Partial<Record<string, AgentInterruptS
       ...ESCAPE_ONCE,
       presses: 2
     },
-    stopAll: null,
-    hasMidTurnStopHook: true,
-    canHoldToolCalls: false
-  },
-  [AgentId.CODEX]: {
-    interrupt: ESCAPE_ONCE,
-    stopAll: null,
-    hasMidTurnStopHook: false,
-    canHoldToolCalls: false
-  },
-  [AgentId.COPILOT]: {
-    interrupt: ESCAPE_ONCE,
-    stopAll: null,
-    hasMidTurnStopHook: false,
     canHoldToolCalls: false
   }
 };
@@ -129,17 +103,7 @@ function resolveChord({ shortcut, keybindings }: { shortcut: AgentShortcut; keyb
   return isDefaultKept ? shortcut.chord : userChord;
 }
 
-function keyPress({
-  shortcut,
-  keybindings
-}: {
-  shortcut: AgentShortcut | null;
-  keybindings: ClaudeKeybindings | null;
-}) {
-  if (shortcut === null) {
-    return null;
-  }
-
+function keyPress({ shortcut, keybindings }: { shortcut: AgentShortcut; keybindings: ClaudeKeybindings | null }) {
   const chord = resolveChord({
     shortcut,
     keybindings
@@ -153,32 +117,21 @@ function keyPress({
       };
 }
 
-/** `command`'s interrupt keys under `keybindings`, or null for an agent PADE
- *  knows none for. Pure. */
+/** `command`'s interrupt under `keybindings`. Pure. */
 export function interruptKeysOf({ command, keybindings }: { command: string; keybindings: ClaudeKeybindings | null }) {
-  const shortcuts = AGENT_INTERRUPT_SHORTCUTS[command];
-  if (shortcuts === undefined) {
-    return null;
-  }
-
+  const shortcuts = AGENT_INTERRUPT_SHORTCUTS[command] ?? TERMINAL_UI_SHORTCUTS;
   return {
     interrupt: keyPress({
       shortcut: shortcuts.interrupt,
       keybindings
     }),
-    stopAll: keyPress({
-      shortcut: shortcuts.stopAll,
-      keybindings
-    }),
-    hasMidTurnStopHook: shortcuts.hasMidTurnStopHook,
     canHoldToolCalls: shortcuts.canHoldToolCalls
   };
 }
 
-/** What an agent's interrupt and stop-all are pressed with, after the user's
- *  own keybindings - each null where the agent has none, or the user unbound
- *  it. */
-export type InterruptKeys = NonNullable<ReturnType<typeof interruptKeysOf>>;
+/** What an agent's turn is interrupted with, after the user's own keybindings -
+ *  null where the user unbound it. */
+export type InterruptKeys = ReturnType<typeof interruptKeysOf>;
 
 /** A shortcut ready to press: each keystroke's bytes, and how many times. */
 export type KeyPress = NonNullable<InterruptKeys["interrupt"]>;
@@ -194,8 +147,8 @@ async function readClaudeKeybindings() {
   }
 }
 
-/** `command`'s interrupt keys as the user has them now, read fresh each time
- *  so a rebinding applies without a restart. Never rejects. */
+/** `command`'s interrupt as the user has it now, read fresh each time so a
+ *  rebinding applies without a restart. Never rejects. */
 export async function interruptKeys(command: string) {
   const keybindings = command === AgentId.CLAUDE ? await readClaudeKeybindings() : null;
   return interruptKeysOf({

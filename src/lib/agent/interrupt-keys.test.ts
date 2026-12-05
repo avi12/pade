@@ -4,8 +4,6 @@ import { AgentId } from "@/lib/agent/agent-icon";
 import { interruptKeysOf } from "@/lib/agent/interrupt-keys";
 import { ESCAPE } from "@/lib/terminal/input/terminal-sequences";
 
-const CONTROL_X = String.fromCharCode(0x18);
-const CONTROL_K = String.fromCharCode(0x0b);
 const CONTROL_G = String.fromCharCode(0x07);
 
 function chat(bindings: Record<string, string | null>) {
@@ -19,8 +17,21 @@ function chat(bindings: Record<string, string | null>) {
   };
 }
 
+function interruptOf({
+  command,
+  keybindings = null
+}: {
+  command: string;
+  keybindings?: ReturnType<typeof chat> | null;
+}) {
+  return interruptKeysOf({
+    command,
+    keybindings
+  }).interrupt;
+}
+
 describe("interruptKeysOf", () => {
-  it("presses Claude's stop-all chord twice and its Esc once by default", () => {
+  it("presses Claude's Esc once by default and holds through its hook", () => {
     expect(
       interruptKeysOf({
         command: AgentId.CLAUDE,
@@ -31,84 +42,50 @@ describe("interruptKeysOf", () => {
         keystrokes: [ESCAPE],
         presses: 1
       },
-      stopAll: {
-        keystrokes: [CONTROL_X, CONTROL_K],
-        presses: 2
-      },
-      hasMidTurnStopHook: true,
       canHoldToolCalls: true
     });
   });
 
   it("keeps the default when the user only adds a chord for the action", () => {
-    const keys = interruptKeysOf({
+    const interrupt = interruptOf({
       command: AgentId.CLAUDE,
-      keybindings: chat({ "ctrl+g": "chat:killAgents" })
+      keybindings: chat({ "ctrl+g": "chat:cancel" })
     });
-    expect(keys?.stopAll?.keystrokes).toEqual([CONTROL_X, CONTROL_K]);
+    expect(interrupt?.keystrokes).toEqual([ESCAPE]);
   });
 
-  it("follows the user's chord once the default is unbound or taken", () => {
-    const unbound = interruptKeysOf({
+  it("follows the user's chord once the default is unbound, and none once all are", () => {
+    const moved = interruptOf({
       command: AgentId.CLAUDE,
       keybindings: chat({
-        "ctrl+x ctrl+k": null,
-        "ctrl+g": "chat:killAgents"
+        escape: null,
+        "ctrl+g": "chat:cancel"
       })
     });
-    expect(unbound?.stopAll?.keystrokes).toEqual([CONTROL_G]);
-
-    const taken = interruptKeysOf({
-      command: AgentId.CLAUDE,
-      keybindings: chat({ "ctrl+x ctrl+k": "chat:clearInput" })
-    });
-    expect(taken?.stopAll).toBeNull();
-  });
-
-  it("ignores bindings of another context", () => {
-    const keys = interruptKeysOf({
-      command: AgentId.CLAUDE,
-      keybindings: {
-        bindings: [
-          {
-            context: "Global",
-            bindings: {
-              escape: null
-            }
-          }
-        ]
-      }
-    });
-    expect(keys?.interrupt?.keystrokes).toEqual([ESCAPE]);
-  });
-
-  it("knows OpenCode's double Esc and no stop-all for agents nobody verified", () => {
+    expect(moved?.keystrokes).toEqual([CONTROL_G]);
     expect(
-      interruptKeysOf({
-        command: AgentId.OPENCODE,
-        keybindings: null
-      })?.interrupt?.presses
-    ).toBe(2);
-    for (const command of [AgentId.CODEX, AgentId.COPILOT, AgentId.OPENCODE]) {
+      interruptOf({
+        command: AgentId.CLAUDE,
+        keybindings: chat({ escape: null })
+      })
+    ).toBeNull();
+  });
+
+  it("knows OpenCode's double Esc and takes Esc for any other terminal agent", () => {
+    expect(interruptOf({ command: AgentId.OPENCODE })?.presses).toBe(2);
+    for (const command of [AgentId.CODEX, AgentId.COPILOT, AgentId.AIDER]) {
       expect(
         interruptKeysOf({
           command,
           keybindings: null
-        })?.stopAll ?? null
-      ).toBeNull();
+        })
+      ).toEqual({
+        interrupt: {
+          keystrokes: [ESCAPE],
+          presses: 1
+        },
+        canHoldToolCalls: false
+      });
     }
-
-    expect(
-      interruptKeysOf({
-        command: AgentId.CLAUDE,
-        keybindings: null
-      })?.stopAll
-    ).not.toBeNull();
-    expect(
-      interruptKeysOf({
-        command: AgentId.AIDER,
-        keybindings: null
-      })
-    ).toBeNull();
   });
 });

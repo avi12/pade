@@ -84,10 +84,10 @@ import {
 } from "@/lib/stores/usage/pacingControl.svelte";
 import type { ControlTarget } from "@/lib/stores/usage/pacingControl.svelte";
 import {
-  forgetTerminalStop,
+  forgetEndedSubagents,
   hasRunningSubagents,
+  interruptSession,
   interruptTurn,
-  stopThroughTerminal,
   takeStoppedSubagents
 } from "@/lib/stores/usage/pacingInterrupt.svelte";
 import { createPacingLoads, forgetLoads, noteRestEnded } from "@/lib/stores/usage/pacingLoads.svelte";
@@ -134,7 +134,7 @@ import type { PaceForecast, RateOf, UsageSample } from "@/lib/usage/pacing/engin
 import { fitsToReset, isSinceWeekStarted, samplesOfWeek } from "@/lib/usage/pacing/engine/week-reset";
 import { totalDemand } from "@/lib/usage/pacing/session-control/demand";
 import { canHoldRest, heldRestUntil, pauseMethod, PauseMethod } from "@/lib/usage/pacing/session-control/rest-hold";
-import { pauseRequest, resumeRequest } from "@/lib/usage/pacing/session-control/resume-request";
+import { resumeRequest } from "@/lib/usage/pacing/session-control/resume-request";
 import { ObservedKind, PacePhase } from "@/lib/usage/pacing/shadow-report/pacing-report";
 import { paceFactsOf } from "@/lib/usage/pacing/shadow-report/report-facts";
 import { afterDelay } from "@/lib/util/async/delay";
@@ -388,7 +388,7 @@ registerSessionState({
   state: {
     forget(id) {
       forgetPace(id);
-      forgetTerminalStop(id);
+      forgetEndedSubagents(id);
       verdicts.delete(id);
       histories.delete(id);
       skippedUntil.delete(id);
@@ -1022,29 +1022,24 @@ export function createUsagePacing(host: PacingHost) {
         })
       : null;
     // Already idle - its turn ended since it was judged - so it is simply held:
-    // nothing to stop, and no request typed in, which would only spend a turn.
+    // nothing to interrupt, and no request typed in, which would spend a turn.
     const isIdle = !(await isRunningWork(session));
     const isHoldable = canHoldRest(await interruptKeys(session.agent.command));
-    const hasSubagents = await hasRunningSubagents({
-      session,
-      hasBackgroundAgents: backgroundAgentCount(session.id) > 0
-    });
-    const planned = pauseMethod({
-      isHeld: isHoldable,
-      isIdle,
-      hasSubagents
-    });
-    const isStopPlanned = planned === PauseMethod.STOP;
+    const isInterruptPlanned =
+      pauseMethod({
+        isHeld: isHoldable,
+        isIdle
+      }) === PauseMethod.INTERRUPT;
     setPace({
       id: session.id,
       state: {
-        phase: isStopPlanned ? PacePhase.enum.pausing : PacePhase.enum.paused,
+        phase: isInterruptPlanned ? PacePhase.enum.pausing : PacePhase.enum.paused,
         windowKind: kind,
         utilization: window.utilization,
         pausedAt: now,
         readyAt,
         continueAt,
-        hasStoppedWork: planned === PauseMethod.ASK || isStopPlanned,
+        hasStoppedWork: isInterruptPlanned,
         rates: {
           [window.key]: rate
         },
@@ -1073,7 +1068,6 @@ export function createUsagePacing(host: PacingHost) {
       session,
       pausedAt: now,
       isIdle,
-      hasSubagents,
       until: restUntil ?? continueAt
     });
   }
@@ -1084,13 +1078,11 @@ export function createUsagePacing(host: PacingHost) {
     session,
     pausedAt,
     isIdle,
-    hasSubagents,
     until
   }: {
     session: AgentSession;
     pausedAt: number;
     isIdle: boolean;
-    hasSubagents: boolean;
     until: number;
   }) {
     const state = paced.get(session.id);
@@ -1106,41 +1098,27 @@ export function createUsagePacing(host: PacingHost) {
       });
     const method = pauseMethod({
       isHeld,
-      isIdle,
-      hasSubagents
+      isIdle
     });
+    const isInterruptDue = method === PauseMethod.INTERRUPT;
     if (state.isHeld && !isHeld) {
-      const isStop = method === PauseMethod.STOP;
       setPace({
         id: session.id,
         state: {
           ...state,
-          phase: isStop ? PacePhase.enum.pausing : PacePhase.enum.paused,
-          hasStoppedWork: isStop || method === PauseMethod.ASK,
+          phase: isInterruptDue ? PacePhase.enum.pausing : PacePhase.enum.paused,
+          hasStoppedWork: isInterruptDue,
           isHeld: false
         }
       });
       await syncStops();
     }
 
-    if (method === PauseMethod.ASK) {
-      await submitPastedPrompt({
-        id: session.id,
-        text: pauseRequest(
-          spokenTime({
-            time: until,
-            now: pausedAt
-          })
-        ),
-        wait: afterDelay
-      });
-      return;
-    }
-
-    if (method === PauseMethod.STOP) {
-      void stopRunningSession({
+    if (isInterruptDue) {
+      await interruptUnheld({
         session,
-        stopWrittenAt: pausedAt
+        pausedAt,
+        until
       });
       return;
     }
@@ -1192,17 +1170,42 @@ export function createUsagePacing(host: PacingHost) {
     });
   }
 
-  // No request typed in - it would spend a turn: the hook refuses the next
-  // tool call, delegated work's included, and the terminal stop presses the
-  // agent's interrupt keys (`pacingInterrupt`).
-  function stopRunningSession({ session, stopWrittenAt }: { session: AgentSession; stopWrittenAt: number }) {
-    return stopThroughTerminal({
+  // Takes a while only with sub agents, whose end it waits to check. The turn
+  // that stops the sub agents is part of the pause, not the user taking over.
+  async function interruptUnheld({
+    session,
+    pausedAt,
+    until
+  }: {
+    session: AgentSession;
+    pausedAt: number;
+    until: number;
+  }) {
+    const id = session.id;
+    function samePause() {
+      const state = paced.get(id);
+      return state?.pausedAt === pausedAt ? state : undefined;
+    }
+
+    const isAsked = await interruptSession({
       session,
-      stopWrittenAt,
-      isStillStopping: () => isStoppingMidTurn(paced.get(session.id)),
-      isWorking: () => isWorking(session.id),
-      hasBackgroundAgents: () => backgroundAgentCount(session.id) > 0
+      until: spokenTime({
+        time: until,
+        now: pausedAt
+      }),
+      hasBackgroundAgents: () => backgroundAgentCount(id) > 0,
+      isStillPaused: () => samePause() !== undefined
     });
+    const state = samePause();
+    if (isAsked && state !== undefined) {
+      setPace({
+        id,
+        state: {
+          ...state,
+          phase: PacePhase.enum.pausing
+        }
+      });
+    }
   }
 
   async function resume(id: string) {
@@ -1247,7 +1250,7 @@ export function createUsagePacing(host: PacingHost) {
   // pending is called off.
   async function liftPause(id: string) {
     forgetPace(id);
-    forgetTerminalStop(id);
+    forgetEndedSubagents(id);
     await syncStops();
     restEndedAt.set(id, Date.now());
     record({
