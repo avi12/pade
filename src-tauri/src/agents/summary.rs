@@ -7,6 +7,9 @@
 //! free Copilot allowance is 50 messages a day, so nothing is asked unless the
 //! dashboard is the window in front (`ledger`); a spent allowance parks Copilot
 //! until it resets and the agent CLI answers.
+//!
+//! Paused for now (`ARE_SUMMARIES_PAUSED`): the command reads and spends
+//! nothing, leaving the whole daily Copilot allowance for session naming.
 
 use std::sync::LazyLock;
 
@@ -21,6 +24,12 @@ use ledger::{Sources, SummaryLedger, SummaryReply};
 mod ledger;
 
 static LEDGER: LazyLock<SummaryLedger> = LazyLock::new(SummaryLedger::default);
+
+/// Dashboard summaries are paused for now, so the free Copilot allowance is
+/// spent on session naming alone (an open dashboard re-summarizing every
+/// working session could otherwise burn the day's 50 messages in an hour). The
+/// command then reads and spends nothing. Flip this back to re-enable them.
+const ARE_SUMMARIES_PAUSED: bool = true;
 
 /// Below this much readable conversation there is nothing worth summarizing.
 const MINIMUM_SUMMARY_INPUT_LENGTH: usize = 80;
@@ -54,7 +63,7 @@ pub(crate) async fn session_summarize(
     conversation_id: Option<Identifier>,
     host: tauri::State<'_, crate::terminal::pty_host::client::HostClient>,
 ) -> Result<SummaryReply, String> {
-    if !is_dashboard_in_front(&app) {
+    if ARE_SUMMARIES_PAUSED || !is_dashboard_in_front(&app) {
         return Ok(SummaryReply::Deferred);
     }
 
