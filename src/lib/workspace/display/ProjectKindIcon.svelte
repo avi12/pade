@@ -54,7 +54,7 @@
   data-brand={isLanguageKnown && !ownIconUrl ? icon : undefined}
 >
   {#if ownIconUrl}
-    <img alt="" height={size} onerror={() => (brokenUrl = ownIconUrl)} src={ownIconUrl} width={size} />
+    <img alt="" onerror={() => (brokenUrl = ownIconUrl)} src={ownIconUrl} />
   {:else}
     <Icon name={icon} {size} />
   {/if}
@@ -73,10 +73,12 @@
     color: var(--brand-color, var(--on-surface-variant));
     font-size: var(--project-kind-icon-size, inherit);
 
+    /* A project's own picture fills the box; the language glyph is drawn
+       smaller inside it. */
     & img {
       object-fit: contain;
-      block-size: 1em;
-      inline-size: 1em;
+      block-size: 100%;
+      inline-size: 100%;
     }
   }
 </style>

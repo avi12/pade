@@ -8,16 +8,40 @@ import {
   PROJECT_ROW_CACHE_LIMIT
 } from "@/lib/stores/workspace/project-rows/visiblePathBatch.svelte";
 import type { ProjectIcon } from "@/lib/types/workspace";
+import { trimIcon } from "@/lib/workspace/display/trim-icon";
 
-/** The size a row draws its icon at, in CSS pixels. */
-const PROJECT_ICON_CSS_PIXELS = 16;
+/** The size of a row's icon box, which an own icon fills, in CSS pixels. */
+const PROJECT_ICON_CSS_PIXELS = 20;
+/** Asked for beyond the box, so cutting a picture's transparent padding still
+ *  leaves enough pixels to fill it. */
+const PADDING_HEADROOM = 2;
+
+async function loadTrimmedIcons(paths: string[]) {
+  const boxPixels = Math.ceil(PROJECT_ICON_CSS_PIXELS * (globalThis.devicePixelRatio || 1));
+  const icons = await sendMessage(Command.PROJECT_ICONS, {
+    paths,
+    pixels: boxPixels * PADDING_HEADROOM
+  });
+  const trimmed = await Promise.all(
+    Object.entries(icons).map(async ([path, icon]) => {
+      const dataUrl = await trimIcon({
+        dataUrl: icon.dataUrl,
+        boxPixels
+      });
+      return [
+        path,
+        {
+          ...icon,
+          dataUrl
+        }
+      ] as const;
+    })
+  );
+  return Object.fromEntries(trimmed);
+}
 
 const projectIcons = createVisiblePathBatch<ProjectIcon>({
-  load: paths =>
-    sendMessage(Command.PROJECT_ICONS, {
-      paths,
-      pixels: Math.ceil(PROJECT_ICON_CSS_PIXELS * (globalThis.devicePixelRatio || 1))
-    }),
+  load: loadTrimmedIcons,
   cacheLimit: PROJECT_ROW_CACHE_LIMIT
 });
 
