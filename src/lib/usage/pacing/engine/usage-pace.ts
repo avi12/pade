@@ -484,12 +484,14 @@ export function spacingPlanOf({
     }) * span;
   const evenShare = (unspent * span) / (paced.resetAt - now);
   const isSessionWindow = paced.kind === PacedWindowKind.enum.session;
+  const amount = Math.min(unspent, isSessionWindow ? evenShare : atTodaysPace);
   return {
     eventEnd,
     plannedAt: now,
     endsAt,
     usedAtPlan: window.utilization,
-    amount: Math.min(unspent, isSessionWindow ? evenShare : atTodaysPace),
+    amount,
+    evenRate: amount / span,
     resetsAt: window.resetsAt
   } satisfies SpacingPlan;
 }

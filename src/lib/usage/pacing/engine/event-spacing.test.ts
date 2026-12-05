@@ -2,9 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import { PresenceSignal } from "@/lib/types/presence";
 import type { PresenceReading } from "@/lib/types/presence";
+import type { SpacingPlan } from "@/lib/types/spacing";
 import { CreditsState, UsageWindowKind } from "@/lib/types/usage";
 import type { UsageWindow } from "@/lib/types/usage";
-import { MINIMUM_SPACED_EVENT_MS, spacedEventOf, spacedRate } from "@/lib/usage/pacing/engine/event-spacing";
+import { MINIMUM_SPACED_EVENT_MS, replanned, spacedEventOf, spacedRate } from "@/lib/usage/pacing/engine/event-spacing";
 import { isBetweenRests } from "@/lib/usage/pacing/engine/load-shedding";
 import { assessPace, slowRestUntil, spacingPlanOf } from "@/lib/usage/pacing/engine/usage-pace";
 
@@ -68,12 +69,81 @@ function planOf({ simulated, eventMs }: { simulated: Simulated; eventMs: number 
   });
 }
 
+/** The loop redraws a line the spend fell behind as it samples. */
+function redrawn({ plans, shown, now }: { plans: (SpacingPlan | null)[]; shown: number[]; now: number }) {
+  return plans.map((plan, i) =>
+    plan === null
+      ? null
+      : replanned({
+          plan,
+          used: shown[i] ?? 0,
+          at: now
+        })
+  );
+}
+
+/** The rest the loop would plan for a working session now, or null while it
+ *  goes on working. */
+function plannedRest({
+  windows,
+  plans,
+  shown,
+  restEndedAt,
+  now
+}: {
+  windows: Simulated[];
+  plans: (SpacingPlan | null)[];
+  shown: number[];
+  restEndedAt: number | null;
+  now: number;
+}) {
+  const binding = assessPace({
+    account: account(
+      windows.map((simulated, i) => ({
+        ...usageWindow({
+          simulated,
+          utilization: shown[i] ?? 0
+        }),
+        spacing: plans[i] ?? undefined
+      }))
+    ),
+    now,
+    isPaused: false,
+    rateOf: window => perHour(windows.find(each => each.kind === window.kind)?.burnPerHour ?? 0)
+  });
+  const isOverPace =
+    binding !== null &&
+    !isBetweenRests({
+      restEndedAt,
+      keep: binding.keep,
+      now
+    });
+  return isOverPace
+    ? {
+        kind: binding.kind,
+        until: slowRestUntil({
+          ...binding,
+          now
+        })
+      }
+    : null;
+}
+
 /** One session with endless work, paced minute by minute as the loop does it:
  *  whole-percent readings every few minutes, a rest when over pace, and its
  *  rhythm's stretch of work after each one. Returns what each window really
  *  spent in each quarter of the event. */
-function simulate({ windows, isSpaced }: { windows: Simulated[]; isSpaced: boolean }) {
-  const plans = windows.map(simulated =>
+function simulate({
+  windows,
+  isSpaced,
+  idleMs = 0
+}: {
+  windows: Simulated[];
+  isSpaced: boolean;
+  /** How long the session has nothing to do at the start. */
+  idleMs?: number;
+}) {
+  const drawn = windows.map(simulated =>
     isSpaced
       ? planOf({
           simulated,
@@ -81,6 +151,7 @@ function simulate({ windows, isSpaced }: { windows: Simulated[]; isSpaced: boole
         })
       : null
   );
+  let plans: (SpacingPlan | null)[] = drawn;
   const used = windows.map(simulated => simulated.used);
   let shown = used.map(Math.floor);
   const quarters = windows.map(() => Array.from({ length: QUARTERS }, () => 0));
@@ -96,40 +167,34 @@ function simulate({ windows, isSpaced }: { windows: Simulated[]; isSpaced: boole
       shown = used.map(Math.floor);
     }
 
+    if (elapsed < idleMs) {
+      continue;
+    }
+
+    plans = redrawn({
+      plans,
+      shown,
+      now
+    });
+
     if (restUntil !== null && now >= restUntil) {
       restUntil = null;
       restEndedAt = now;
     }
 
-    if (restUntil === null) {
-      const binding = assessPace({
-        account: account(
-          windows.map((simulated, i) => ({
-            ...usageWindow({
-              simulated,
-              utilization: shown[i] ?? 0
-            }),
-            spacing: plans[i] ?? undefined
-          }))
-        ),
-        now,
-        isPaused: false,
-        rateOf: window => perHour(windows.find(each => each.kind === window.kind)?.burnPerHour ?? 0)
-      });
-      const isOverPace =
-        binding !== null &&
-        !isBetweenRests({
-          restEndedAt,
-          keep: binding.keep,
-          now
-        });
-      if (isOverPace) {
-        bindingKinds.add(binding.kind);
-        restUntil = slowRestUntil({
-          ...binding,
-          now
-        });
-      }
+    const rest: ReturnType<typeof plannedRest> =
+      restUntil === null
+        ? plannedRest({
+            windows,
+            plans,
+            shown,
+            restEndedAt,
+            now
+          })
+        : null;
+    if (rest !== null) {
+      bindingKinds.add(rest.kind);
+      restUntil = rest.until;
     }
 
     const isWorking = restUntil === null || restUntil <= now;
@@ -156,7 +221,7 @@ function simulate({ windows, isSpaced }: { windows: Simulated[]; isSpaced: boole
   return {
     quarters,
     totals,
-    plans,
+    plans: drawn,
     bindingKinds,
     stretches
   };
@@ -240,7 +305,33 @@ describe("spacing work over a calendar event", () => {
     expect(spaced.totals[0]).toBeLessThanOrEqual(1);
   });
 
-  it("never catches up in a burst after time nothing was spent", () => {
+  it("spreads what an idle start left unspent instead of bursting it", () => {
+    const session = {
+      kind: UsageWindowKind.enum.session,
+      used: 30,
+      resetsIn: 3 * HOUR_MS,
+      burnPerHour: 60
+    } satisfies Simulated;
+    const idle = simulate({
+      windows: [session],
+      isSpaced: true,
+      idleMs: EVENT_MS / 2
+    });
+    const amount =
+      planOf({
+        simulated: session,
+        eventMs: EVENT_MS
+      })?.amount ?? 0;
+    // At most 1.5 times a quarter's even share, plus the one shortest stretch.
+    const mostPerQuarter = (amount / QUARTERS) * 1.5 + session.burnPerHour / 12;
+    for (const spent of idle.quarters[0] ?? []) {
+      expect(spent).toBeLessThanOrEqual(mostPerQuarter);
+    }
+
+    expect(idle.totals[0]).toBeLessThan(amount);
+  });
+
+  it("never catches up in a burst at the end of a line", () => {
     const plan = planOf({
       simulated: WEEKLY,
       eventMs: EVENT_MS

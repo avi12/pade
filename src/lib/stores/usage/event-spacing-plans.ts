@@ -5,7 +5,7 @@
 import type { BusyStretch } from "@/lib/types/calendar";
 import { SpacingPlan } from "@/lib/types/spacing";
 import type { AccountUsage } from "@/lib/types/usage";
-import { isPlanFor } from "@/lib/usage/pacing/engine/event-spacing";
+import { isPlanFor, replanned } from "@/lib/usage/pacing/engine/event-spacing";
 import { spacingPlanOf } from "@/lib/usage/pacing/engine/usage-pace";
 import type { RateOf } from "@/lib/usage/pacing/engine/usage-pace";
 import { readStoredJson, writeStoredJson } from "@/lib/util/data/stored-json";
@@ -79,7 +79,8 @@ export function withSpacing({
   };
 }
 
-/** Draw a line for each paced window that has none yet for `event`. */
+/** Draw a line for each paced window that has none yet for `event`, and redraw
+ *  one the spend has fallen behind. */
 export function planSpacing({
   accountKey,
   account,
@@ -99,18 +100,25 @@ export function planSpacing({
     event
   }).windows) {
     const rate = rateOf(window);
-    const isUnplannable = window.spacing !== undefined || rate === null;
-    if (isUnplannable) {
+    if (rate === null) {
       continue;
     }
 
-    const plan = spacingPlanOf({
-      window,
-      rate,
-      eventEnd: event.end,
-      now: Date.now()
-    });
-    if (plan !== null) {
+    const standing = window.spacing;
+    const plan =
+      standing === undefined
+        ? spacingPlanOf({
+            window,
+            rate,
+            eventEnd: event.end,
+            now: Date.now()
+          })
+        : replanned({
+            plan: standing,
+            used: window.utilization,
+            at: Date.now()
+          });
+    if (plan !== null && plan !== standing) {
       plans[
         planKey({
           accountKey,

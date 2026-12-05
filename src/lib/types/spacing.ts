@@ -13,6 +13,9 @@ export const SpacingPlan = z.object({
   usedAtPlan: z.number(),
   /** What the window may spend from `plannedAt` to `endsAt`, in percent. */
   amount: z.number().nonnegative(),
+  /** The slope the line was first drawn at, in percent per millisecond, which
+   *  catching up is measured against however often it is redrawn. */
+  evenRate: z.number().nonnegative(),
   resetsAt: z.string().nullish()
 });
 

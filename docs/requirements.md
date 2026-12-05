@@ -487,8 +487,9 @@ writes.
   when it is drawn: the weekly window's present may-spend (boost included, never
   past the weekly target) over that time; the 5-hour window's remainder spread
   evenly to its reset. A session ahead of the line rests until the line catches
-  up, in the usual rest rhythm; one behind it works. What goes unspent carries
-  over the rest of the event, at most 1.5 times the line's own slope. Coming
+  up, in the usual rest rhythm; one behind it works. A spend more than a percent
+  behind redraws the line from where it is, so what went unspent carries over the
+  rest of the event, never steeper than 1.5 times the slope first drawn. Coming
   back (Windows, or typing in PADE), or the event ending or moving, returns to
   normal pacing at the next scan: rests planned along the line end, and only
   what was really spent counts. A window reset draws a new line. Shorter events
