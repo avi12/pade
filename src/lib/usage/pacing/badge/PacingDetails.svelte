@@ -4,7 +4,7 @@
   // overrides, and what pacing did - in that order.
 
   import { adaptedChoice } from "@/lib/stores/usage/usageAdapt.svelte";
-  import type { pacingStatus } from "@/lib/stores/usage/usagePacing.svelte";
+  import type { pacingStatus } from "@/lib/stores/usage/pacingStatus.svelte";
   import PacedSession from "@/lib/usage/pacing/badge/PacedSession.svelte";
   import PacingActions from "@/lib/usage/pacing/badge/PacingActions.svelte";
   import { PACING_STEP_TEXT, pacingFacts, pacingWhen, spokenTime } from "@/lib/usage/pacing/engine/pacing-policy";

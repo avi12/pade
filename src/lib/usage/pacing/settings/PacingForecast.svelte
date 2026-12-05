@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { agentForecast, slowedSessionCount } from "@/lib/stores/usage/usagePacing.svelte";
+  import { agentForecast, slowedSessionCount } from "@/lib/stores/usage/pacingStatus.svelte";
   import type { PacedWindowKind } from "@/lib/types/pacing";
   import { pacingPreview } from "@/lib/usage/pacing/engine/pacing-policy";
   import { formatPercent } from "@/lib/util/format";

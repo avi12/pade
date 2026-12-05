@@ -3,7 +3,7 @@
   // session alone for the rest of its window, or - when it is stopped or
   // resting - continue it now.
 
-  import { easePacing, resumePacing, skipPacing } from "@/lib/stores/usage/usagePacing.svelte";
+  import { easePacing, resumePacing, skipPacing } from "@/lib/stores/usage/pacing-controller";
 
   const { sessionId, isStopped }: {
     sessionId: string;

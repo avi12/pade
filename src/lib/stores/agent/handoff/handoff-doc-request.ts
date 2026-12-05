@@ -12,7 +12,7 @@ import { handoffRequestBody } from "@/lib/stores/agent/handoff/handoff-prompts";
 import type { HandoffReason } from "@/lib/stores/agent/handoff/handoff-prompts";
 import type { HandoffState } from "@/lib/stores/agent/handoff/handoff-state.svelte";
 import type { createHandoffTimers } from "@/lib/stores/agent/handoff/handoff-timers";
-import { takeOverPacing } from "@/lib/stores/usage/usagePacing.svelte";
+import { takeOverPacing } from "@/lib/stores/usage/pacing-controller";
 import type { AgentSession } from "@/lib/types/agent";
 
 // How many times a session may be re-asked for its handoff doc. Each retry
