@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import {
   costWeight,
-  coversShed,
-  hasCoveringStep,
+  hasStepLeft,
   isBetweenRests,
   lightestToRestore,
   measuredPerEstimated,
+  savesLoad,
   sessionLoad,
   shedFraction
 } from "@/lib/usage/pacing/engine/load-shedding";
@@ -131,35 +131,11 @@ describe("sessionLoad", () => {
   });
 });
 
-describe("coversShed", () => {
-  it("takes an effort or model step only when it saves the whole shed on its own", () => {
-    expect(
-      coversShed({
-        saving: 0.3,
-        shed: 0.2
-      })
-    ).toBe(true);
-    expect(
-      coversShed({
-        saving: 0.3,
-        shed: 0.8
-      })
-    ).toBe(false);
-  });
-
-  it("lets any saving step go first while the shed is unknown, never a step that saves nothing", () => {
-    expect(
-      coversShed({
-        saving: 0.1,
-        shed: null
-      })
-    ).toBe(true);
-    expect(
-      coversShed({
-        saving: 0,
-        shed: null
-      })
-    ).toBe(false);
+describe("savesLoad", () => {
+  it("takes any step that saves something, however small, and none that saves nothing", () => {
+    expect(savesLoad(0.1)).toBe(true);
+    expect(savesLoad(0.9)).toBe(true);
+    expect(savesLoad(0)).toBe(false);
   });
 });
 
@@ -175,22 +151,24 @@ describe("shedFraction", () => {
   });
 });
 
-describe("hasCoveringStep", () => {
-  it("takes either step that covers the shed, else leaves it to a rest", () => {
-    const savings = {
-      effortSaving: 0.2,
-      modelSaving: 0.5
-    };
+describe("hasStepLeft", () => {
+  it("has a step left while either effort or model still saves anything", () => {
     expect(
-      hasCoveringStep({
-        ...savings,
-        shed: 0.5
+      hasStepLeft({
+        effortSaving: 0.2,
+        modelSaving: 0
       })
     ).toBe(true);
     expect(
-      hasCoveringStep({
-        ...savings,
-        shed: 0.6
+      hasStepLeft({
+        effortSaving: 0,
+        modelSaving: 0.5
+      })
+    ).toBe(true);
+    expect(
+      hasStepLeft({
+        effortSaving: 0,
+        modelSaving: 0
       })
     ).toBe(false);
   });

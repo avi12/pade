@@ -9,7 +9,7 @@ use crate::pacing::facts::{CanStepDown, ModelChoiceFacts, ObservedKind, Subagent
 use crate::pacing::facts::{PaceFacts, PacePhase};
 use crate::pacing::samples::RecordParams;
 use crate::pacing::test_support::{account, session_window, weekly_window, NOW};
-use crate::pacing::units::BurnRate;
+use crate::pacing::units::{BurnRate, Fraction};
 use crate::pacing::usage_pace::PacedWindowKind;
 use crate::test_support::assert_empty;
 use crate::usage::UsageWindow;
@@ -444,7 +444,7 @@ fn effort_steps_down_first() {
 }
 
 #[test]
-fn a_shed_no_single_step_covers_goes_straight_to_a_rest() {
+fn a_step_is_taken_before_any_rest_even_when_it_covers_little_of_the_shed() {
     let mut stepping = session("a");
     stepping.choice = Some(choice(true, true));
     let outcome = run(
@@ -452,7 +452,7 @@ fn a_shed_no_single_step_covers_goes_straight_to_a_rest() {
         &session_account(HIGH_PERCENT),
         &measured(HIGH_PERCENT, 1.0),
     );
-    assert_eq!(steps(&outcome), only("a", ObservedKind::Rest));
+    assert_eq!(steps(&outcome), only("a", ObservedKind::StepEffortDown));
 }
 
 #[test]

@@ -18,8 +18,8 @@ use crate::pacing::account_round::{
 };
 use crate::pacing::facts::{SessionId, WindowLabel};
 use crate::pacing::load_shedding::{
-    cost_weight, has_covering_step, is_between_rests, shed_fraction, BetweenRestsParams,
-    CostWeightParams, CoveringStepParams, Load,
+    cost_weight, has_step_left, is_between_rests, shed_fraction, BetweenRestsParams,
+    CostWeightParams, Load, StepSavings,
 };
 use crate::pacing::subagent_steps::{
     eased_subagent_step, hold_for_saving, subagent_step_for, StepForParams, SubagentStep,
@@ -316,10 +316,9 @@ struct KeepSharesCase {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct CoveringStepCase {
+struct StepLeftCase {
     effort_saving: f64,
     model_saving: f64,
-    shed: Option<f64>,
     #[serde(rename = "expected")]
     is_expected: bool,
 }
@@ -340,7 +339,7 @@ struct LoadSheddingFixture {
     cost_weight: Vec<CostWeightCase>,
     shed_fraction: Vec<ShedFractionCase>,
     keep_shares: Vec<KeepSharesCase>,
-    has_covering_step: Vec<CoveringStepCase>,
+    has_step_left: Vec<StepLeftCase>,
     is_between_rests: Vec<BetweenRestsCase>,
 }
 
@@ -432,13 +431,12 @@ fn load_shedding_agrees_with_the_typescript() {
         );
     }
 
-    for (i, case) in fixture.has_covering_step.iter().enumerate() {
-        let is_covered = has_covering_step(CoveringStepParams {
+    for (i, case) in fixture.has_step_left.iter().enumerate() {
+        let has_step = has_step_left(StepSavings {
             effort_saving: Fraction::new(case.effort_saving),
             model_saving: Fraction::new(case.model_saving),
-            shed: case.shed.map(Fraction::new),
         });
-        assert_eq!(is_covered, case.is_expected, "hasCoveringStep case {i}");
+        assert_eq!(has_step, case.is_expected, "hasStepLeft case {i}");
     }
 
     for (i, case) in fixture.is_between_rests.iter().enumerate() {

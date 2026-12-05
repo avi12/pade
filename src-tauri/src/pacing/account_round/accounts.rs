@@ -10,8 +10,8 @@ use crate::pacing::account_round::{
 };
 use crate::pacing::facts::SessionId;
 use crate::pacing::load_shedding::{
-    has_covering_step, is_between_rests, lightest_to_restore, shed_fraction, BetweenRestsParams,
-    CoveringStepParams, Load, RestoreCandidate,
+    has_step_left, is_between_rests, lightest_to_restore, shed_fraction, BetweenRestsParams, Load,
+    RestoreCandidate, StepSavings,
 };
 use crate::pacing::subagent_steps::{
     eased_subagent_step, is_blocking_spawns, is_harder_step, subagent_step_for, StepForParams,
@@ -150,13 +150,13 @@ fn pace_session(
         is_crowded_out,
     } = remainder;
     let shed = shed_fraction(keep);
-    // Its own step when one covers the shed, else it rests. A session its window
-    // didn't judge over pace takes neither, and is reached through its subagents.
+    // An effort or model step while it still has one, else it rests. A session
+    // its window didn't judge over pace takes neither, and is reached through
+    // its subagents.
     let resting_over_pace = session.over_pace.filter(|over_pace| {
-        !has_covering_step(CoveringStepParams {
+        !has_step_left(StepSavings {
             effort_saving: over_pace.effort_saving,
             model_saving: over_pace.model_saving,
-            shed: Some(shed.unwrap_or(Fraction::NONE)),
         })
     });
     let is_waiting_to_rest = resting_over_pace.is_some_and(|over_pace| {
@@ -285,10 +285,9 @@ fn nudge_largest(inputs: AccountInputs<'_>) -> AccountPlan {
     };
 
     plan.has_stepped = true;
-    let has_own_step = has_covering_step(CoveringStepParams {
+    let has_own_step = has_step_left(StepSavings {
         effort_saving: over_pace.effort_saving,
         model_saving: over_pace.model_saving,
-        shed: None,
     });
     let unheld = largest_unheld(largest, inputs.steps).filter(|_| !has_own_step);
     let hold = subagent_step_for(StepForParams {

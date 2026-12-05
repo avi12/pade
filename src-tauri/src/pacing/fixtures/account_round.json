@@ -984,7 +984,19 @@
               "isBlockingSpawns": false,
               "subagents": []
             },
-            { "sessionId": "w2s1", "windowLabel": "main-2", "name": "w2s1", "isBlockingSpawns": true, "subagents": [] },
+            {
+              "sessionId": "w2s1",
+              "windowLabel": "main-2",
+              "name": "w2s1",
+              "isBlockingSpawns": true,
+              "subagents": [
+                {
+                  "id": "w2s1-agent-0",
+                  "description": "Explore the repo",
+                  "step": { "step": "gate", "holdSeconds": 45 }
+                }
+              ]
+            },
             {
               "sessionId": "w0s2",
               "windowLabel": "main",
@@ -1005,6 +1017,7 @@
           ]
         },
         "steps": {
+          "w2s1/w2s1-agent-0": { "step": "gate", "holdSeconds": 45 },
           "w0s2/w0s2-agent-0": { "step": "wrapUp" },
           "w2s0/w2s0-agent-0": { "step": "wrapUp" },
           "w2s0/w2s0-agent-1": { "step": "wrapUp" }
@@ -1115,7 +1128,11 @@
               "windowLabel": "window-2",
               "name": "w0s1",
               "isBlockingSpawns": true,
-              "subagents": [{ "id": "w0s1-agent-0", "description": null, "step": { "step": "wrapUp" } }]
+              "subagents": [
+                { "id": "w0s1-agent-0", "description": null, "step": { "step": "wrapUp" } },
+                { "id": "w0s1-agent-1", "description": null, "step": { "step": "wrapUp" } },
+                { "id": "w0s1-agent-2", "description": "Run the tests", "step": { "step": "gate", "holdSeconds": 45 } }
+              ]
             },
             {
               "sessionId": "w0s2",
@@ -1134,6 +1151,8 @@
         },
         "steps": {
           "w0s1/w0s1-agent-0": { "step": "wrapUp" },
+          "w0s1/w0s1-agent-1": { "step": "wrapUp" },
+          "w0s1/w0s1-agent-2": { "step": "gate", "holdSeconds": 45 },
           "w0s2/w0s2-agent-0": { "step": "gate", "holdSeconds": 45 }
         }
       }
@@ -1301,7 +1320,7 @@
               "windowLabel": "window-1-1",
               "name": "w1s1",
               "isBlockingSpawns": true,
-              "subagents": []
+              "subagents": [{ "id": "w1s1-agent-0", "description": "Run the tests", "step": { "step": "wrapUp" } }]
             },
             {
               "sessionId": "w1s2",
@@ -1316,7 +1335,8 @@
           "w0s1/w0s1-agent-0": { "step": "gate", "holdSeconds": 5 },
           "w0s1/w0s1-agent-1": { "step": "gate", "holdSeconds": 5 },
           "w1s0/w1s0-agent-0": { "step": "wrapUp" },
-          "w1s0/w1s0-agent-1": { "step": "gate", "holdSeconds": 20 }
+          "w1s0/w1s0-agent-1": { "step": "gate", "holdSeconds": 20 },
+          "w1s1/w1s1-agent-0": { "step": "wrapUp" }
         }
       }
     },
@@ -1467,7 +1487,8 @@
             { "sessionId": "w0s0", "keep": 0.0850467289719626 },
             { "sessionId": "w0s2", "keep": 0.12133333333333331 },
             { "sessionId": "w0s1", "keep": 0.14031746031746029 },
-            { "sessionId": "w1s0", "keep": 0.09384288747346069 }
+            { "sessionId": "w1s0", "keep": 0.09384288747346069 },
+            { "sessionId": "w1s1", "keep": 0.08185185185185183 }
           ],
           "restore": [],
           "steppedAccounts": ["avi@example.com", "someone@example.com"],
@@ -1509,14 +1530,20 @@
               "windowLabel": "window-1-1",
               "name": "w1s0",
               "isBlockingSpawns": true,
-              "subagents": []
+              "subagents": [
+                { "id": "w1s0-agent-0", "description": null, "step": { "step": "gate", "holdSeconds": 45 } },
+                { "id": "w1s0-agent-1", "description": "Run the tests", "step": { "step": "wrapUp" } }
+              ]
             },
             {
               "sessionId": "w1s1",
               "windowLabel": "window-1-1",
               "name": "w1s1",
               "isBlockingSpawns": true,
-              "subagents": []
+              "subagents": [
+                { "id": "w1s1-agent-0", "description": null, "step": { "step": "gate", "holdSeconds": 45 } },
+                { "id": "w1s1-agent-1", "description": "Run the tests", "step": { "step": "gate", "holdSeconds": 45 } }
+              ]
             }
           ]
         },
@@ -1524,7 +1551,11 @@
           "w0s0/w0s0-agent-0": { "step": "wrapUp" },
           "w0s0/w0s0-agent-1": { "step": "wrapUp" },
           "w0s2/w0s2-agent-0": { "step": "gate", "holdSeconds": 45 },
-          "w0s1/w0s1-agent-0": { "step": "gate", "holdSeconds": 45 }
+          "w0s1/w0s1-agent-0": { "step": "gate", "holdSeconds": 45 },
+          "w1s0/w1s0-agent-0": { "step": "gate", "holdSeconds": 45 },
+          "w1s0/w1s0-agent-1": { "step": "wrapUp" },
+          "w1s1/w1s1-agent-0": { "step": "gate", "holdSeconds": 45 },
+          "w1s1/w1s1-agent-1": { "step": "gate", "holdSeconds": 45 }
         }
       }
     },
@@ -2101,14 +2132,24 @@
               "windowLabel": "window-1-1",
               "name": "w1s0",
               "isBlockingSpawns": true,
-              "subagents": [{ "id": "w1s0-agent-0", "description": "Run the tests", "step": { "step": "wrapUp" } }]
+              "subagents": [
+                { "id": "w1s0-agent-0", "description": "Run the tests", "step": { "step": "wrapUp" } },
+                { "id": "w1s0-agent-1", "description": null, "step": { "step": "gate", "holdSeconds": 39 } },
+                {
+                  "id": "w1s0-agent-2",
+                  "description": "Explore the repo",
+                  "step": { "step": "gate", "holdSeconds": 39 }
+                }
+              ]
             }
           ]
         },
         "steps": {
           "w0s1/w0s1-agent-0": { "step": "gate", "holdSeconds": 35 },
           "w0s1/w0s1-agent-1": { "step": "wrapUp" },
-          "w1s0/w1s0-agent-0": { "step": "wrapUp" }
+          "w1s0/w1s0-agent-0": { "step": "wrapUp" },
+          "w1s0/w1s0-agent-1": { "step": "gate", "holdSeconds": 39 },
+          "w1s0/w1s0-agent-2": { "step": "gate", "holdSeconds": 39 }
         }
       }
     },

@@ -125,9 +125,9 @@ import type { RoundPlan } from "@/lib/usage/pacing/engine/account-round";
 import { continuedOvershoot, isNothingLeft } from "@/lib/usage/pacing/engine/continued-charge";
 import {
   costWeight,
-  coversShed,
   isBetweenRests,
   lightestToRestore,
+  savesLoad,
   shedFraction
 } from "@/lib/usage/pacing/engine/load-shedding";
 import { MILLISECONDS_PER_MINUTE, PACING_STEP_ORDER, spokenTime } from "@/lib/usage/pacing/engine/pacing-policy";
@@ -938,16 +938,14 @@ export function createUsagePacing(host: PacingHost) {
     /** The sessions left alone leave nothing: rest now. */
     isCrowdedOut?: boolean;
   }) {
-    const shed = keep === null ? null : shedFraction(keep);
     const restKeep = keep ?? binding.keep;
     for (const step of PACING_STEP_ORDER) {
       if (MODEL_STEPS.has(step)) {
-        const isWorthStepping = isModelStepEnough({
+        const isStepAvailable = isModelStepAvailable({
           session,
-          step,
-          shed
+          step
         });
-        if (!isWorthStepping) {
+        if (!isStepAvailable) {
           continue;
         }
 
@@ -1092,22 +1090,13 @@ export function createUsagePacing(host: PacingHost) {
     );
   }
 
-  function isModelStepEnough({
-    session,
-    step,
-    shed
-  }: {
-    session: AgentSession;
-    step: PacingStep;
-    shed: number | null;
-  }) {
-    return coversShed({
-      saving: modelStepSaving({
+  function isModelStepAvailable({ session, step }: { session: AgentSession; step: PacingStep }) {
+    return savesLoad(
+      modelStepSaving({
         session,
         step
-      }),
-      shed
-    });
+      })
+    );
   }
 
   // What the account-wide round is told of any session of this window: what it

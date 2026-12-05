@@ -10,7 +10,9 @@
 //! (`measured_per_estimated`) so both kinds of load share one account. What the
 //! account may not keep is shared out evenly (`water_level`): every session may
 //! spend up to the same level, and each one above it sheds `1 - its keep share`,
-//! by an effort or model step that covers it alone, else by resting.
+//! by stepping its effort and then its model down to the cheapest it has, and
+//! resting only once it is already there - the cheaper choices come first
+//! because they keep the session working where a rest stops it.
 
 use std::iter::Sum;
 use std::ops::{Add, Mul};
@@ -192,34 +194,31 @@ pub fn shed_fraction(keep: Fraction) -> Option<Fraction> {
     (fraction > 0.0).then(|| Fraction::new(fraction.min(1.0)))
 }
 
-/// Whether an effort or model step saving `saving` of a session's load is worth
-/// taking against the `shed` its account must lose: one that can't cover it
-/// alone would leave the account over pace for the hours its pace takes to be
-/// measured again, a notch at a time, so the shed goes to rests instead. With
-/// the shed unknown, any step that saves something goes first.
+/// Whether an effort or model step is worth taking: pacing spends its cheaper
+/// choices before it rests, stepping effort then model down a notch at a time,
+/// so any step that saves something is taken while one is left - however much
+/// of the shed it covers, since even a partial step keeps the session working.
 #[must_use]
-pub fn covers_shed(saving: Fraction, shed: Option<Fraction>) -> bool {
-    let is_saving = saving.get() > 0.0;
-    is_saving && shed.is_none_or(|shed| saving.get() >= shed.get())
+pub fn saves_load(saving: Fraction) -> bool {
+    saving.get() > 0.0
 }
 
 #[derive(Debug, Clone, Copy)]
-pub struct CoveringStepParams {
+pub struct StepSavings {
     pub effort_saving: Fraction,
     pub model_saving: Fraction,
-    pub shed: Option<Fraction>,
 }
 
-/// Whether an effort or model step alone covers what a session must shed - if
-/// not, it rests.
+/// Whether a session still has an effort or model step to take before it must
+/// rest - a rest is only for a session already at its cheapest model and lowest
+/// effort, with no step left to save anything.
 #[must_use]
-pub fn has_covering_step(parameters: CoveringStepParams) -> bool {
-    let CoveringStepParams {
+pub fn has_step_left(savings: StepSavings) -> bool {
+    let StepSavings {
         effort_saving,
         model_saving,
-        shed,
-    } = parameters;
-    covers_shed(effort_saving, shed) || covers_shed(model_saving, shed)
+    } = savings;
+    saves_load(effort_saving) || saves_load(model_saving)
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -278,7 +277,6 @@ mod tests {
     const LONE_LOAD: f64 = 9.0;
     const SMALL_SAVING: f64 = 0.2;
     const LARGE_SAVING: f64 = 0.5;
-    const DEEPER_SHED: f64 = 0.6;
 
     fn weight(model: &str, effort: Option<&str>) -> CostWeight {
         cost_weight(CostWeightParams {
@@ -381,16 +379,16 @@ mod tests {
     }
 
     #[test]
-    fn takes_either_step_that_covers_the_shed_else_leaves_it_to_a_rest() {
-        let covers = |shed| {
-            has_covering_step(CoveringStepParams {
-                effort_saving: Fraction::new(SMALL_SAVING),
-                model_saving: Fraction::new(LARGE_SAVING),
-                shed: Some(Fraction::new(shed)),
+    fn has_a_step_left_while_either_saves_anything_however_small() {
+        let step_left = |effort, model| {
+            has_step_left(StepSavings {
+                effort_saving: Fraction::new(effort),
+                model_saving: Fraction::new(model),
             })
         };
-        assert!(covers(LARGE_SAVING));
-        assert!(!covers(DEEPER_SHED));
+        assert!(step_left(SMALL_SAVING, 0.0));
+        assert!(step_left(0.0, LARGE_SAVING));
+        assert!(!step_left(0.0, 0.0));
     }
 
     #[test]

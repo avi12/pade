@@ -1,7 +1,7 @@
 // The load-shedding fixture: cost weights, shed fractions, water levels and the
 // rest and step checks a round makes.
 
-import { costWeight, hasCoveringStep, isBetweenRests, shedFraction } from "@/lib/usage/pacing/engine/load-shedding";
+import { costWeight, hasStepLeft, isBetweenRests, shedFraction } from "@/lib/usage/pacing/engine/load-shedding";
 import { keepShares } from "@/lib/usage/pacing/engine/water-level";
 
 import { between, MINUTE, NOW, pick, random } from "./fixture-primitives";
@@ -45,8 +45,6 @@ const KEEP_SHARES = [-0.5, 0, 0.05, 0.3, 0.6, 0.95, 1, 1.7];
 
 const SAVINGS = [0, 0.2, 0.5, 1];
 
-const STEP_SHEDS = [null, 0.1, 0.5, 0.9];
-
 /** How long ago a last rest ended, null for none - either side of a stretch. */
 const REST_ENDED_MINUTES_AGO = [null, 0, 1, 4, 5, 6, 30, 200];
 
@@ -80,20 +78,16 @@ function keepSharesCases() {
   });
 }
 
-function hasCoveringStepCases() {
+function hasStepLeftCases() {
   return SAVINGS.flatMap(effortSaving =>
-    SAVINGS.flatMap(modelSaving =>
-      STEP_SHEDS.map(shed => ({
+    SAVINGS.map(modelSaving => ({
+      effortSaving,
+      modelSaving,
+      expected: hasStepLeft({
         effortSaving,
-        modelSaving,
-        shed,
-        expected: hasCoveringStep({
-          effortSaving,
-          modelSaving,
-          shed
-        })
-      }))
-    )
+        modelSaving
+      })
+    }))
   );
 }
 
@@ -120,7 +114,7 @@ export function loadSheddingFixture() {
     costWeight: costWeightCases(),
     shedFraction: shedFractionCases(),
     keepShares: keepSharesCases(),
-    hasCoveringStep: hasCoveringStepCases(),
+    hasStepLeft: hasStepLeftCases(),
     isBetweenRests: isBetweenRestsCases()
   };
 }

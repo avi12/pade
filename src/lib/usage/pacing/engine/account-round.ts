@@ -11,9 +11,10 @@
 //   * over pace, every session may spend up to the same level (`water-level`),
 //     its load being its own demand plus its subagents'. A session at or under
 //     the level is left alone: no step, no rest, no hold, no spawn block. One
-//     above it sheds its own share: an effort or model step that covers it,
-//     else rests on the rhythm of what it keeps. A step goes back to its own
-//     window to take, with the session's keep share;
+//     above it sheds its own share: it steps its effort then its model down to
+//     the cheapest it has, and rests on the rhythm of what it keeps only once
+//     it is already there. A step goes back to its own window to take, with the
+//     session's keep share;
 //   * the running subagents of a session stepping its choice are held to the
 //     same share (lib/usage/pacing/engine/subagent-steps), written by the leader
 //     straight to the session's pacing control file, which the agent's hook
@@ -36,12 +37,7 @@
 
 import { SubagentStep } from "@/lib/types/pacing";
 import { remainderKeep } from "@/lib/usage/pacing/engine/continued-charge";
-import {
-  hasCoveringStep,
-  isBetweenRests,
-  lightestToRestore,
-  shedFraction
-} from "@/lib/usage/pacing/engine/load-shedding";
+import { hasStepLeft, isBetweenRests, lightestToRestore, shedFraction } from "@/lib/usage/pacing/engine/load-shedding";
 import {
   easedSubagentStep,
   isBlockingSpawns,
@@ -341,14 +337,10 @@ function paceSession({
 }) {
   const shed = shedFraction(keep) ?? 0;
   const { overPace } = session;
-  // Its own step when one covers the shed, else it rests. A session its window
-  // didn't judge over pace takes neither, and is reached through its subagents.
-  const isResting =
-    overPace !== null &&
-    !hasCoveringStep({
-      ...overPace,
-      shed
-    });
+  // An effort or model step while it still has one, else it rests. A session
+  // its window didn't judge over pace takes neither, and is reached through its
+  // subagents.
+  const isResting = overPace !== null && !hasStepLeft(overPace);
   const isWaitingToRest =
     isResting &&
     !isCrowdedOut &&
@@ -484,10 +476,7 @@ function nudgeLargest(inputs: AccountInputs) {
     return idle;
   }
 
-  const hasOwnStep = hasCoveringStep({
-    ...overPace,
-    shed: null
-  });
+  const hasOwnStep = hasStepLeft(overPace);
   const unheld = subagentsOf([largest])
     .filter(subagent => inputs.steps[subagent.key] === undefined)
     .toSorted((first, second) => second.load - first.load)

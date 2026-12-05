@@ -19,7 +19,9 @@
 //
 //     shed = 1 - its keep share
 //
-// by an effort or model step that covers it alone, else by resting.
+// by stepping its effort and then its model down to the cheapest it has, and
+// resting only once it is already there - the cheaper choices come first
+// because they keep the session working where a rest stops it.
 
 import { effortStep } from "@/lib/model/model-label";
 import type { ModelChoice } from "@/lib/types/agent";
@@ -100,32 +102,19 @@ export function shedFraction(keep: number) {
   return fraction > 0 ? Math.min(1, fraction) : null;
 }
 
-/** Whether an effort or model step saving `saving` of a session's load is worth
- *  taking against the `shed` it must lose: one that can't cover it alone would
- *  leave the account over pace for the hours its pace takes to be measured
- *  again, a notch at a time, so the shed goes to rests instead. With the shed
- *  unknown, any step that saves something goes first. */
-export function coversShed({ saving, shed }: { saving: number; shed: number | null }) {
-  return saving > 0 && (shed === null || saving >= shed);
+/** Whether an effort or model step is worth taking: pacing spends its cheaper
+ *  choices before it rests, stepping effort then model down a notch at a time,
+ *  so any step that saves something is taken while one is left - however much
+ *  of the shed it covers, since even a partial step keeps the session working. */
+export function savesLoad(saving: number) {
+  return saving > 0;
 }
 
-/** Whether an effort or model step alone covers what a session must shed - if
- *  not, it rests. */
-export function hasCoveringStep({
-  effortSaving,
-  modelSaving,
-  shed
-}: {
-  effortSaving: number;
-  modelSaving: number;
-  shed: number | null;
-}) {
-  return [effortSaving, modelSaving].some(saving =>
-    coversShed({
-      saving,
-      shed
-    })
-  );
+/** Whether a session still has an effort or model step to take before it must
+ *  rest - a rest is only for a session already at its cheapest model and lowest
+ *  effort, with no step left to save anything. */
+export function hasStepLeft({ effortSaving, modelSaving }: { effortSaving: number; modelSaving: number }) {
+  return savesLoad(effortSaving) || savesLoad(modelSaving);
 }
 
 /** Whether a session's last rest ended too recently for another: a rest right

@@ -26,10 +26,10 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::pacing::account_round::{RoundPlan, SubagentSteps};
 use crate::pacing::facts::{AccountKey, AgentId, ChoiceFacts, Decision, SessionFacts, SessionId};
-use crate::pacing::load_shedding::{covers_shed, Load, RestoreCandidate};
+use crate::pacing::load_shedding::{saves_load, Load, RestoreCandidate};
 use crate::pacing::registry::LiveSession;
 use crate::pacing::samples::SampleBook;
-use crate::pacing::units::{EpochMilliseconds, Fraction, SpanMilliseconds};
+use crate::pacing::units::{EpochMilliseconds, SpanMilliseconds};
 use crate::pacing::usage_pace::{BindingWindow, MINIMUM_RATE_SPAN_MS};
 use crate::pacing::week_reset::is_same_reset;
 use crate::usage::{AccountUsage, UsageWindowKind};
@@ -279,14 +279,14 @@ fn total_load(session: &SessionFacts) -> Load {
             .sum::<Load>()
 }
 
-/// Whether a session can turn its effort down a notch and that alone covers the shed.
-pub(super) fn is_effort_step_enough(choice: &ChoiceFacts, shed: Option<Fraction>) -> bool {
-    choice.can_step_down.can_lower_effort && covers_shed(choice.effort_saving, shed)
+/// Whether a session can turn its effort down a notch and that saves anything.
+pub(super) fn is_effort_step_available(choice: &ChoiceFacts) -> bool {
+    choice.can_step_down.can_lower_effort && saves_load(choice.effort_saving)
 }
 
-/// Whether a session can move to a cheaper model and that alone covers the shed.
-pub(super) fn is_model_step_enough(choice: &ChoiceFacts, shed: Option<Fraction>) -> bool {
-    choice.can_step_down.can_lower_model && covers_shed(choice.model_saving, shed)
+/// Whether a session can move to a cheaper model and that saves anything.
+pub(super) fn is_model_step_available(choice: &ChoiceFacts) -> bool {
+    choice.can_step_down.can_lower_model && saves_load(choice.model_saving)
 }
 
 #[cfg(test)]

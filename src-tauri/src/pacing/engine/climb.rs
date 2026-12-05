@@ -6,8 +6,8 @@ use crate::pacing::account_round::{
     is_throttling, plan_round, Climb, OverPace, PlanRoundParams, SessionReport, WindowReport,
 };
 use crate::pacing::engine::{
-    is_effort_step_enough, is_model_step_enough, is_stepped_down, Assessment, EngineMemory, Pass,
-    PauseStep, Resting, Round, RELEASE_SPACING,
+    is_effort_step_available, is_model_step_available, is_stepped_down, Assessment, EngineMemory,
+    Pass, PauseStep, Resting, Round, RELEASE_SPACING,
 };
 use crate::pacing::facts::{Decision, SessionFacts, SessionId, WindowLabel};
 use crate::pacing::load_shedding::{
@@ -164,33 +164,33 @@ impl<'a> Pass<'a> {
         let assessment = self.assessment_of(&climbing.session_id)?;
         let binding = assessment.binding.as_ref()?;
         let session = &assessment.live.facts;
-        let shed = climbing.keep.and_then(shed_fraction);
         let keep = climbing.keep.unwrap_or(binding.keep);
         let choice = session.choice.as_ref();
         for step in PacingStep::ORDER {
-            let taken = match step {
-                PacingStep::Effort => choice
-                    .is_some_and(|choice| is_effort_step_enough(choice, shed))
-                    .then(|| Decision::StepEffortDown {
-                        session: session.id.clone(),
+            let taken =
+                match step {
+                    PacingStep::Effort => choice.is_some_and(is_effort_step_available).then(|| {
+                        Decision::StepEffortDown {
+                            session: session.id.clone(),
+                        }
                     }),
-                PacingStep::Model => choice
-                    .is_some_and(|choice| is_model_step_enough(choice, shed))
-                    .then(|| Decision::StepModelDown {
-                        session: session.id.clone(),
+                    PacingStep::Model => choice.is_some_and(is_model_step_available).then(|| {
+                        Decision::StepModelDown {
+                            session: session.id.clone(),
+                        }
                     }),
-                PacingStep::Rest | PacingStep::Stop => match self.pause_step(PauseStepParams {
-                    step,
-                    session,
-                    binding,
-                    keep,
-                    is_crowded_out: climbing.is_crowded_out,
-                }) {
-                    PauseStep::BetweenRests => return None,
-                    PauseStep::Take(decision) => Some(decision),
-                    PauseStep::Pass => None,
-                },
-            };
+                    PacingStep::Rest | PacingStep::Stop => match self.pause_step(PauseStepParams {
+                        step,
+                        session,
+                        binding,
+                        keep,
+                        is_crowded_out: climbing.is_crowded_out,
+                    }) {
+                        PauseStep::BetweenRests => return None,
+                        PauseStep::Take(decision) => Some(decision),
+                        PauseStep::Pass => None,
+                    },
+                };
             if taken.is_some() {
                 return taken;
             }
