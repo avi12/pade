@@ -4,6 +4,9 @@
 //! descendants. Lowering the parent before any child is created makes that whole
 //! tree yield scheduler time to the user's foreground applications.
 
+// Rebuild when the shared target dir last served another checkout (.cargo/config.toml)
+const _: Option<&str> = option_env!("PADE_CHECKOUT");
+
 #[cfg(windows)]
 use windows::Win32::System::Threading::{
     GetCurrentProcess, SetPriorityClass, BELOW_NORMAL_PRIORITY_CLASS,

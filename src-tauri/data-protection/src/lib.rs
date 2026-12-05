@@ -1,6 +1,9 @@
 //! Bytes sealed with Windows' Data Protection API: only the same Windows user
 //! on the same machine can open them again.
 
+// Rebuild when the shared target dir last served another checkout (.cargo/config.toml)
+const _: Option<&str> = option_env!("PADE_CHECKOUT");
+
 #[cfg(windows)]
 mod windows_protection;
 

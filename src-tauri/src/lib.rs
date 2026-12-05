@@ -1,3 +1,6 @@
+// Rebuild when the shared target dir last served another checkout (.cargo/config.toml)
+const _: Option<&str> = option_env!("PADE_CHECKOUT");
+
 mod agents;
 mod calendar;
 pub mod pacing;

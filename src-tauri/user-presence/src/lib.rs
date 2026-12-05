@@ -6,6 +6,9 @@
 //! not cover: locking is itself input), and [`awake_time`] says how long the PC
 //! has been awake, so a caller can leave sleep out of what it adds up.
 
+// Rebuild when the shared target dir last served another checkout (.cargo/config.toml)
+const _: Option<&str> = option_env!("PADE_CHECKOUT");
+
 use std::time::Duration;
 
 #[cfg(windows)]

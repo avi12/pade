@@ -1,0 +1,8 @@
+# Agent worktrees share one target dir (see scripts/prune-builds/share-target.mjs).
+# Cargo hashes a workspace member by its path inside the workspace and judges
+# freshness by mtime, so two checkouts sharing a dir would silently run each
+# other's builds. Every member crate reads this value with `option_env!`, which
+# cargo tracks: a build from another checkout recompiles the members and keeps
+# every dependency.
+[env]
+PADE_CHECKOUT = { value = ".", relative = true }

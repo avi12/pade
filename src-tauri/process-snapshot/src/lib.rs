@@ -6,6 +6,9 @@
 //! them, so a question about one agent's few descendants never reads the whole
 //! system's.
 
+// Rebuild when the shared target dir last served another checkout (.cargo/config.toml)
+const _: Option<&str> = option_env!("PADE_CHECKOUT");
+
 #[cfg(windows)]
 use std::ffi::c_void;
 

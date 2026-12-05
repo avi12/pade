@@ -13,6 +13,9 @@
 //! Every failure logs its kind/reason pair; crash dumps land in the user data
 //! folder's failure-report directory for deeper diagnosis.
 
+// Rebuild when the shared target dir last served another checkout (.cargo/config.toml)
+const _: Option<&str> = option_env!("PADE_CHECKOUT");
+
 mod hang;
 
 pub use hang::{ping, HangWatch, PingOutcome};

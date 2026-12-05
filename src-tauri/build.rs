@@ -1,5 +1,8 @@
 //! Embeds the context-menu handler DLL when the release build names one.
 
+// Rebuild when the shared target dir last served another checkout (.cargo/config.toml)
+const _: Option<&str> = option_env!("PADE_CHECKOUT");
+
 use std::path::PathBuf;
 
 /// The release build points this at the built `contextmenu_handler.dll`

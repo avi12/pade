@@ -17,6 +17,9 @@
 //! COM demands `unsafe` (raw vtable pointers, FFI), so - unlike the main crate -
 //! `unsafe_code` is not forbidden here; every other lint stays at the strict bar.
 
+// Rebuild when the shared target dir last served another checkout (.cargo/config.toml)
+const _: Option<&str> = option_env!("PADE_CHECKOUT");
+
 use core::ffi::c_void;
 use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
