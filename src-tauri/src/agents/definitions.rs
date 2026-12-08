@@ -417,8 +417,10 @@ pub(super) const REGISTRY: &[AgentDefinition] = &[
     AgentDefinition {
         id: ID_ANTIGRAVITY,
         label: "Antigravity CLI",
-        command: "antigravity",
-        aliases: &[],
+        // The CLI installs as `agy` (winget links `agy.exe`); `antigravity` is
+        // the editor's launcher, kept as an alias for older installs.
+        command: "agy",
+        aliases: &["antigravity"],
         oneshot: None,
         // No verified bypass flag for this CLI yet - left off rather than guess a
         // wrong flag (an unknown flag makes the whole session fail to launch).

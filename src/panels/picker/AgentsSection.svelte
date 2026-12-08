@@ -85,7 +85,7 @@
   {:else if isEmptyShown}
     <p class="agent-empty">
       No supported agents were found on this machine. Install one (Claude
-      Code, Codex, Gemini CLI…) then press <strong>Reload</strong>.
+      Code, Codex, Antigravity CLI…) then press <strong>Reload</strong>.
     </p>
   {:else}
     <AgentChips agents={realAgents} ariaLabel="Default agent" {onpick} selected={defaultAgent} />
