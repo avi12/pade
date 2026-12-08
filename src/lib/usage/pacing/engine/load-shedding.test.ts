@@ -10,7 +10,7 @@ import {
   sessionLoad,
   shedFraction
 } from "@/lib/usage/pacing/engine/load-shedding";
-import { workRhythm } from "@/lib/usage/pacing/engine/usage-pace";
+import { workRhythm } from "@/lib/usage/pacing/engine/work-rhythm";
 
 describe("costWeight", () => {
   it("prices a dearer tier above a cheaper one at the same effort", () => {

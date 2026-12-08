@@ -308,8 +308,9 @@ writes.
   of the window and never needs long breaks to catch up. Getting work done
   matters more than going without a break: a window whose pace would spend it
   only a short break before its reset (against the week's target) slows no one.
-  No break pacing gives, a rest or that wait, runs past 30 minutes; only a
-  spent window waits longer, for its reset. There is no usage level
+  While you aren't idle no break pacing gives, a rest or that wait, runs past
+  30 minutes; once you're away a rest may run to 2 hours, and it is cut short
+  when you return. Only a spent window waits longer, for its reset. There is no usage level
   below which pacing looks away. Each paced window (the 5-hour **session** and
   the **weekly** one) answers one question, from the first percent on: what
   share of its current spend can the account keep

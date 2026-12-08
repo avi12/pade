@@ -9,15 +9,12 @@ import {
   burnRate,
   hasRoomToSpare,
   isForecastOverPace,
-  isOutOfRoom,
-  isShortOfStretch,
   paceForecasts,
-  projectedRate,
-  slowRestUntil,
-  workRhythm
+  projectedRate
 } from "@/lib/usage/pacing/engine/usage-pace";
 import type { PaceForecast, UsageSample } from "@/lib/usage/pacing/engine/usage-pace";
 import { fitsToReset } from "@/lib/usage/pacing/engine/week-reset";
+import { isOutOfRoom, isShortOfStretch, slowRestUntil, workRhythm } from "@/lib/usage/pacing/engine/work-rhythm";
 
 import { between, DAY, HOUR, MINUTE, NOW, perHour, pick, random } from "./fixture-primitives";
 

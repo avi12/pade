@@ -247,7 +247,7 @@
     { "restEndedAt": 1792065540000, "keep": 0.05, "now": 1792065600000, "expected": true },
     { "restEndedAt": 1792065540000, "keep": 0.5, "now": 1792065600000, "expected": true },
     { "restEndedAt": 1792065540000, "keep": 0.95, "now": 1792065600000, "expected": true },
-    { "restEndedAt": 1792065360000, "keep": 0.05, "now": 1792065600000, "expected": false },
+    { "restEndedAt": 1792065360000, "keep": 0.05, "now": 1792065600000, "expected": true },
     { "restEndedAt": 1792065360000, "keep": 0.5, "now": 1792065600000, "expected": true },
     { "restEndedAt": 1792065360000, "keep": 0.95, "now": 1792065600000, "expected": true },
     { "restEndedAt": 1792065300000, "keep": 0.05, "now": 1792065600000, "expected": false },

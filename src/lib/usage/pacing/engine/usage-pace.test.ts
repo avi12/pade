@@ -9,17 +9,15 @@ import {
   dailyRate,
   hasRoomToSpare,
   isForecastOverPace,
-  isOutOfRoom,
   lastPacedReset,
   paceForecasts,
   pastTargetRate,
   projectedRate,
   reportedPacedKinds,
-  slowRestUntil,
-  withDailyReading,
-  workRhythm
+  withDailyReading
 } from "@/lib/usage/pacing/engine/usage-pace";
 import type { UsageSample } from "@/lib/usage/pacing/engine/usage-pace";
+import { isOutOfRoom, slowRestUntil, workRhythm } from "@/lib/usage/pacing/engine/work-rhythm";
 
 const NOW = new Date(2026, 9, 15, 12, 0, 0, 0).getTime();
 const MINUTE_MS = 60_000;
@@ -347,13 +345,13 @@ describe("assessPace", () => {
     expect(
       isStoppedAt({
         utilization: 99,
-        resetsIn: 20 * MINUTE_MS
+        resetsIn: HOUR_MS
       })
     ).toBe(false);
     expect(
       isStoppedAt({
         utilization: 100,
-        resetsIn: 20 * MINUTE_MS
+        resetsIn: HOUR_MS
       })
     ).toBe(true);
   });
@@ -719,15 +717,12 @@ describe("workRhythm", () => {
     }
   });
 
-  it("never rests past half an hour, shrinking the stretch to keep the share", () => {
-    expect(workRhythm(0.0625)).toEqual({
-      stretch: 2 * MINUTE_MS,
-      rest: 30 * MINUTE_MS
+  it("rests two hours at most, so a slow keep share still measures the pace again", () => {
+    expect(workRhythm(0.02)).toEqual({
+      stretch: 5 * MINUTE_MS,
+      rest: 120 * MINUTE_MS
     });
-    expect(workRhythm(0)).toEqual({
-      stretch: MINUTE_MS,
-      rest: 30 * MINUTE_MS
-    });
+    expect(workRhythm(0).rest).toBe(120 * MINUTE_MS);
   });
 
   it("works longer, not rests less, when the keep share is high", () => {
@@ -745,6 +740,26 @@ describe("workRhythm", () => {
 });
 
 describe("slowRestUntil", () => {
+  it.each([
+    {
+      isUserAway: false,
+      minutes: 30
+    },
+    {
+      isUserAway: true,
+      minutes: 120
+    }
+  ])("rests $minutes minutes at most with the user away: $isUserAway", ({ isUserAway, minutes }) => {
+    expect(
+      slowRestUntil({
+        keep: 0,
+        readyAt: NOW + 12 * HOUR_MS,
+        now: NOW,
+        isUserAway
+      })
+    ).toBe(NOW + minutes * MINUTE_MS);
+  });
+
   it("ends the rest where the rhythm says", () => {
     expect(
       slowRestUntil({

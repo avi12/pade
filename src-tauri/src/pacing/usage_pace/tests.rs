@@ -30,9 +30,9 @@ const QUARTER_REST_MINUTES: f64 = 15.0;
 const MOSTLY_ON_STRETCH_MINUTES: f64 = 18.0;
 const MOSTLY_ON_DUTY: f64 = 0.9;
 const SHORT_REST_MINUTES: f64 = 2.0;
-const NEAR_RESET_MINUTES: f64 = 20.0;
+const LONGEST_BREAK_MINUTES: f64 = 30.0;
 const TINY_DUTY: f64 = 0.02;
-const LONGEST_REST_MINUTES: f64 = 30.0;
+const LONGEST_REST_MINUTES: f64 = 120.0;
 const NEGATIVE_DUTY_SIZE: f64 = 0.2;
 const PERCENT_A_MINUTE_PER_HOUR: f64 = 60.0;
 const COURSE_PERCENT: f64 = 29.0;
@@ -563,7 +563,7 @@ fn works_longer_not_rests_less_when_the_keep_share_is_high() {
 }
 
 #[test]
-fn rests_the_minimum_on_pace_and_at_most_half_an_hour_with_nothing_to_keep() {
+fn rests_the_minimum_on_pace_and_at_most_two_hours_with_nothing_to_keep() {
     assert_eq!(work_rhythm(Fraction::WHOLE).rest, MINUTE * 2.0);
     assert_eq!(work_rhythm(Fraction::new(1.4)).rest, MINUTE * 2.0);
     assert_close(
@@ -594,9 +594,8 @@ fn stops_only_when_not_even_the_slowest_rhythm_fits_what_is_left() {
     assert!(!is_stopped(94.0, far));
     assert!(is_stopped(96.0, far));
     // With the reset near, a rest can still land on the limit.
-    let near = MINUTE * NEAR_RESET_MINUTES;
-    assert!(!is_stopped(NEARLY_FULL_PERCENT, near));
-    assert!(is_stopped(FULL_PERCENT, near));
+    assert!(!is_stopped(NEARLY_FULL_PERCENT, HOUR));
+    assert!(is_stopped(FULL_PERCENT, HOUR));
 }
 
 fn rest_until(keep: f64, ready_at: EpochMilliseconds) -> EpochMilliseconds {
@@ -613,6 +612,6 @@ fn ends_the_rest_where_the_rhythm_says_never_past_ready() {
     assert_eq!(rest_until(0.5, NOW + MINUTE * 3.0), NOW + MINUTE * 3.0);
     assert_eq!(
         rest_until(0.0, NOW + HOUR * 12.0),
-        NOW + MINUTE * LONGEST_REST_MINUTES
+        NOW + MINUTE * LONGEST_BREAK_MINUTES
     );
 }

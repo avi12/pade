@@ -26,7 +26,7 @@
 import { effortStep } from "@/lib/model/model-label";
 import type { ModelChoice } from "@/lib/types/agent";
 import { priceRatio } from "@/lib/usage/pacing/engine/token-price";
-import { workRhythm } from "@/lib/usage/pacing/engine/usage-pace";
+import { workRhythm } from "@/lib/usage/pacing/engine/work-rhythm";
 
 /** An effort ladder spans these weights, lowest level to highest - more effort
  *  means more thinking tokens on the same model. */

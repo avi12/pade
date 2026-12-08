@@ -15,9 +15,9 @@ const MINIMUM_REST_MS: SpanMilliseconds = SpanMilliseconds::from_minutes(2.0);
 /// The shortest stretch a slowed session works between two rests - long enough
 /// to get something done, so rests come as short, regular breaks.
 const MINIMUM_WORK_STRETCH_MS: SpanMilliseconds = SpanMilliseconds::from_minutes(5.0);
-/// The stretch a very slow keep share shrinks to, so its rest stays no longer
-/// than the longest break.
-const SHORTEST_WORK_STRETCH_MS: SpanMilliseconds = SpanMilliseconds::from_minutes(1.0);
+/// The longest a slowed session rests before it works a stretch again, so the
+/// pace is measured afresh rather than trusted for days.
+const MAXIMUM_REST_MS: SpanMilliseconds = SpanMilliseconds::from_hours(2.0);
 
 /// How long to work, then how long to rest, in a cycle that repeats.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -34,11 +34,21 @@ pub struct WorkRhythm {
 /// (`MINIMUM_WORK_STRETCH_MS`). A rest under `MINIMUM_REST_MS` is all
 /// interruption and no saving, so with a high duty the stretch grows instead,
 /// keeping the rest at its minimum and the duty intact. No rest runs past
-/// `LONGEST_BREAK_MS`: a low duty shrinks the stretch instead, down to
-/// `SHORTEST_WORK_STRETCH_MS`.
+/// `MAXIMUM_REST_MS`: under the duty that takes, the next stretch measures the
+/// pace again.
 #[must_use]
 pub fn work_rhythm(duty: Fraction) -> WorkRhythm {
     let bounded_duty = duty.get().clamp(0.0, 1.0);
+    let longest_rest_duty =
+        MINIMUM_WORK_STRETCH_MS.get() / (MINIMUM_WORK_STRETCH_MS.get() + MAXIMUM_REST_MS.get());
+    let is_within_longest_rest = bounded_duty <= longest_rest_duty;
+    if is_within_longest_rest {
+        return WorkRhythm {
+            stretch: MINIMUM_WORK_STRETCH_MS,
+            rest: MAXIMUM_REST_MS,
+        };
+    }
+
     let is_full_duty = bounded_duty >= 1.0;
     if is_full_duty {
         return WorkRhythm {
@@ -49,14 +59,6 @@ pub fn work_rhythm(duty: Fraction) -> WorkRhythm {
 
     let rest_per_work = 1.0 / bounded_duty - 1.0;
     let stretch = MINIMUM_WORK_STRETCH_MS.longer(MINIMUM_REST_MS / rest_per_work);
-    let is_break_too_long = stretch * rest_per_work > LONGEST_BREAK_MS;
-    if is_break_too_long {
-        return WorkRhythm {
-            stretch: SHORTEST_WORK_STRETCH_MS.longer(LONGEST_BREAK_MS / rest_per_work),
-            rest: LONGEST_BREAK_MS,
-        };
-    }
-
     WorkRhythm {
         stretch,
         rest: stretch * rest_per_work,
@@ -72,7 +74,8 @@ pub struct SlowRestParams {
 }
 
 /// When a slowed session's rest ends: its rhythm's rest from now, never past the
-/// moment it would be back on pace anyway.
+/// moment it would be back on pace anyway, nor past the longest break - the
+/// shadow engine doesn't read presence, so it takes the user to be here.
 #[must_use]
 pub fn slow_rest_until(parameters: SlowRestParams) -> EpochMilliseconds {
     let SlowRestParams {
@@ -80,7 +83,9 @@ pub fn slow_rest_until(parameters: SlowRestParams) -> EpochMilliseconds {
         ready_at,
         now,
     } = parameters;
-    ready_at.earlier(now + work_rhythm(keep).rest)
+    ready_at
+        .earlier(now + work_rhythm(keep).rest)
+        .earlier(now + LONGEST_BREAK_MS)
 }
 
 /// Whether one shortest stretch of work at `rate` would spend more than is left
@@ -103,6 +108,6 @@ pub fn is_out_of_room(window: &UsageWindow, rate: BurnRate, now: EpochMillisecon
     }
 
     let is_reset_far = usage_reset_time(window.resets_at.as_deref())
-        .is_some_and(|reset_at| reset_at - now > LONGEST_BREAK_MS);
+        .is_some_and(|reset_at| reset_at - now > MAXIMUM_REST_MS);
     is_reset_far && is_short_of_stretch(window, rate)
 }

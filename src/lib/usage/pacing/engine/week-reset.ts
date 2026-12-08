@@ -26,8 +26,9 @@ export const UTILIZATION_STEP = 1;
 /** How far the true use may run ahead of a reading: half its step, the most a
  *  rounded reading hides. */
 const READING_MARGIN = UTILIZATION_STEP / 2;
-/** The longest break pacing gives: a rest between stretches of work, or the
- *  wait for a reset it accepts rather than slow anyone down. */
+/** The longest break pacing gives a user who isn't idle: a rest between
+ *  stretches of work, or the wait for a reset it accepts rather than slow
+ *  anyone down. */
 export const LONGEST_BREAK_MS = 30 * 60_000;
 
 /** A vendor re-stamps a window's reset a little differently on each read

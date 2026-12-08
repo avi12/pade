@@ -63,7 +63,6 @@ import {
   isHeadroomReleased,
   isSameReset,
   leftToSpend,
-  LONGEST_BREAK_MS,
   UTILIZATION_STEP
 } from "@/lib/usage/pacing/engine/week-reset";
 import { DEFAULT_WEEKLY_TARGET_PERCENTAGE, RATIONED_BUDGET_PERCENTAGE } from "@/lib/usage/pacing/target/weekly-target";
@@ -82,15 +81,6 @@ export const RATE_HISTORY_MS = 3 * 60 * 60_000;
 const ZERO_EVIDENCE_SPAN_MS = 2 * 60 * 60_000;
 /** The slowest burn the readings can tell from none: one tick in that span. */
 const SLOWEST_MEASURABLE_RATE = UTILIZATION_STEP / ZERO_EVIDENCE_SPAN_MS;
-/** The shortest rest a slowed session takes - a rest of seconds is all
- *  interruption and no saving. */
-const MINIMUM_REST_MS = 2 * 60_000;
-/** The shortest stretch a slowed session works between two rests - long enough
- *  to get something done, so rests come as short, regular breaks. */
-const MINIMUM_WORK_STRETCH_MS = 5 * 60_000;
-/** The stretch a very slow keep share shrinks to, so its rest stays no longer
- *  than the longest break. */
-const SHORTEST_WORK_STRETCH_MS = 60_000;
 /** A window's daily readings reach back this far… */
 const DAILY_SPAN_MS = 24 * 60 * 60_000;
 /** …one kept per this much time, the newest always current… */
@@ -694,73 +684,4 @@ export function paceForecasts({
   }
 
   return forecasts;
-}
-
-/** The shortest waits that still keep an over-pace account to its keep share:
- *  how long to work, then how long to rest, in a cycle that repeats. A cycle of
- *  work `stretch` then rest averages out to the keep share (the duty) when
- *
- *     rest = stretch × (1 / duty - 1)
- *
- *  for any stretch - so the waits are shortest with the shortest stretch worth
- *  working (MINIMUM_WORK_STRETCH_MS). A rest under MINIMUM_REST_MS is all
- *  interruption and no saving, so with a high duty the stretch grows instead,
- *  keeping the rest at its minimum and the duty intact. No rest runs past
- *  LONGEST_BREAK_MS: a low duty shrinks the stretch instead, down to
- *  SHORTEST_WORK_STRETCH_MS. */
-export function workRhythm(duty: number) {
-  const boundedDuty = Math.min(1, Math.max(0, duty));
-  if (boundedDuty === 1) {
-    return {
-      stretch: MINIMUM_WORK_STRETCH_MS,
-      rest: MINIMUM_REST_MS
-    };
-  }
-
-  const restPerWork = 1 / boundedDuty - 1;
-  const stretch = Math.max(MINIMUM_WORK_STRETCH_MS, MINIMUM_REST_MS / restPerWork);
-  const isBreakTooLong = stretch * restPerWork > LONGEST_BREAK_MS;
-  if (isBreakTooLong) {
-    return {
-      stretch: Math.max(SHORTEST_WORK_STRETCH_MS, LONGEST_BREAK_MS / restPerWork),
-      rest: LONGEST_BREAK_MS
-    };
-  }
-
-  return {
-    stretch,
-    rest: stretch * restPerWork
-  };
-}
-
-/** Whether one shortest stretch of work at `rate` would spend more than is left
- *  of a window - a session can't afford one, rest or no rest since the last. */
-export function isShortOfStretch({ window, rate }: { window: UsageWindow; rate: number }) {
-  return leftToSpend(window) < rate * MINIMUM_WORK_STRETCH_MS;
-}
-
-/** Whether not even the slowest rhythm fits what is left of a window - the one
- *  case a session stops until there is room rather than resting: nothing is
- *  left, or not one stretch of work and the reset is further off than the
- *  longest rest. Nearer than that, a rest to the moment the rest of the window
- *  lasts at full pace lands on the limit instead. */
-export function isOutOfRoom({ window, rate, now }: { window: UsageWindow; rate: number; now: number }) {
-  if (leftToSpend(window) <= 0) {
-    return true;
-  }
-
-  const isResetFar = usageResetTime(window.resetsAt) - now > LONGEST_BREAK_MS;
-  return (
-    isResetFar &&
-    isShortOfStretch({
-      window,
-      rate
-    })
-  );
-}
-
-/** When a slowed session's rest ends: its rhythm's rest from now, never past the
- *  moment it would be back on pace anyway. */
-export function slowRestUntil({ keep, readyAt, now }: { keep: number; readyAt: number; now: number }) {
-  return Math.min(readyAt, now + workRhythm(keep).rest);
 }

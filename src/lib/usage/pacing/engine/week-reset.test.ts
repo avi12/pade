@@ -3,8 +3,9 @@ import { describe, expect, it } from "vitest";
 import { UsageWindowKind } from "@/lib/types/usage";
 import type { AccountUsage, UsageWindow } from "@/lib/types/usage";
 import { planRound } from "@/lib/usage/pacing/engine/account-round";
-import { assessPace, burnRate, isOutOfRoom, projectedRate, slowRestUntil } from "@/lib/usage/pacing/engine/usage-pace";
+import { assessPace, burnRate, projectedRate } from "@/lib/usage/pacing/engine/usage-pace";
 import { fitsToReset, samplesOfWeek } from "@/lib/usage/pacing/engine/week-reset";
+import { isOutOfRoom, slowRestUntil } from "@/lib/usage/pacing/engine/work-rhythm";
 import { weeklyBudget } from "@/lib/usage/pacing/target/weekly-target";
 
 const NOW = Date.UTC(2026, 11, 4, 12);

@@ -15,6 +15,12 @@ const INPUT_REPORT_SPACING_MS = 5000;
 
 const readings = new SvelteMap<string, PresenceReading | null>();
 let lastInputReportAt = 0;
+let isAway = false;
+
+/** Windows' verdict as of the last scan. An untrusted signal says nothing. */
+export function isUserAway() {
+  return isAway;
+}
 
 /** What an agent bills against: agents sharing it share their windows. */
 export function usageAccountKey({ agent, account }: { agent: string; account: AccountUsage | null }) {
@@ -39,6 +45,15 @@ export function presenceReadingOf({ accountKey, windowKey }: { accountKey: strin
 /** Where the user is, and what is foretold up to `until`. */
 export async function readPresence(until: number) {
   return await sendMessage(Command.PRESENCE_READING, { until });
+}
+
+/** Ask whether the user is away now, once a scan. */
+export async function refreshUserAway() {
+  const reading = await settledValue({
+    promise: readPresence(Date.now()),
+    fallback: null
+  });
+  isAway = reading?.isPresent === false;
 }
 
 /** Ask where the user is for each weekly window of a reading. A failed ask

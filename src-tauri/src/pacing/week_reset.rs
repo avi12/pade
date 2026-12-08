@@ -23,8 +23,9 @@ pub const UTILIZATION_STEP: Percentage = Percentage::new(1.0);
 /// How far the true use may run ahead of a reading: half its step, the most a
 /// rounded reading hides.
 const READING_MARGIN: Percentage = Percentage::new(0.5);
-/// The longest break pacing gives: a rest between stretches of work, or the
-/// wait for a reset it accepts rather than slow anyone down.
+/// The longest break pacing gives a user who isn't idle: a rest between
+/// stretches of work, or the wait for a reset it accepts rather than slow
+/// anyone down.
 pub(super) const LONGEST_BREAK_MS: SpanMilliseconds = SpanMilliseconds::from_minutes(30.0);
 /// A vendor re-stamps a window's reset a little differently on each read
 /// (sub-second jitter in the same window); a new window moves it by hours.

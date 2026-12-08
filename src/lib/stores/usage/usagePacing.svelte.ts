@@ -69,7 +69,6 @@ import {
   judgeShield,
   noteOvershoot,
   noteSessionPrompt,
-  refreshUserAway,
   startContinuedRun
 } from "@/lib/stores/usage/continuedRuns.svelte";
 import { setPacingController } from "@/lib/stores/usage/pacing-controller";
@@ -111,6 +110,7 @@ import {
   skippedUntil,
   verdicts
 } from "@/lib/stores/usage/pacingStore.svelte";
+import { isUserAway, refreshUserAway } from "@/lib/stores/usage/presence.svelte";
 import { carryOnAfterSpawnRefusals } from "@/lib/stores/usage/spawnRefusal.svelte";
 import { createAccountRound } from "@/lib/stores/usage/usageAccountRound.svelte";
 import { adaptedChoice, createUsageAdapter } from "@/lib/stores/usage/usageAdapt.svelte";
@@ -135,18 +135,22 @@ import {
   assessPace,
   dailyRate,
   hasRoomToSpare,
-  isOutOfRoom,
-  isShortOfStretch,
   lastPacedReset,
   MINIMUM_RATE_SPAN_MS,
   paceForecasts,
   pastTargetRate,
   projectedRate,
-  RATE_HISTORY_MS,
-  slowRestUntil
+  RATE_HISTORY_MS
 } from "@/lib/usage/pacing/engine/usage-pace";
 import type { RateOf, UsageSample } from "@/lib/usage/pacing/engine/usage-pace";
 import { fitsToReset, isSinceWeekStarted, samplesOfWeek } from "@/lib/usage/pacing/engine/week-reset";
+import {
+  isOutOfRoom,
+  isShortOfStretch,
+  shouldRest,
+  slowRestUntil,
+  withBreakCapped
+} from "@/lib/usage/pacing/engine/work-rhythm";
 import { totalDemand } from "@/lib/usage/pacing/session-control/demand";
 import { isForetoldAway } from "@/lib/usage/pacing/session-control/pace-state";
 import type { PaceState } from "@/lib/usage/pacing/session-control/pace-state";
@@ -175,19 +179,6 @@ const EASE_HOLD_MS = 30 * MILLISECONDS_PER_MINUTE;
 const MODEL_STEPS: ReadonlySet<PacingStep> = new Set([PacingStep.enum.effort, PacingStep.enum.model]);
 
 type PaceBinding = NonNullable<ReturnType<typeof assessPace>>;
-
-/** Whether a rest is the step to take: the rest step, while some rhythm still
- *  fits what is left - short rests between stretches of work (`workRhythm`).
- *  When none does (`isOutOfRoom`), a stop takes over. */
-function shouldRest({ step, binding }: { step: PacingStep; binding: PaceBinding }) {
-  return (
-    step === PacingStep.enum.rest &&
-    !isOutOfRoom({
-      ...binding,
-      now: Date.now()
-    })
-  );
-}
 
 /** How a session's history names an effort or model step. */
 const STEP_HISTORY_TEXT: Partial<Record<PacingStep, string>> = {
@@ -491,7 +482,8 @@ export function createUsagePacing(host: PacingHost) {
       ? slowRestUntil({
           keep,
           readyAt,
-          now
+          now,
+          isUserAway: isUserAway()
         })
       : null;
     // Already idle - its turn ended since it was judged - so it is simply held:
@@ -1345,7 +1337,8 @@ export function createUsagePacing(host: PacingHost) {
         restUntil: slowRestUntil({
           keep: 0,
           readyAt: state.continueAt,
-          now
+          now,
+          isUserAway: isUserAway()
         })
       }
     });
@@ -1367,6 +1360,20 @@ export function createUsagePacing(host: PacingHost) {
   }) {
     const id = session.id;
     const now = Date.now();
+    // A long rest begun while the user was idle is cut short once they're back.
+    const capped = withBreakCapped({
+      state,
+      now,
+      isUserAway: isUserAway()
+    });
+    if (capped !== state) {
+      state = capped;
+      setPace({
+        id,
+        state
+      });
+    }
+
     // A rest counts from when the session stopped (`hold`), so one still
     // stopping - or stopped since the last scan - hasn't begun resting yet.
     const isRestOver = !isRestPending(state) && state.restUntil !== null && now >= state.restUntil;

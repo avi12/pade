@@ -6,7 +6,7 @@
 import { SvelteMap } from "svelte/reactivity";
 
 import { Command, sendMessage } from "@/lib/ipc/messaging";
-import { readPresence } from "@/lib/stores/usage/presence.svelte";
+import { isUserAway } from "@/lib/stores/usage/presence.svelte";
 import type { PacedWindowKind } from "@/lib/types/pacing";
 import { continuedRunAt, isStillTheirs, judgeContinuedRun } from "@/lib/usage/pacing/session-control/continued-run";
 import type { ContinuedRun } from "@/lib/usage/pacing/session-control/continued-run";
@@ -49,7 +49,6 @@ const overshoots = new SvelteMap<
     runOutAt: number;
   }
 >();
-let isUserAway = false;
 
 function storedRhythm() {
   try {
@@ -205,7 +204,7 @@ export function judgeRun({ session, isRunActive }: { session: Interacted; isRunA
   const judged = judgeContinuedRun({
     run,
     isRunActive,
-    isUserAway,
+    isUserAway: isUserAway(),
     allowedGap: allowedGapOf(session),
     now: Date.now()
   });
@@ -216,20 +215,6 @@ export function judgeRun({ session, isRunActive }: { session: Interacted; isRunA
   }
 
   return judged.isLeftAlone;
-}
-
-/** Ask Windows' verdict once a scan, and only while a continued run could end
- *  on it. An untrusted signal says nothing. */
-export async function refreshUserAway() {
-  if (runs.size === 0) {
-    return;
-  }
-
-  const reading = await settledValue({
-    promise: readPresence(Date.now()),
-    fallback: null
-  });
-  isUserAway = reading?.isPresent === false;
 }
 
 export function noteOvershoot({

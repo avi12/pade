@@ -10713,10 +10713,10 @@
     }
   ],
   "workRhythm": [
-    { "duty": -0.2, "expected": { "stretch": 60000, "rest": 1800000 } },
-    { "duty": 0, "expected": { "stretch": 60000, "rest": 1800000 } },
-    { "duty": 0.04, "expected": { "stretch": 75000, "rest": 1800000 } },
-    { "duty": 0.1, "expected": { "stretch": 200000, "rest": 1800000 } },
+    { "duty": -0.2, "expected": { "stretch": 300000, "rest": 7200000 } },
+    { "duty": 0, "expected": { "stretch": 300000, "rest": 7200000 } },
+    { "duty": 0.04, "expected": { "stretch": 300000, "rest": 7200000 } },
+    { "duty": 0.1, "expected": { "stretch": 300000, "rest": 2700000 } },
     { "duty": 0.25, "expected": { "stretch": 300000, "rest": 900000 } },
     { "duty": 0.5, "expected": { "stretch": 300000, "rest": 300000 } },
     { "duty": 0.8, "expected": { "stretch": 480000, "rest": 120000 } },
@@ -12812,7 +12812,7 @@
       },
       "rate": 0.000025,
       "fitsToReset": false,
-      "isOutOfRoom": true,
+      "isOutOfRoom": false,
       "isShortOfStretch": true,
       "assessPace": {
         "kind": "weekly",
@@ -12914,7 +12914,7 @@
       },
       "rate": 0.000025,
       "fitsToReset": false,
-      "isOutOfRoom": true,
+      "isOutOfRoom": false,
       "isShortOfStretch": true,
       "assessPace": {
         "kind": "weekly",
@@ -13396,7 +13396,7 @@
       },
       "rate": 0.0000019444444444444444,
       "fitsToReset": false,
-      "isOutOfRoom": true,
+      "isOutOfRoom": false,
       "isShortOfStretch": true,
       "assessPace": {
         "kind": "weekly",
@@ -13416,7 +13416,7 @@
       },
       "rate": 0.000005555555555555556,
       "fitsToReset": false,
-      "isOutOfRoom": true,
+      "isOutOfRoom": false,
       "isShortOfStretch": true,
       "assessPace": {
         "kind": "weekly",
@@ -13436,7 +13436,7 @@
       },
       "rate": 0.000025,
       "fitsToReset": false,
-      "isOutOfRoom": true,
+      "isOutOfRoom": false,
       "isShortOfStretch": true,
       "assessPace": {
         "kind": "weekly",
@@ -13504,7 +13504,7 @@
       },
       "rate": 0.0000019444444444444444,
       "fitsToReset": false,
-      "isOutOfRoom": true,
+      "isOutOfRoom": false,
       "isShortOfStretch": true,
       "assessPace": {
         "kind": "weekly",
@@ -13524,7 +13524,7 @@
       },
       "rate": 0.000005555555555555556,
       "fitsToReset": false,
-      "isOutOfRoom": true,
+      "isOutOfRoom": false,
       "isShortOfStretch": true,
       "assessPace": {
         "kind": "weekly",
@@ -13544,7 +13544,7 @@
       },
       "rate": 0.000025,
       "fitsToReset": false,
-      "isOutOfRoom": true,
+      "isOutOfRoom": false,
       "isShortOfStretch": true,
       "assessPace": {
         "kind": "weekly",
