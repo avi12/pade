@@ -365,7 +365,11 @@ fn leaves_a_window_alone_whose_pace_lasts_to_its_reset() {
         assess(vec![window.clone()], Some(per_hour(2.0)), false),
         None
     );
-    assert!(assess(vec![window], Some(per_hour(90.0)), false).is_some());
+    // Running out now costs only a short break, so the work goes on.
+    assert_eq!(assess(vec![window], Some(per_hour(90.0)), false), None);
+
+    let early = session_window(NEARLY_FULL_PERCENT, HOUR * FOUR_HOURS);
+    assert!(assess(vec![early], Some(per_hour(90.0)), false).is_some());
 }
 
 #[test]

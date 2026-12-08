@@ -2,7 +2,11 @@
 //! `lib/usage/pacing/engine/week-reset.ts`. No fixed number of minutes decides
 //! it: everything follows the pace PADE measures off the usage readings.
 //!
-//! * a window whose pace, held to the reset, fits in what is left paces no one;
+//! * work done matters more than going without a break: a window whose pace
+//!   would spend it only a short break before its reset (the weekly one: its
+//!   target) paces no one;
+//! * a weekly window whose headroom is released paces no one either when its
+//!   pace, held to the reset, fits in what is left;
 //! * the weekly target's headroom is released once the reset is nearer than the
 //!   pace would take to spend that headroom - the window is then paced to land
 //!   on its limit at the reset;
@@ -19,6 +23,9 @@ pub const UTILIZATION_STEP: Percentage = Percentage::new(1.0);
 /// How far the true use may run ahead of a reading: half its step, the most a
 /// rounded reading hides.
 const READING_MARGIN: Percentage = Percentage::new(0.5);
+/// The longest wait for a reset pacing accepts rather than slow anyone down.
+const SESSION_SHORT_BREAK_MS: SpanMilliseconds = SpanMilliseconds::from_minutes(30.0);
+const WEEKLY_SHORT_BREAK_MS: SpanMilliseconds = SpanMilliseconds::from_hours(8.0);
 /// A vendor re-stamps a window's reset a little differently on each read
 /// (sub-second jitter in the same window); a new window moves it by hours.
 const RESET_JITTER_MS: SpanMilliseconds = SpanMilliseconds::from_minutes(1.0);
@@ -48,10 +55,10 @@ pub struct FitParams<'a> {
     pub now: EpochMilliseconds,
 }
 
-/// Whether a window asks nothing of its account: what is left holds all it would
-/// spend until the reset at `rate` - and, for a weekly window, the reset is close
-/// enough that its target's headroom is released. Further out the target paces
-/// it as usual. Never while the rate is unmeasured.
+/// Whether a window asks nothing of its account at `rate`: what is left lasts
+/// until a short break before the reset - for a weekly window, what is left of
+/// its target, or of the whole window once the target's headroom is released.
+/// Never while the rate is unmeasured.
 #[must_use]
 pub fn fits_to_reset(parameters: FitParams<'_>) -> bool {
     let FitParams { window, rate, now } = parameters;
@@ -62,18 +69,21 @@ pub fn fits_to_reset(parameters: FitParams<'_>) -> bool {
     let remaining = left_to_spend(window.utilization);
     let left = reset_at - now;
     let is_judgeable = left > SpanMilliseconds::ZERO && remaining > Percentage::ZERO;
-    let is_fitting = is_judgeable && rate.get() * left.get() <= remaining.get();
-    let is_weekly = window.kind == UsageWindowKind::Weekly;
-    if !is_weekly {
-        return is_fitting;
+    if !is_judgeable {
+        return false;
     }
 
-    is_fitting
-        && is_headroom_released(HeadroomParams {
-            budget: PacedWindowKind::Weekly.budget(),
-            rate,
-            left,
-        })
+    let is_weekly = window.kind == UsageWindowKind::Weekly;
+    if !is_weekly {
+        return rate.get() * (left - SESSION_SHORT_BREAK_MS).get() <= remaining.get();
+    }
+
+    let budget = PacedWindowKind::Weekly.budget();
+    let unspent = remaining.get().min((budget - window.utilization).get());
+    let is_target_lasting =
+        unspent > 0.0 && rate.get() * (left - WEEKLY_SHORT_BREAK_MS).get() <= unspent;
+    let is_released = is_headroom_released(HeadroomParams { budget, rate, left });
+    is_target_lasting || (is_released && rate.get() * left.get() <= remaining.get())
 }
 
 #[derive(Debug, Clone, Copy)]

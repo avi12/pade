@@ -1,8 +1,8 @@
 // Usage pacing's policy - one switch, and one built-in way of pacing. Pure, so
 // the Config panel and the pacing store read one definition.
 //
-// The goal: get as much done as possible without either usage limit running
-// out before it resets, at a steady pace rather than bursts and long breaks.
+// The goal: get as much done as possible within each usage window. A short
+// break before a reset is fine; a long one is what pacing is there to prevent.
 // While an account spends faster than what is left lasts, pacing slows its
 // agents only as much as that needs, mildest first: turn the effort down, move
 // to a cheaper model, give short rests between stretches of work, and - with

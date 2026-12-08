@@ -160,6 +160,39 @@ describe("a window about to reset", () => {
   });
 });
 
+describe("a pace that costs only a short break before the reset", () => {
+  function sessionWindow(minutesLeft: number) {
+    return {
+      key: "five_hour",
+      kind: UsageWindowKind.enum.session,
+      label: "session",
+      utilization: 69.5,
+      resetsAt: new Date(NOW + minutesLeft * MINUTE_MS).toISOString()
+    } satisfies UsageWindow;
+  }
+
+  const rate = 30 / (2 * HOUR_MS);
+
+  it.each([
+    {
+      minutesLeft: 150,
+      isFitting: true
+    },
+    {
+      minutesLeft: 151,
+      isFitting: false
+    }
+  ])("with $minutesLeft minutes left fits: $isFitting", ({ minutesLeft, isFitting }) => {
+    expect(
+      fitsToReset({
+        window: sessionWindow(minutesLeft),
+        rate,
+        now: NOW
+      })
+    ).toBe(isFitting);
+  });
+});
+
 describe("three sessions at 99% with the week resetting in ten minutes", () => {
   const window = weekly({
     utilization: 99,

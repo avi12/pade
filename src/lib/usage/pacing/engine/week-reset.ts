@@ -4,8 +4,11 @@
 //   * the weekly target's headroom is released once the reset is nearer than
 //     the pace would take to spend that headroom - the window is then paced to
 //     land on its limit at the reset; further out it is paced to the target;
-//   * a window whose pace, held to the reset, fits in what is left paces no
-//     one - the weekly one only once its headroom is released;
+//   * work done matters more than going without a break: a window whose pace
+//     would spend it only a short break before its reset (the weekly one: its
+//     target) paces no one;
+//   * a weekly window whose headroom is released paces no one either when its
+//     pace, held to the reset, fits in what is left;
 //   * "what is left" allows for readings being whole percents;
 //   * once a week has reset, nothing measured in the old one speaks for the new.
 
@@ -23,6 +26,11 @@ export const UTILIZATION_STEP = 1;
 /** How far the true use may run ahead of a reading: half its step, the most a
  *  rounded reading hides. */
 const READING_MARGIN = UTILIZATION_STEP / 2;
+/** The longest wait for a reset pacing accepts rather than slow anyone down. */
+const SHORT_BREAK_MS: Record<PacedWindowKind, number> = {
+  [PacedWindowKind.enum.session]: 30 * 60_000,
+  [PacedWindowKind.enum.weekly]: 8 * 60 * 60_000
+};
 
 /** A vendor re-stamps a window's reset a little differently on each read
  *  (sub-second jitter in the same window); a new window moves it by hours. */
@@ -50,25 +58,31 @@ export function isSameReset({
   return difference < RESET_JITTER_MS;
 }
 
-/** Whether a window asks nothing of its account: what is left holds all it would
- *  spend until the reset at `rate` (percent per millisecond) - and, for a weekly
- *  window, the reset is close enough that its target's headroom is released.
- *  Further out the target paces it as usual. Never while the rate is
- *  unmeasured. */
+/** Whether a window asks nothing of its account at `rate` (percent per
+ *  millisecond): what is left lasts until a short break before the reset - for a
+ *  weekly window, what is left of its target, or of the whole window once the
+ *  target's headroom is released. Never while the rate is unmeasured. */
 export function fitsToReset({ window, rate, now }: { window: UsageWindow; rate: number | null; now: number }) {
   const remaining = leftToSpend(window);
   const left = usageResetTime(window.resetsAt) - now;
-  const isFitting = rate !== null && left > 0 && remaining > 0 && rate * left <= remaining;
-  const isSettled = !isFitting || window.kind !== PacedWindowKind.enum.weekly;
-  if (isSettled) {
-    return isFitting;
+  const isJudgeable = left > 0 && remaining > 0;
+  if (rate === null || !isJudgeable) {
+    return false;
   }
 
-  return isHeadroomReleased({
-    budget: window.budget ?? DEFAULT_WEEKLY_TARGET_PERCENTAGE,
+  if (window.kind !== PacedWindowKind.enum.weekly) {
+    return rate * (left - SHORT_BREAK_MS.session) <= remaining;
+  }
+
+  const budget = window.budget ?? DEFAULT_WEEKLY_TARGET_PERCENTAGE;
+  const unspent = Math.min(remaining, budget - window.utilization);
+  const isTargetLasting = unspent > 0 && rate * (left - SHORT_BREAK_MS.weekly) <= unspent;
+  const isReleased = isHeadroomReleased({
+    budget,
     rate,
     left
   });
+  return isTargetLasting || (isReleased && rate * left <= remaining);
 }
 
 /** Whether the headroom a `budget` keeps is released: the reset, `left` away, is

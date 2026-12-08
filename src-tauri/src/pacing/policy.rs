@@ -1,8 +1,8 @@
 //! Usage pacing's steps - the port of the step order in
 //! `lib/usage/pacing/engine/pacing-policy.ts` (its text helpers stay with the UI).
 //!
-//! The goal: get as much done as possible without either usage limit running out
-//! before it resets, at a steady pace rather than bursts and long breaks. While
+//! The goal: get as much done as possible within each usage window. A short
+//! break before a reset is fine; a long one is what pacing prevents. While
 //! an account spends faster than what is left lasts, pacing slows its agents
 //! only as much as that needs, mildest first (`PacingStep::ORDER`).
 

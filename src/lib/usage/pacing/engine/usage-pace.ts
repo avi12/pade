@@ -3,7 +3,8 @@
 //
 // Pacing spreads what is left of a window over the time left until it resets,
 // and slows an account only as much as that takes, from the first percent on -
-// there is no usage level below which it looks away. Each paced window answers
+// there is no usage level below which it looks away. A pace that would only
+// cost a short break before the reset slows no one (`week-reset`). Each paced window answers
 // one question: what share of its current spend can the account keep?
 //
 //     affordable = (budget - used) / time left

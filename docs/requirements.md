@@ -305,7 +305,10 @@ writes.
 - R1.6a.5 ✅ **Usage pacing** (`lib/stores/usage/usagePacing.svelte.ts`) - an
   account spending faster than what is left of a usage window lasts is slowed
   steadily, a little at a time, so it never sits locked out for hours at the end
-  of the window and never needs long breaks to catch up. There is no usage level
+  of the window and never needs long breaks to catch up. Getting work done
+  matters more than going without a break: a window whose pace would spend it
+  only a short break before its reset (30 minutes of a session window, 8 hours
+  of the week, against its target) slows no one. There is no usage level
   below which pacing looks away. Each paced window (the 5-hour **session** and
   the **weekly** one) answers one question, from the first percent on: what
   share of its current spend can the account keep
