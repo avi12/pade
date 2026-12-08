@@ -297,6 +297,28 @@ describe("buildGroups", () => {
     expect(span.limits.map(limit => limit.kindShort)).toEqual(["30D"]);
   });
 
+  it("tells a model group's weekly and 5-hour windows apart by their chip letters", () => {
+    const [group] = buildGroups({
+      accounts: accountsFor({
+        opencode: makeAccount({
+          windows: [
+            modelWindow({
+              name: "Claude and GPT Weekly",
+              utilization: 0
+            }),
+            modelWindow({
+              name: "Claude and GPT 5-hour",
+              utilization: 0
+            })
+          ]
+        })
+      }),
+      sessions: [makeSession({ agentId: "opencode" })],
+      now
+    });
+    expect(group.limits.map(limit => limit.kindShort)).toEqual(["GW", "G5"]);
+  });
+
   it("populates the Claude group with real limits + plan from the account", () => {
     const [claude] = buildGroups({
       accounts: accountsFor({ claude: makeAccount() }),

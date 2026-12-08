@@ -29,8 +29,12 @@ const NON_ALPHANUMERIC_RUN = /[^a-z0-9]+/i;
 
 const DIGITS_ONLY = /^\d+$/;
 
-/** The vendor word a model label leads with - never the distinctive one. */
-const VENDOR_WORD = "claude";
+/** Words a model label leads with or joins models by - never the distinctive one. */
+const NON_DISTINCTIVE_WORDS: ReadonlySet<string> = new Set(["claude", "and"]);
+
+/** The window length a per-model label ends with ("Weekly", "5-hour"), kept as
+ *  a second letter so a model's weekly and 5-hour chips differ. */
+const TRAILING_WINDOW_QUALIFIER = /\s+(weekly|(\d+)-hour)$/i;
 
 const TRAILING_CODE_OR_CLI = /\s+(code|cli)$/i;
 
@@ -59,8 +63,19 @@ function clampPercentage(value: number) {
 // its first distinctive word, e.g. "Claude Opus" → "O", "Claude Fable" → "F".
 // Used for per-model and any opaque windows (session/weekly get fixed codes).
 function labelShort(name: string) {
+  const qualifier = TRAILING_WINDOW_QUALIFIER.exec(name);
+  if (qualifier === null) {
+    return labelInitial(name);
+  }
+
+  // "Claude and GPT 5-hour" → "G5", "... Weekly" → "GW": a model group's two
+  // windows must not read as the same chip.
+  return `${labelInitial(name.slice(0, qualifier.index))}${qualifier[2] ?? "W"}`;
+}
+
+function labelInitial(name: string) {
   const words = name.split(NON_ALPHANUMERIC_RUN).filter(Boolean);
-  const iWord = words.findIndex(candidate => candidate.toLowerCase() !== VENDOR_WORD);
+  const iWord = words.findIndex(candidate => !NON_DISTINCTIVE_WORDS.has(candidate.toLowerCase()));
   const word = words[iWord] ?? words[0] ?? name;
   const unit = words[iWord + 1];
   // A first letter of "30-day" would be a lone "3": a span keeps its number.

@@ -10,7 +10,7 @@ use crate::usage::transport::{
     curl_config, http_answer, is_safe_header_token, CurlRequest, HeaderToken,
 };
 use crate::usage::window_time::{humanize_window_seconds, unix_seconds_to_iso8601};
-use crate::usage::{codex, copilot, muse};
+use crate::usage::{antigravity, codex, copilot, muse};
 use crate::usage::{
     usage_from_account, AccountReadings, AccountUsageRequest, HeadlineWindow, Usage, UsageAgent,
     LAST_READING_LIMIT, USAGE_CACHE_TTL,
@@ -1054,4 +1054,63 @@ fn usage_from_account_leaves_a_tier_label_account_without_numbers() {
     assert_eq!(usage.used_percentage, None);
     assert_eq!(usage.resets_at, None);
     assert_eq!(usage.label, "Antigravity");
+}
+
+#[test]
+fn antigravity_usage_maps_each_group_weekly_and_five_hour_buckets() {
+    let response = serde_json::json!({
+        "command": { "data": { "groups": [
+            { "name": "Gemini Models", "buckets": [
+                { "window": "weekly", "remaining_fraction": 0.75, "reset_time": "2026-12-13T20:12:55Z" },
+                { "window": "5h", "remaining_fraction": 1.0, "reset_time": "1970-01-01T00:00:00Z" }
+            ] }
+        ] } }
+    });
+
+    let account = antigravity::antigravity_account_usage(&parsed(&response)).expect("an account");
+
+    assert_eq!(account.plan, "Antigravity");
+    assert_eq!(account.windows.len(), 2);
+    assert_eq!(account.windows[0].kind, UsageWindowKind::Weekly);
+    assert_eq!(account.windows[0].label, "Gemini Weekly");
+    assert!((account.windows[0].utilization.get() - 25.0).abs() < 1e-9);
+    assert_eq!(
+        account.windows[0].resets_at.as_deref(),
+        Some("2026-12-13T20:12:55Z")
+    );
+    assert_eq!(account.windows[1].kind, UsageWindowKind::Session);
+    assert_eq!(account.windows[1].resets_at, None);
+}
+
+#[test]
+fn antigravity_usage_gives_later_groups_distinct_per_model_windows() {
+    let response = serde_json::json!({
+        "command": { "data": { "groups": [
+            { "name": "Gemini Models", "buckets": [
+                { "window": "weekly", "remaining_fraction": 1.0 }
+            ] },
+            { "name": "Claude and GPT models", "buckets": [
+                { "window": "weekly", "remaining_fraction": 0.5 },
+                { "window": "5h", "remaining_fraction": 1.0 }
+            ] }
+        ] } }
+    });
+
+    let account = antigravity::antigravity_account_usage(&parsed(&response)).expect("an account");
+
+    let labels: Vec<&str> = account
+        .windows
+        .iter()
+        .map(|window| window.label.as_str())
+        .collect();
+    assert_eq!(
+        labels,
+        [
+            "Gemini Weekly",
+            "Claude and GPT Weekly",
+            "Claude and GPT 5-hour"
+        ]
+    );
+    assert_eq!(account.windows[0].kind, UsageWindowKind::Weekly);
+    assert_eq!(account.windows[1].kind, UsageWindowKind::Model);
 }
