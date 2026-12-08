@@ -26,11 +26,9 @@ export const UTILIZATION_STEP = 1;
 /** How far the true use may run ahead of a reading: half its step, the most a
  *  rounded reading hides. */
 const READING_MARGIN = UTILIZATION_STEP / 2;
-/** The longest wait for a reset pacing accepts rather than slow anyone down. */
-const SHORT_BREAK_MS: Record<PacedWindowKind, number> = {
-  [PacedWindowKind.enum.session]: 30 * 60_000,
-  [PacedWindowKind.enum.weekly]: 8 * 60 * 60_000
-};
+/** The longest break pacing gives: a rest between stretches of work, or the
+ *  wait for a reset it accepts rather than slow anyone down. */
+export const LONGEST_BREAK_MS = 30 * 60_000;
 
 /** A vendor re-stamps a window's reset a little differently on each read
  *  (sub-second jitter in the same window); a new window moves it by hours. */
@@ -71,12 +69,12 @@ export function fitsToReset({ window, rate, now }: { window: UsageWindow; rate: 
   }
 
   if (window.kind !== PacedWindowKind.enum.weekly) {
-    return rate * (left - SHORT_BREAK_MS.session) <= remaining;
+    return rate * (left - LONGEST_BREAK_MS) <= remaining;
   }
 
   const budget = window.budget ?? DEFAULT_WEEKLY_TARGET_PERCENTAGE;
   const unspent = Math.min(remaining, budget - window.utilization);
-  const isTargetLasting = unspent > 0 && rate * (left - SHORT_BREAK_MS.weekly) <= unspent;
+  const isTargetLasting = unspent > 0 && rate * (left - LONGEST_BREAK_MS) <= unspent;
   const isReleased = isHeadroomReleased({
     budget,
     rate,

@@ -347,13 +347,13 @@ describe("assessPace", () => {
     expect(
       isStoppedAt({
         utilization: 99,
-        resetsIn: HOUR_MS
+        resetsIn: 20 * MINUTE_MS
       })
     ).toBe(false);
     expect(
       isStoppedAt({
         utilization: 100,
-        resetsIn: HOUR_MS
+        resetsIn: 20 * MINUTE_MS
       })
     ).toBe(true);
   });
@@ -719,12 +719,15 @@ describe("workRhythm", () => {
     }
   });
 
-  it("rests two hours at most, so a slow keep share still measures the pace again", () => {
-    expect(workRhythm(0.02)).toEqual({
-      stretch: 5 * MINUTE_MS,
-      rest: 120 * MINUTE_MS
+  it("never rests past half an hour, shrinking the stretch to keep the share", () => {
+    expect(workRhythm(0.0625)).toEqual({
+      stretch: 2 * MINUTE_MS,
+      rest: 30 * MINUTE_MS
     });
-    expect(workRhythm(0).rest).toBe(120 * MINUTE_MS);
+    expect(workRhythm(0)).toEqual({
+      stretch: MINUTE_MS,
+      rest: 30 * MINUTE_MS
+    });
   });
 
   it("works longer, not rests less, when the keep share is high", () => {

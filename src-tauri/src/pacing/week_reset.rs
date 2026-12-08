@@ -23,9 +23,9 @@ pub const UTILIZATION_STEP: Percentage = Percentage::new(1.0);
 /// How far the true use may run ahead of a reading: half its step, the most a
 /// rounded reading hides.
 const READING_MARGIN: Percentage = Percentage::new(0.5);
-/// The longest wait for a reset pacing accepts rather than slow anyone down.
-const SESSION_SHORT_BREAK_MS: SpanMilliseconds = SpanMilliseconds::from_minutes(30.0);
-const WEEKLY_SHORT_BREAK_MS: SpanMilliseconds = SpanMilliseconds::from_hours(8.0);
+/// The longest break pacing gives: a rest between stretches of work, or the
+/// wait for a reset it accepts rather than slow anyone down.
+pub(super) const LONGEST_BREAK_MS: SpanMilliseconds = SpanMilliseconds::from_minutes(30.0);
 /// A vendor re-stamps a window's reset a little differently on each read
 /// (sub-second jitter in the same window); a new window moves it by hours.
 const RESET_JITTER_MS: SpanMilliseconds = SpanMilliseconds::from_minutes(1.0);
@@ -75,13 +75,13 @@ pub fn fits_to_reset(parameters: FitParams<'_>) -> bool {
 
     let is_weekly = window.kind == UsageWindowKind::Weekly;
     if !is_weekly {
-        return rate.get() * (left - SESSION_SHORT_BREAK_MS).get() <= remaining.get();
+        return rate.get() * (left - LONGEST_BREAK_MS).get() <= remaining.get();
     }
 
     let budget = PacedWindowKind::Weekly.budget();
     let unspent = remaining.get().min((budget - window.utilization).get());
     let is_target_lasting =
-        unspent > 0.0 && rate.get() * (left - WEEKLY_SHORT_BREAK_MS).get() <= unspent;
+        unspent > 0.0 && rate.get() * (left - LONGEST_BREAK_MS).get() <= unspent;
     let is_released = is_headroom_released(HeadroomParams { budget, rate, left });
     is_target_lasting || (is_released && rate.get() * left.get() <= remaining.get())
 }

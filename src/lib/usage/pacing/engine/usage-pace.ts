@@ -63,6 +63,7 @@ import {
   isHeadroomReleased,
   isSameReset,
   leftToSpend,
+  LONGEST_BREAK_MS,
   UTILIZATION_STEP
 } from "@/lib/usage/pacing/engine/week-reset";
 import { DEFAULT_WEEKLY_TARGET_PERCENTAGE, RATIONED_BUDGET_PERCENTAGE } from "@/lib/usage/pacing/target/weekly-target";
@@ -87,6 +88,9 @@ const MINIMUM_REST_MS = 2 * 60_000;
 /** The shortest stretch a slowed session works between two rests - long enough
  *  to get something done, so rests come as short, regular breaks. */
 const MINIMUM_WORK_STRETCH_MS = 5 * 60_000;
+/** The stretch a very slow keep share shrinks to, so its rest stays no longer
+ *  than the longest break. */
+const SHORTEST_WORK_STRETCH_MS = 60_000;
 /** A window's daily readings reach back this far… */
 const DAILY_SPAN_MS = 24 * 60 * 60_000;
 /** …one kept per this much time, the newest always current… */
@@ -121,10 +125,6 @@ const SLOW_DOWN_KEEP = 0.95;
  *  much more than it spends - clear of what one step saves, so it doesn't
  *  see-saw. */
 const STEP_UP_KEEP = 1.3;
-/** The longest a slowed session rests before it works a stretch again, so the
- *  pace is measured afresh rather than trusted for days - the slower the keep
- *  share, the more of each cycle is rest, up to this. */
-const MAXIMUM_REST_MS = 2 * 60 * 60_000;
 /** Halvings that find when a paused session is back on pace - a week down to
  *  well under a second. */
 const READY_SEARCH_STEPS = 40;
@@ -706,18 +706,10 @@ export function paceForecasts({
  *  working (MINIMUM_WORK_STRETCH_MS). A rest under MINIMUM_REST_MS is all
  *  interruption and no saving, so with a high duty the stretch grows instead,
  *  keeping the rest at its minimum and the duty intact. No rest runs past
- *  MAXIMUM_REST_MS: under the duty that takes, the next stretch measures the
- *  pace again. */
+ *  LONGEST_BREAK_MS: a low duty shrinks the stretch instead, down to
+ *  SHORTEST_WORK_STRETCH_MS. */
 export function workRhythm(duty: number) {
   const boundedDuty = Math.min(1, Math.max(0, duty));
-  const isLongestRest = boundedDuty <= MINIMUM_WORK_STRETCH_MS / (MINIMUM_WORK_STRETCH_MS + MAXIMUM_REST_MS);
-  if (isLongestRest) {
-    return {
-      stretch: MINIMUM_WORK_STRETCH_MS,
-      rest: MAXIMUM_REST_MS
-    };
-  }
-
   if (boundedDuty === 1) {
     return {
       stretch: MINIMUM_WORK_STRETCH_MS,
@@ -727,6 +719,14 @@ export function workRhythm(duty: number) {
 
   const restPerWork = 1 / boundedDuty - 1;
   const stretch = Math.max(MINIMUM_WORK_STRETCH_MS, MINIMUM_REST_MS / restPerWork);
+  const isBreakTooLong = stretch * restPerWork > LONGEST_BREAK_MS;
+  if (isBreakTooLong) {
+    return {
+      stretch: Math.max(SHORTEST_WORK_STRETCH_MS, LONGEST_BREAK_MS / restPerWork),
+      rest: LONGEST_BREAK_MS
+    };
+  }
+
   return {
     stretch,
     rest: stretch * restPerWork
@@ -749,7 +749,7 @@ export function isOutOfRoom({ window, rate, now }: { window: UsageWindow; rate: 
     return true;
   }
 
-  const isResetFar = usageResetTime(window.resetsAt) - now > MAXIMUM_REST_MS;
+  const isResetFar = usageResetTime(window.resetsAt) - now > LONGEST_BREAK_MS;
   return (
     isResetFar &&
     isShortOfStretch({
