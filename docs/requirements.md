@@ -421,8 +421,8 @@ writes.
   **Per usage account**: windows, measured pace, presence readings and
   shares are kept per billing account, so agents sharing one share them and
   others are untouched; presence and habits are machine-wide. An agent that
-  reports no 5-hour or weekly usage (Antigravity reports a plan name only;
-  Copilot a monthly quota) is left unpaced, and the card says so.
+  reports no 5-hour or weekly usage (Copilot reports a monthly quota) is left
+  unpaced, and the card says so.
   **Sessions you continued** (Continue anyway, a prompt typed into a paced
   session, Skip this window) are never interrupted for that run; what they
   spend comes off the account's budget first and only the remainder is shared

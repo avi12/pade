@@ -60,13 +60,13 @@ use std::time::Instant;
 ///
 /// Two adapter shapes live here. A *live* adapter (Claude, Codex, Copilot) reads
 /// real rate-limit windows from the vendor's own usage endpoint with the locally
-/// stored token. A *tier-label* adapter (Antigravity, Cursor) has no quota-free
+/// stored token. A *tier-label* adapter (Cursor) has no quota-free
 /// usage endpoint we can rely on, so it confirms the local login exists and
 /// surfaces just the plan label with no numbers. Agents that authenticate with
 /// the user's *own* pay-as-you-go provider API key rather than a metered
 /// subscription - Grok (an xAI key) and aider (the user's OpenAI/Anthropic key) -
 /// have no plan quota at all, so they are deliberately absent and stay "-".
-/// A *CLI* adapter (Muse) asks the agent's own CLI to print its allowance, so
+/// A *CLI* adapter (Antigravity, Muse) asks the agent's own CLI to print its allowance, so
 /// PADE never touches its credentials at all.
 /// Qwen Code has no usage source: its Qwen OAuth free tier closed on 2026-04-15
 /// (<https://github.com/QwenLM/qwen-code/issues/3203>), it calls no quota
