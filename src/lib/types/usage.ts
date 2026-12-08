@@ -44,7 +44,10 @@ const UsageWindow = z.object({
   budget: z.number().optional(),
   /** Set by PADE, never by the vendor: the absences the calendar knows ahead
    *  of this window. */
-  absences: AbsencePlan.optional()
+  absences: AbsencePlan.optional(),
+  /** Set by PADE, never by the vendor: while the user is away, when they are
+   *  expected back. */
+  awayUntil: z.number().optional()
 });
 
 export type UsageWindow = z.infer<typeof UsageWindow>;

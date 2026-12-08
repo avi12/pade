@@ -8,14 +8,18 @@ import { prefs } from "@/lib/settings/settings.svelte";
 import type { PresenceReading } from "@/lib/types/presence";
 import type { AccountUsage } from "@/lib/types/usage";
 import { usageResetTime } from "@/lib/usage/groups/reset-time";
+import { expectedReturn } from "@/lib/usage/pacing/engine/absence-plan";
 import { settledValue } from "@/lib/util/async/settled";
 
 /** The backend hears of typing and clicking at most this often. */
 const INPUT_REPORT_SPACING_MS = 5000;
+/** How far ahead a return is looked for - the longest window pacing spreads. */
+const RETURN_HORIZON_MS = 7 * 24 * 60 * 60_000;
 
 const readings = new SvelteMap<string, PresenceReading | null>();
 let lastInputReportAt = 0;
 let isAway = false;
+let awayUntil: number | undefined;
 
 /** Windows' verdict as of the last scan. An untrusted signal says nothing. */
 export function isUserAway() {
@@ -47,13 +51,19 @@ export async function readPresence(until: number) {
   return await sendMessage(Command.PRESENCE_READING, { until });
 }
 
-/** Ask whether the user is away now, once a scan. */
+/** Ask whether the user is away now, and until when, once a scan. */
 export async function refreshUserAway() {
   const reading = await settledValue({
-    promise: readPresence(Date.now()),
+    promise: readPresence(Date.now() + RETURN_HORIZON_MS),
     fallback: null
   });
   isAway = reading?.isPresent === false;
+  awayUntil = isAway
+    ? expectedReturn({
+        plan: reading?.absences ?? [],
+        now: Date.now()
+      })
+    : undefined;
 }
 
 /** Ask where the user is for each weekly window of a reading. A failed ask
@@ -103,8 +113,23 @@ function forecastOf({ accountKey, account }: { accountKey: string; account: Acco
   return [];
 }
 
-/** `account` as pacing should spread it: the forecast on every window. */
+/** `account` as pacing should spread it: every window knowing when an away user
+ *  is expected back, and the forecast when "work more while I'm here" is on. */
 export function withForecast({ agent, account }: { agent: string; account: AccountUsage }) {
+  const marked = {
+    ...account,
+    windows: account.windows.map(window => ({
+      ...window,
+      awayUntil
+    }))
+  };
+  return withAbsences({
+    agent,
+    account: marked
+  });
+}
+
+function withAbsences({ agent, account }: { agent: string; account: AccountUsage }) {
   if (!prefs.workMoreWhileHere) {
     return account;
   }

@@ -71,3 +71,17 @@ export function paceShare({ plan, at, until }: { plan: AbsencePlan | undefined; 
         weighed
     : 1;
 }
+
+/** When a user away at `now` is expected back: the end of the absences that
+ *  carry on from now without a gap, or `now` when none is foretold. */
+export function expectedReturn({ plan, now }: { plan: AbsencePlan; now: number }) {
+  let end = now;
+  for (const absence of plan) {
+    const isCarryingOn = absence.start <= end && absence.end > end;
+    if (isCarryingOn) {
+      end = absence.end;
+    }
+  }
+
+  return end;
+}

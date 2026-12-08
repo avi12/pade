@@ -342,6 +342,21 @@ function pacedWindow({ window, now }: { window: UsageWindow; now: number }) {
 
 type PacedWindow = NonNullable<ReturnType<typeof pacedWindow>>;
 
+/** While the user is away the rate of work doesn't matter, only that it gets
+ *  done: a window is left unslowed until it reaches what an even spend allows by
+ *  the time they're expected back - all of it, when it resets before then. Past
+ *  that it paces as usual, so they return to their burst allowance and to what
+ *  is left of the window for work they didn't foresee. */
+function isWithinAwayShare({ paced, window }: { paced: PacedWindow; window: UsageWindow }) {
+  if (window.awayUntil === undefined) {
+    return false;
+  }
+
+  const length = WINDOW_MS[paced.kind];
+  const elapsed = Math.min(window.awayUntil, paced.resetAt) - (paced.resetAt - length);
+  return window.utilization < (elapsed / length) * paced.budget;
+}
+
 /** Whether the window is in its last run: its headroom released, or its reset
  *  too near for a burst allowance to be paid back. */
 function isFinalStretch({ paced, rate, now }: { paced: PacedWindow; rate: number; now: number }) {
@@ -441,7 +456,8 @@ function keepAt({ paced, window, rate, now }: { paced: PacedWindow; window: Usag
  *  its reset, which paces no one. */
 function forecastKeep(check: { paced: PacedWindow; window: UsageWindow; rate: number; now: number }) {
   const keep = keepAt(check);
-  return fitsToReset(check) ? Math.max(1, keep) : keep;
+  const isUnslowed = fitsToReset(check) || isWithinAwayShare(check);
+  return isUnslowed ? Math.max(1, keep) : keep;
 }
 
 /** When a window would let its account spend at `rate` again if its agents
@@ -529,6 +545,10 @@ export function assessPace({
         window,
         rate,
         now
+      }) ||
+      isWithinAwayShare({
+        paced,
+        window
       });
     if (isUnjudged) {
       continue;

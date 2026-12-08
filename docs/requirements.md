@@ -310,7 +310,11 @@ writes.
   only a short break before its reset (against the week's target) slows no one.
   While you aren't idle no break pacing gives, a rest or that wait, runs past
   30 minutes; once you're away a rest may run to 2 hours, and it is cut short
-  when you return. Only a spent window waits longer, for its reset. There is no usage level
+  when you return. Only a spent window waits longer, for its reset. While
+  you're away the rate of work doesn't matter, only that it gets done: a window
+  is left unslowed until it reaches what an even spend allows by the time you're
+  expected back (all of it when it resets before then), so you return to room
+  for work you didn't foresee. There is no usage level
   below which pacing looks away. Each paced window (the 5-hour **session** and
   the **weekly** one) answers one question, from the first percent on: what
   share of its current spend can the account keep

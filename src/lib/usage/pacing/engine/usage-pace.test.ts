@@ -814,3 +814,58 @@ describe("pastTargetRate", () => {
     expect(rate({ utilization: 90 })).toBeNull();
   });
 });
+
+describe("a user who is away", () => {
+  // Two hours into a session window, spending far faster than it lasts.
+  function judgeAway({ utilization, backInHours }: { utilization: number; backInHours: number | null }) {
+    return assessPace({
+      account: {
+        plan: "max",
+        source: "test",
+        windows: [
+          {
+            key: "five_hour",
+            kind: "session",
+            label: "session",
+            utilization,
+            resetsAt: new Date(NOW + 3 * HOUR_MS).toISOString(),
+            awayUntil: backInHours === null ? undefined : NOW + backInHours * HOUR_MS
+          }
+        ]
+      },
+      now: NOW,
+      isPaused: false,
+      rateOf: () => perHour(90)
+    });
+  }
+
+  it.each([
+    {
+      utilization: 55,
+      backInHours: null,
+      isHeld: true
+    },
+    {
+      utilization: 55,
+      backInHours: 1,
+      isHeld: false
+    },
+    {
+      utilization: 65,
+      backInHours: 1,
+      isHeld: true
+    },
+    {
+      utilization: 90,
+      backInHours: 4,
+      isHeld: false
+    }
+  ])("at $utilization% and back in $backInHours h is held: $isHeld", ({ utilization, backInHours, isHeld }) => {
+    expect(
+      judgeAway({
+        utilization,
+        backInHours
+      }) !== null
+    ).toBe(isHeld);
+  });
+});
