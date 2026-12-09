@@ -11,8 +11,10 @@
   import type { SidebarChat } from "@/lib/session/chats/chat-registry";
   import { shownChats } from "@/lib/shell/sidebar/chats/chat-activity";
   import ProjectChatRow from "@/lib/shell/sidebar/chats/ProjectChatRow.svelte";
-  import { collapseRow, expandRow } from "@/lib/ui/motion";
+  import { collapseRow, expandRow, flipDuration } from "@/lib/ui/motion";
+  import { createReorderGlide } from "@/lib/ui/reorder-glide";
   import { formatCount } from "@/lib/util/format";
+  import { untrack } from "svelte";
 
   // An open project's chats, indented under its header: the first few, the
   // rest behind "Show N more" (and "Show less" to fold them back), or a quiet
@@ -48,6 +50,20 @@
   } = $props();
 
   const SHOW_LESS = "Show less";
+
+  // A chat moved by a tab drag glides to its new place instead of jumping.
+  const glide = createReorderGlide({ duration: flipDuration });
+  let paintedIds: string[] = [];
+  $effect.pre(() => {
+    const ids = listed.shown.map(chat => chat.id);
+    const isReordered = paintedIds.length > 0 && ids.join("\n") !== paintedIds.join("\n");
+    paintedIds = ids;
+    if (!isReordered) {
+      return;
+    }
+
+    untrack(() => glide.beforeReorder());
+  });
 
   const isShowingAll = $derived(showingAllChats.has(project));
   const listed = $derived(
@@ -85,7 +101,7 @@
          handoff's successor, a transcript an agent just wrote) glides in, and
          one that goes glides out; the rows already there on first paint
          don't animate. -->
-    <li in:expandRow out:collapseRow>
+    <li {@attach glide.row(chat.id)} in:expandRow out:collapseRow>
       <ProjectChatRow
         {chat}
         isActive={chat.id === activeChatId}
