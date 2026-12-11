@@ -195,7 +195,7 @@ export function createSessionAutomation({
   // running many subagents are asked to run fewer (lib/stores/system/resourceHeadroom).
   const resourceHeadroom = createResourceHeadroom({
     sessions: () => windowSessions.sessions,
-    subagentCount: backgroundAgentCount,
+    listedAgentCount: backgroundAgentCount,
     isWorking: id => sessionStatus(id) === SessionStatus.enum.working,
     pacingHold: pacingHoldOn,
     headroom: resource =>

@@ -203,10 +203,10 @@ describe("coordination with usage pacing", () => {
     expect(isPacingLeading(FREE_HOLD)).toBe(false);
   });
 
-  it("does not count the subagents pacing is already winding down", () => {
+  it("does not count the lead agent or the subagents pacing is winding down", () => {
     expect(
       subagentsToNarrow({
-        running: 6,
+        listed: 7,
         hold: {
           ...FREE_HOLD,
           wrappingUp: 4
@@ -215,7 +215,7 @@ describe("coordination with usage pacing", () => {
     ).toBe(2);
     expect(
       subagentsToNarrow({
-        running: 1,
+        listed: 2,
         hold: {
           ...FREE_HOLD,
           wrappingUp: 3

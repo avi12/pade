@@ -146,8 +146,11 @@ export function isPacingLeading(hold: PacingHold) {
   return hold.isStopped || hold.isBlockingSpawns;
 }
 
-/** The subagents that count against a session's share: those running, less the
- *  ones pacing is already winding down. */
-export function subagentsToNarrow({ running, hold }: { running: number; hold: PacingHold }) {
-  return Math.max(0, running - hold.wrappingUp);
+/** Claude's status row lists the lead agent beside its subagents. */
+const LEAD_AGENT_ROWS = 1;
+
+/** The subagents that count against a session's share: the agents its status
+ *  row lists, less the lead and the ones pacing is already winding down. */
+export function subagentsToNarrow({ listed, hold }: { listed: number; hold: PacingHold }) {
+  return Math.max(0, listed - LEAD_AGENT_ROWS - hold.wrappingUp);
 }

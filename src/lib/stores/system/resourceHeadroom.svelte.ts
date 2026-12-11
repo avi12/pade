@@ -29,7 +29,7 @@ import { afterDelay } from "@/lib/util/async/delay";
 
 const SAMPLE_INTERVAL_MILLISECONDS = 5_000;
 /** A narrowing is repeated no sooner than this, while the machine stays short. */
-const ASK_AGAIN_MILLISECONDS = 3 * 60_000;
+const ASK_AGAIN_MILLISECONDS = 10 * 60_000;
 const WHOLE_PERCENT = 100;
 
 let latestLoad = $state<SystemLoad | null>(null);
@@ -74,7 +74,8 @@ registerSessionState({
 /** What the shell supplies. */
 export interface ResourceHeadroomHost {
   sessions: () => readonly AgentSession[];
-  subagentCount: (id: string) => number;
+  /** How many agents the session's status row lists, its lead included. */
+  listedAgentCount: (id: string) => number;
   isWorking: (id: string) => boolean;
   /** What usage pacing already holds back on a session: headroom follows its
    *  lead there instead of talking over it. */
@@ -149,7 +150,7 @@ export function createResourceHeadroom(host: ResourceHeadroomHost) {
       .map(session => ({
         id: session.id,
         subagents: subagentsToNarrow({
-          running: host.subagentCount(session.id),
+          listed: host.listedAgentCount(session.id),
           hold: host.pacingHold(session.id)
         })
       }));
