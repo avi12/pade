@@ -4,6 +4,10 @@
 # Tauri #[command] functions must take owned arguments (String) and State by value: the framework deserializes into them
 needless_pass_by_value = "allow"
 
+[member.system-load.rust]
+# Win32 memory and CPU load calls
+unsafe_code = "allow"
+
 [member.activity-history.rust]
 # Win32 registry, compression and time zone calls
 unsafe_code = "allow"

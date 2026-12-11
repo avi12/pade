@@ -2846,6 +2846,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.1",
+ "system-load",
  "tauri",
  "tauri-build",
  "tauri-plugin-clipboard-manager",
@@ -4137,6 +4138,13 @@ dependencies = [
  "pkg-config",
  "toml 0.8.2",
  "version-compare",
+]
+
+[[package]]
+name = "system-load"
+version = "0.0.1"
+dependencies = [
+ "windows",
 ]
 
 [[package]]

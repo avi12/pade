@@ -6,6 +6,7 @@
   import DiscordSettings from "@/panels/config/DiscordSettings.svelte";
   import ProjectFiles from "@/panels/config/files/ProjectFiles.svelte";
   import AgentModelDefaults from "@/panels/config/models/AgentModelDefaults.svelte";
+  import ResourceHeadroom from "@/panels/config/resources/ResourceHeadroom.svelte";
   import PerformanceSettings from "@/panels/config/PerformanceSettings.svelte";
   import SessionTabsSettings from "@/panels/config/SessionTabsSettings.svelte";
   import SettingsCard from "@/panels/config/SettingsCard.svelte";
@@ -54,6 +55,10 @@
       <AgentModelDefaults {agents} project={null} />
       <h4 class="field-label">This workspace</h4>
       <AgentModelDefaults {agents} {project} />
+    </SettingsCard>
+
+    <SettingsCard title="Resource headroom">
+      <ResourceHeadroom />
     </SettingsCard>
 
     <SettingsCard title="Chat storage">

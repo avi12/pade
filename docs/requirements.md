@@ -624,6 +624,13 @@ writes.
   it would decide and logs how often that agrees; it changes nothing yet. The
   loop stays the one that decides until the engine is switched on.
 
+- R1.6a.5c ✅ **Resource headroom** (`lib/stores/system/resourceHeadroom.svelte.ts`) - the
+  user keeps a share of memory and of CPU free (`prefs.ramHeadroom`,
+  `prefs.cpuHeadroom`, off by default, Config > Resource headroom). While less
+  than that is free for a few samples in a row, each working agent running
+  more subagents than its share is asked, in its own composer, to run fewer at
+  once - the work goes on, only narrower - and told when the machine has room
+  again. Nothing is held or slowed, unlike usage pacing.
 - R1.6a.5b 🚧 **Pacing engine, shadow phase** (`docs/pacing-engine.md`) - the
   pacing decisions are being moved from each window's TypeScript into one Rust
   engine. In this phase the engine only _watches_: every window reports its

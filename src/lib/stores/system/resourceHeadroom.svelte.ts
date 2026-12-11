@@ -1,0 +1,232 @@
+// Keeping memory and CPU free by asking agents to fan out fewer subagents
+// (the rules live in lib/system/headroom/headroom-policy). Every few seconds the
+// machine's load is read; while less than the chosen headroom is free, each
+// working agent running more subagents than its share is asked to run fewer.
+// Unlike usage pacing nothing is held or slowed - the agent is told, in its own
+// composer, and the work goes on narrower. It is asked again only after a while
+// or for a lower limit, and told when the machine has room again.
+
+import { SvelteMap } from "svelte/reactivity";
+
+import { submitPastedPrompt } from "@/lib/agent/submit-prompt";
+import { Command, sendMessage } from "@/lib/ipc/messaging";
+import { registerSessionState, SessionStateKey } from "@/lib/session/lifecycle/session-scope";
+import {
+  narrowRequest,
+  nextPressure,
+  NO_PRESSURE,
+  ROOM_AGAIN_REQUEST,
+  shedShare,
+  subagentLimits
+} from "@/lib/system/headroom/headroom-policy";
+import type { Pressure } from "@/lib/system/headroom/headroom-policy";
+import type { AgentSession } from "@/lib/types/agent";
+import { HeadroomResource } from "@/lib/types/system-load";
+import type { SystemLoad } from "@/lib/types/system-load";
+import { afterDelay } from "@/lib/util/async/delay";
+
+const SAMPLE_INTERVAL_MILLISECONDS = 5_000;
+/** A narrowing is repeated no sooner than this, while the machine stays short. */
+const ASK_AGAIN_MILLISECONDS = 3 * 60_000;
+const WHOLE_PERCENT = 100;
+
+let latestLoad = $state<SystemLoad | null>(null);
+
+/** The machine's load as last read - null before the first reading, or while no
+ *  headroom is set. */
+export function latestSystemLoad() {
+  return latestLoad;
+}
+
+/** What each session was last told to narrow to, and when. */
+const toldBySession = new SvelteMap<
+  string,
+  {
+    limit: number;
+    at: number;
+  }
+>();
+
+registerSessionState({
+  key: SessionStateKey.enum.resourceHeadroom,
+  state: {
+    forget(id) {
+      toldBySession.delete(id);
+    }
+  }
+});
+
+/** What the shell supplies. */
+export interface ResourceHeadroomHost {
+  sessions: () => readonly AgentSession[];
+  subagentCount: (id: string) => number;
+  isWorking: (id: string) => boolean;
+  /** The share of memory / CPU to keep free, or null for no limit. */
+  headroom: (resource: HeadroomResource) => number | null;
+  announce: (message: string) => void;
+}
+
+function freeShare({ load, resource }: { load: SystemLoad; resource: HeadroomResource }) {
+  if (resource === HeadroomResource.enum.memory) {
+    return WHOLE_PERCENT - load.memoryUsedPercent;
+  }
+
+  return load.cpuBusyPercent === null ? null : WHOLE_PERCENT - load.cpuBusyPercent;
+}
+
+async function tell({ id, text }: { id: string; text: string }) {
+  await submitPastedPrompt({
+    id,
+    text,
+    wait: afterDelay
+  });
+}
+
+export function createResourceHeadroom(host: ResourceHeadroomHost) {
+  const pressures: Record<HeadroomResource, Pressure> = {
+    memory: NO_PRESSURE,
+    cpu: NO_PRESSURE
+  };
+  let timer: ReturnType<typeof setInterval> | undefined;
+
+  function tellInBackground(
+    requests: {
+      id: string;
+      text: string;
+    }[]
+  ) {
+    queueMicrotask(async () => await Promise.allSettled(requests.map(tell)));
+  }
+
+  function releaseTold() {
+    const requests = [...toldBySession.keys()]
+      .filter(id => host.isWorking(id))
+      .map(id => ({
+        id,
+        text: ROOM_AGAIN_REQUEST
+      }));
+    toldBySession.clear();
+    tellInBackground(requests);
+  }
+
+  function narrowSessions({
+    resource,
+    freePercent,
+    headroom
+  }: {
+    resource: HeadroomResource;
+    freePercent: number;
+    headroom: number;
+  }) {
+    const runners = host
+      .sessions()
+      .filter(session => host.isWorking(session.id))
+      .map(session => ({
+        id: session.id,
+        subagents: host.subagentCount(session.id)
+      }));
+    const limits = subagentLimits({
+      sessions: runners,
+      shed: shedShare({
+        freePercent,
+        headroom
+      })
+    });
+    const now = Date.now();
+    const requests: {
+      id: string;
+      text: string;
+    }[] = [];
+    for (const [id, limit] of limits) {
+      const told = toldBySession.get(id);
+      const isDue = told === undefined || limit < told.limit || now - told.at >= ASK_AGAIN_MILLISECONDS;
+      if (!isDue) {
+        continue;
+      }
+
+      toldBySession.set(id, {
+        limit,
+        at: now
+      });
+      requests.push({
+        id,
+        text: narrowRequest({
+          resource,
+          freePercent,
+          limit
+        })
+      });
+    }
+
+    if (requests.length > 0) {
+      host.announce(
+        `Low on ${resource === HeadroomResource.enum.cpu ? "CPU" : "memory"} - asked ${requests.length === 1 ? "an agent" : `${requests.length} agents`} to run fewer subagents`
+      );
+    }
+
+    tellInBackground(requests);
+  }
+
+  async function sample() {
+    const isAnyHeadroomSet = HeadroomResource.options.some(resource => host.headroom(resource) !== null);
+    if (!isAnyHeadroomSet) {
+      latestLoad = null;
+      pressures.memory = NO_PRESSURE;
+      pressures.cpu = NO_PRESSURE;
+      releaseTold();
+      return;
+    }
+
+    let load: SystemLoad;
+    try {
+      load = await sendMessage(Command.SYSTEM_LOAD);
+    } catch (error) {
+      console.warn("pade: could not read the machine's load", error);
+      return;
+    }
+
+    latestLoad = load;
+    const shortages = [];
+    for (const resource of HeadroomResource.options) {
+      const headroom = host.headroom(resource);
+      const freePercent = freeShare({
+        load,
+        resource
+      });
+      pressures[resource] = nextPressure({
+        previous: pressures[resource],
+        freePercent,
+        headroom
+      });
+
+      if (pressures[resource].isShort && headroom !== null && freePercent !== null) {
+        shortages.push({
+          resource,
+          freePercent,
+          headroom
+        });
+      }
+    }
+
+    if (shortages.length === 0) {
+      releaseTold();
+      return;
+    }
+
+    const [worst] = shortages.toSorted((first, second) => shedShare(second) - shedShare(first));
+    if (worst) {
+      narrowSessions(worst);
+    }
+  }
+
+  return {
+    /** Start reading the machine's load. */
+    start() {
+      queueMicrotask(sample);
+      timer = setInterval(sample, SAMPLE_INTERVAL_MILLISECONDS);
+    },
+    dispose() {
+      clearInterval(timer);
+    }
+  };
+}

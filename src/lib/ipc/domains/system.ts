@@ -1,4 +1,5 @@
 import { NO_REPLY } from "@/lib/ipc/domains/no-reply";
+import { SystemLoad } from "@/lib/types/system-load";
 import { UpdateStatus } from "@/lib/types/update";
 import { z } from "@/lib/zod";
 
@@ -10,7 +11,8 @@ export const SYSTEM_COMMANDS = {
   CONTEXT_MENU_REGISTER: "context_menu_register",
   CONTEXT_MENU_UNREGISTER: "context_menu_unregister",
   UPDATE_STATUS: "update_status",
-  UPDATE_CHECK: "update_check"
+  UPDATE_CHECK: "update_check",
+  SYSTEM_LOAD: "system_load"
 } as const;
 
 export const SYSTEM_EVENTS = {
@@ -38,6 +40,8 @@ export interface SystemCommandProtocol {
   [SYSTEM_COMMANDS.UPDATE_STATUS]: () => UpdateStatus;
   /** Check GitHub for a newer release now. */
   [SYSTEM_COMMANDS.UPDATE_CHECK]: () => UpdateStatus;
+  /** How much of the machine's memory and CPU is in use now. */
+  [SYSTEM_COMMANDS.SYSTEM_LOAD]: () => SystemLoad;
 }
 
 export const SYSTEM_RESPONSE_SCHEMAS = {
@@ -48,7 +52,8 @@ export const SYSTEM_RESPONSE_SCHEMAS = {
   [SYSTEM_COMMANDS.CONTEXT_MENU_REGISTER]: NO_REPLY,
   [SYSTEM_COMMANDS.CONTEXT_MENU_UNREGISTER]: NO_REPLY,
   [SYSTEM_COMMANDS.UPDATE_STATUS]: UpdateStatus,
-  [SYSTEM_COMMANDS.UPDATE_CHECK]: UpdateStatus
+  [SYSTEM_COMMANDS.UPDATE_CHECK]: UpdateStatus,
+  [SYSTEM_COMMANDS.SYSTEM_LOAD]: SystemLoad
 } satisfies { [Key in keyof SystemCommandProtocol]: z.ZodType<ReturnType<SystemCommandProtocol[Key]>> };
 
 export interface SystemEventProtocol {

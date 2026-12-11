@@ -15,5 +15,6 @@ pub(crate) mod media;
 pub(crate) mod package;
 pub(crate) mod preview;
 pub(crate) mod recovery;
+pub(crate) mod system_load;
 pub(crate) mod window;
 pub(crate) mod window_handoff;

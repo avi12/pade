@@ -3,6 +3,7 @@
 // entry - trimmed, length-capped, and shape-checked - before it reaches app
 // logic or the backend. One authoritative home for the input schemas (DRY).
 
+import { MAXIMUM_HEADROOM_PERCENTAGE, MINIMUM_HEADROOM_PERCENTAGE } from "@/lib/settings/prefs-bounds";
 import { MAXIMUM_HANDOFF_PERCENTAGE, MINIMUM_HANDOFF_PERCENTAGE } from "@/lib/usage/context-level";
 import { z } from "@/lib/zod";
 import { createCheck, NonEmptyText } from "@/lib/zod-guard";
@@ -20,6 +21,13 @@ const GIT_SUFFIX = ".git";
 /** The auto-handoff threshold as typed/slid in Config - a whole percent inside
  *  the allowed band (the band lives in lib/usage/context-level, the SSOT). */
 export const HandoffPercent = z.coerce.number().int().min(MINIMUM_HANDOFF_PERCENTAGE).max(MAXIMUM_HANDOFF_PERCENTAGE);
+
+/** A resource headroom as typed/slid in Config - a whole percent inside its band. */
+export const HeadroomPercent = z.coerce
+  .number()
+  .int()
+  .min(MINIMUM_HEADROOM_PERCENTAGE)
+  .max(MAXIMUM_HEADROOM_PERCENTAGE);
 
 /** A restore-a-version query - a short natural-language description. */
 export const RestoreQuery = z.string().trim().min(1).max(MAXIMUM_QUERY_LENGTH);

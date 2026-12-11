@@ -23,6 +23,7 @@ members = [
   "process-job",
   "process-priority",
   "process-snapshot",
+  "system-load",
   "user-presence",
   "webview-recovery"
 ]
@@ -36,6 +37,8 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = [] }
+# The machine's memory and CPU use (see src/platform/system_load.rs): unsafe FFI in its own member.
+system-load = { path = "system-load" }
 tauri-plugin-dialog = "2"
 tauri-plugin-clipboard-manager = "2"
 tauri-plugin-global-shortcut = "2"

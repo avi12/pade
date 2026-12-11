@@ -23,6 +23,7 @@ export const SessionStateKey = z.enum([
   "usagePacing",
   "usageAdapt",
   "spawnRefusal",
+  "resourceHeadroom",
   "modelSwitch",
   "retheme",
   "pendingPrompt",

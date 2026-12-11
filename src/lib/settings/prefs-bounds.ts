@@ -17,6 +17,12 @@ export const SIDE_PANEL_MAXIMUM_WIDTH = 1200;
  *  clamp both enforce. */
 export const SIDE_PANEL_MAXIMUM_FRACTION = 0.6;
 
+/** The share of the machine's memory or CPU a resource headroom keeps free. */
+export const MINIMUM_HEADROOM_PERCENTAGE = 5;
+export const MAXIMUM_HEADROOM_PERCENTAGE = 60;
+export const DEFAULT_RAM_HEADROOM_PERCENTAGE = 15;
+export const DEFAULT_CPU_HEADROOM_PERCENTAGE = 20;
+
 /** UI + terminal zoom factor. Absent pref = 1.0. */
 export const UI_SCALE_MINIMUM = 0.85;
 export const UI_SCALE_MAXIMUM = 1.3;

@@ -1,4 +1,6 @@
 import {
+  MAXIMUM_HEADROOM_PERCENTAGE,
+  MINIMUM_HEADROOM_PERCENTAGE,
   SIDE_PANEL_MAXIMUM_WIDTH,
   SIDE_PANEL_MINIMUM_WIDTH,
   UI_SCALE_MAXIMUM,
@@ -90,6 +92,11 @@ const Prefs = z.object({
   /** Percent of context at which the auto-handoff cycles the session. Absent =
    *  DEFAULT_CONTEXT_HANDOFF_PERCENTAGE (lib/usage/context-level). */
   handoffPct: z.number().min(MINIMUM_HANDOFF_PERCENTAGE).max(MAXIMUM_HANDOFF_PERCENTAGE).nullish(),
+  /** The share of the machine's memory to keep free: below it, agents are
+   *  asked to fan out fewer subagents (lib/system/headroom). Absent = no limit. */
+  ramHeadroom: z.number().min(MINIMUM_HEADROOM_PERCENTAGE).max(MAXIMUM_HEADROOM_PERCENTAGE).nullish(),
+  /** The same for CPU. */
+  cpuHeadroom: z.number().min(MINIMUM_HEADROOM_PERCENTAGE).max(MAXIMUM_HEADROOM_PERCENTAGE).nullish(),
   /** Auto-resume a usage-limited session when its window resets - "continue"
    *  in place, or hand off when the context is nearly full. Opt-out: on unless
    *  explicitly set to false. */

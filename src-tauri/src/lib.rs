@@ -158,6 +158,7 @@ pub fn run() {
             workspace::ide::bridge::init(handle);
             app.manage(platform::window::WindowProjects::default());
             app.manage(platform::discord::DiscordState::default());
+            app.manage(platform::system_load::CpuSampler::default());
             // Paint the main window in-theme before showing it, so a dark desktop
             // doesn't flash a white webview before the UI first renders. The window
             // is created hidden (see tauri.conf.json) and shown here once themed.
@@ -173,6 +174,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             agents::agents_detect,
             platform::clipboard::clipboard_image_save,
+            platform::system_load::system_load,
             platform::contextmenu::context_menu_register,
             platform::contextmenu::context_menu_unregister,
             platform::contextmenu::context_menu_status,
