@@ -81,10 +81,10 @@ export function buildMsix({ version, tools }) {
     })
   );
 
-  const versionedPackage = join(OUTPUT_DIRECTORY, `PADE-${version}.msix`);
+  const stablePackage = join(OUTPUT_DIRECTORY, STABLE_PACKAGE_NAME);
   run({
     command: tools.makeappx,
-    args: ["pack", "/o", "/d", MSIX_LAYOUT, "/p", versionedPackage]
+    args: ["pack", "/o", "/d", MSIX_LAYOUT, "/p", stablePackage]
   });
   run({
     command: tools.signtool,
@@ -98,12 +98,10 @@ export function buildMsix({ version, tools }) {
       TIMESTAMP_URL,
       "/td",
       SIGNING_DIGEST,
-      versionedPackage
+      stablePackage
     ]
   });
 
-  const stablePackage = join(OUTPUT_DIRECTORY, STABLE_PACKAGE_NAME);
-  copyFileSync(versionedPackage, stablePackage);
   const certificate = join(OUTPUT_DIRECTORY, CERTIFICATE_NAME);
   readPowerShell(
     `Export-Certificate -Cert '${SIGNING_CERTIFICATE_PATH}' -FilePath '${certificate.replaceAll("'", "''")}' -Type CERT | Out-Null`
@@ -121,7 +119,7 @@ export function buildMsix({ version, tools }) {
     force: true
   });
 
-  return [versionedPackage, stablePackage, certificate, appinstaller];
+  return [stablePackage, certificate, appinstaller];
 }
 
 /** Build and sign the MSIX from the existing release build, touching nothing

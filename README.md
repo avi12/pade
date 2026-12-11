@@ -92,7 +92,7 @@ Then edit any file in the repo and watch it appear in the Change Feed.
 ## Build (release)
 
 Every [release](https://github.com/avi12/pade/releases) has a signed MSIX
-(`PADE-<version>.msix`) with `PADE.cer` and `PADE.appinstaller`. Trust
+(`PADE.msix`) with `PADE.cer` and `PADE.appinstaller`. Trust
 `PADE.cer` once, then open `PADE.appinstaller` (see
 [docs/releasing.md](docs/releasing.md)); Windows then keeps PADE up to date.
 

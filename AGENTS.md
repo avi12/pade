@@ -65,8 +65,8 @@ These are non-negotiable for all work in this repo.
    `docs/releasing.md`): bump the patch version by default (minor for a feature
    users would notice); the notes file holds the **changelog highlights** -
    plain sentences for users, no file names - and the script appends the link to
-   the full commit range, attaches the signed `PADE-<version>.msix`
-   (also as `PADE.msix`) with its `PADE.cer` and `PADE.appinstaller` feed, and
+   the full commit range, attaches the signed `PADE.msix`
+   with its `PADE.cer` and `PADE.appinstaller` feed, and
    publishes the update manifest unpackaged copies poll for their notice. A push of docs-only or
    tooling-only commits with nothing a user would see still gets a release, its
    highlights saying so in one line.
@@ -506,8 +506,8 @@ Note: `bun run lint:rust` runs `cargo fmt`, which rewrites files. Check
 
 `bun run release <major.minor.patch> <notes-file>` is NOT a build command. It
 bumps the version, builds as above, commits `chore(release): <version>`, tags,
-pushes, creates the GitHub release with `PADE-<version>.msix`,
-`PADE.msix`, `PADE.cer` and `PADE.appinstaller`, and pushes the update manifest
+pushes, creates the GitHub release with `PADE.msix`,
+`PADE.cer` and `PADE.appinstaller`, and pushes the update manifest
 `docs/updates.json`. It refuses to run on a dirty tracked tree or with a version that is not newer than
 the current one, and it needs `gh` authenticated. Full details:
 `docs/releasing.md`.

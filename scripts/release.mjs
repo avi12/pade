@@ -17,9 +17,8 @@
 //   4. lay out, pack and sign the MSIX (`packaging/msix`), export the public
 //      certificate that trusts it, and fill its `.appinstaller` update feed;
 //   5. commit `chore(release): <version>`, tag `v<version>` and push both;
-//   6. create the GitHub release with the package as `PADE-<version>.msix` and
-//      under the stable `PADE.msix` the feed points at, plus `PADE.cer` and
-//      `PADE.appinstaller`;
+//   6. create the GitHub release with the package as `PADE.msix`, the name the
+//      feed points at, plus `PADE.cer` and `PADE.appinstaller`;
 //   7. write the manifest (the version and the release page) and push it -
 //      last, so an unpackaged copy never sees a release whose files aren't
 //      uploaded yet.

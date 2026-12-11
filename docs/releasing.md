@@ -1,10 +1,10 @@
 # Releasing PADE
 
 PADE ships **only as a signed MSIX package**. Every GitHub release attaches
-exactly four files:
+exactly three files:
 
-- `PADE-<version>.msix`, and the same file as `PADE.msix` (the stable name the
-  update feed points at);
+- `PADE.msix`, the package (the name the update feed points at; the release's
+  tag says which version it is);
 - the public certificate `PADE.cer` that trusts it;
 - the update feed `PADE.appinstaller`.
 
@@ -67,8 +67,8 @@ or GitHub step:
 node scripts/release.mjs --msix-only <major.minor.patch>
 ```
 
-It writes `release/PADE-<version>.msix`, `release/PADE.msix`,
-`release/PADE.cer` and `release/PADE.appinstaller`.
+It writes `release/PADE.msix`, `release/PADE.cer` and
+`release/PADE.appinstaller`.
 
 ### Installing the MSIX
 
@@ -81,7 +81,7 @@ Import-Certificate -FilePath .\PADE.cer -CertStoreLocation Cert:\LocalMachine\Tr
 
 (or double-click `PADE.cer` → Install Certificate → Local Machine → "Place
 all certificates in the following store" → Trusted People). Then open
-`PADE.appinstaller` (or `PADE-<version>.msix`) and choose Install, or run
+`PADE.appinstaller` (or `PADE.msix`) and choose Install, or run
 `Add-AppxPackage -AppInstallerFile .\PADE.appinstaller`. Installing through
 the `.appinstaller` is what turns on the automatic updates; a bare `.msix`
 install is updated by installing the next one.
@@ -113,8 +113,8 @@ Every push to `main` is released (see `CLAUDE.md`). With the work committed:
    `signtool sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256`,
    exports `PADE.cer` and fills `PADE.appinstaller`;
 5. commits `chore(release): <version>`, tags `v<version>` and pushes both;
-6. creates the GitHub release with `PADE-<version>.msix`, `PADE.msix`,
-   `PADE.cer` and `PADE.appinstaller`, appending a link to every commit since
+6. creates the GitHub release with `PADE.msix`, `PADE.cer` and
+   `PADE.appinstaller`, appending a link to every commit since
    the previous tag;
 7. writes `docs/updates.json` (the version and the release page) and pushes it.
 
