@@ -8,6 +8,7 @@ import { sendSettingsMessage } from "@/lib/settings/settings-requests";
 import { prefs, registerSettingsAdoptionEffect } from "@/lib/settings/settings.svelte";
 import { resolvedStartMode } from "@/lib/settings/start-mode";
 import { adoptedMonospaceFace, followsSystemScheme, resolveAppearance } from "@/lib/settings/theme-mode";
+import { isCompactionEarly } from "@/lib/stores/agent/claudeCompaction.svelte";
 import { chosenTerminalScheme, loadTerminalSchemes } from "@/lib/stores/ui/terminalSchemes.svelte";
 import {
   schemeOfBackground,
@@ -102,6 +103,11 @@ export const effective = {
   },
   get handoffPercentage() {
     return prefs.handoffPct ?? DEFAULT_CONTEXT_HANDOFF_PERCENTAGE;
+  },
+  /** An explicit choice wins; unset follows Claude's compaction window (a window
+   *  under 1M turns it off). */
+  get autoHandoff() {
+    return prefs.autoHandoff ?? !isCompactionEarly();
   },
   get softwareRender() {
     return prefs.softwareRender === true;

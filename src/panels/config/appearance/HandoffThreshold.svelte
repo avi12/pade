@@ -1,5 +1,7 @@
 <script lang="ts">
   import { effective, updatePrefs } from "@/lib/settings/prefs.svelte";
+  import { isCompactionEarly } from "@/lib/stores/agent/claudeCompaction.svelte";
+  import Checkbox from "@/lib/ui/controls/Checkbox.svelte";
   import PercentSlider from "@/lib/ui/controls/PercentSlider.svelte";
   import { MAXIMUM_HANDOFF_PERCENTAGE, MINIMUM_HANDOFF_PERCENTAGE } from "@/lib/usage/context-level";
   import { HandoffPercent, parseInput } from "@/lib/validate";
@@ -20,6 +22,25 @@
     await updatePrefs({ handoffPct: percent });
   }
 </script>
+
+<div class="field-row">
+  <label class="check">
+    <Checkbox
+      checked={effective.autoHandoff}
+      onchange={checked => updatePrefs({ autoHandoff: checked })}
+    />
+    <span class="field-text">
+      <span class="field-label">Auto-handoff</span>
+      <span class="field-hint">
+        {#if isCompactionEarly()}
+          Off while Claude auto-compacts under 1M tokens, until you turn it on
+        {:else}
+          Cycles an agent to a fresh one before its context fills
+        {/if}
+      </span>
+    </span>
+  </label>
+</div>
 
 <div class="field-row">
   <span class="field-text">

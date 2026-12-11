@@ -5,6 +5,7 @@
   import { EmptyWorkspaceOutcome, emptyWorkspaceOutcome } from "@/lib/session/lifecycle/session-exit";
   import { effective } from "@/lib/settings/prefs.svelte";
   import { settings } from "@/lib/settings/settings.svelte";
+  import { refreshClaudeCompaction } from "@/lib/stores/agent/claudeCompaction.svelte";
   import { noteUserInput } from "@/lib/stores/usage/presence.svelte";
   import { followIdeBridge } from "@/lib/ide/ideBridge.svelte";
   import { createActiveRepository } from "@/lib/shell/activeRepository.svelte";
@@ -234,7 +235,12 @@
   });
 </script>
 
-<WindowEvents onvisible={detection.redetectAgents} bind:isFocused={isWindowFocused} />
+<WindowEvents
+  onvisible={async () => {
+    await Promise.all([detection.redetectAgents(), refreshClaudeCompaction()]);
+  }}
+  bind:isFocused={isWindowFocused}
+/>
 
 <!-- Another window of this instance saved the chat registry: adopt its copy, so
      this rail lists the chats (and their projects) it made or forgot, and this

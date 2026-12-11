@@ -15,6 +15,7 @@ import { settings } from "@/lib/settings/settings.svelte";
 import type { WindowSessions } from "@/lib/shell/windowSessions.svelte";
 import { backgroundAgentCount } from "@/lib/stores/agent/agentActivity.svelte";
 import { createApiErrorRetry } from "@/lib/stores/agent/apiErrorRetry.svelte";
+import { refreshClaudeCompaction } from "@/lib/stores/agent/claudeCompaction.svelte";
 import { createAutoHandoff } from "@/lib/stores/agent/handoff/handoff.svelte";
 import { armMcpReloadRecovery, dropMcpReload, failedMcpReloads } from "@/lib/stores/agent/mcpReload.svelte";
 import { choiceForSuccessor, createModelSwitcher } from "@/lib/stores/model/modelSwitch.svelte";
@@ -29,8 +30,8 @@ import { createUsageResume } from "@/lib/stores/usage/usageResume.svelte";
 import { SessionStatus } from "@/lib/types/agent";
 import type { Agent, AgentSession } from "@/lib/types/agent";
 import { HeadroomResource } from "@/lib/types/system-load";
-
 import { isPacingOn } from "@/lib/usage/pacing/engine/pacing-policy";
+
 export function createSessionAutomation({
   windowSessions,
   availableAgents,
@@ -49,7 +50,7 @@ export function createSessionAutomation({
   const autoHandoff = createAutoHandoff({
     sessions: () => windowSessions.sessions,
     availableAgents,
-    isOptedOut: () => settings.prefs.autoHandoff === false,
+    isOptedOut: () => !effective.autoHandoff,
     thresholdPercentage: () => effective.handoffPercentage,
     slugSource: projectLabel,
     projectDirectory: session => session.project,
@@ -196,8 +197,8 @@ export function createSessionAutomation({
     sessions: () => windowSessions.sessions,
     subagentCount: backgroundAgentCount,
     isWorking: id => sessionStatus(id) === SessionStatus.enum.working,
-    headroom: resource =>
     pacingHold: pacingHoldOn,
+    headroom: resource =>
       (resource === HeadroomResource.enum.memory ? settings.prefs.ramHeadroom : settings.prefs.cpuHeadroom) ?? null,
     announce: message => showToast(message)
   });
@@ -206,8 +207,8 @@ export function createSessionAutomation({
     return () => resourceHeadroom.dispose();
   });
 
-  // A session stopped by a transient API error (overloaded, a 5xx, a dropped
   // ── API-error auto-retry ───────────────────────────────────────────────────
+  // A session stopped by a transient API error (overloaded, a 5xx, a dropped
   // connection) is nudged with "continue" every 30s, handing off through the
   // flow above when its context is too full to recover (lib/stores/agent/apiErrorRetry).
   const apiErrorRetry = createApiErrorRetry(automaticRecoveryHost);
@@ -261,6 +262,7 @@ export function createSessionAutomation({
       );
     });
   }
+  onMount(refreshClaudeCompaction);
   onMount(() => {
     void subscribeToMcpChanges();
     return () => unlistenMcp?.();
