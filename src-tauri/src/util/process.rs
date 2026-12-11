@@ -5,6 +5,10 @@ use std::io::Read;
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
+/// The child gets no console window.
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
 /// A `Command` that never flashes a console window on Windows. Every background
 /// or captured-output spawn - PATH lookups, git, curl, the agent namer, task
 /// runners, registry edits - goes through this so a GUI app stays windowless
@@ -22,8 +26,6 @@ pub(crate) fn command(program: impl AsRef<OsStr>) -> Command {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        /// The child gets no console window.
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         command.creation_flags(CREATE_NO_WINDOW);
     }
     command
@@ -40,9 +42,19 @@ pub(crate) const COMMAND_SHELL_RUN_FLAG: &str = if cfg!(windows) { "/C" } else {
 /// A windowless [`command`] that runs `command_line` through the platform
 /// shell ([`COMMAND_SHELL`]). The caller decides the streams and working
 /// directory.
+///
+/// On Windows it runs at below-normal priority, like the agents: a task is a
+/// build or a dev server, never what the user is typing into.
 pub(crate) fn shell_command(command_line: &str) -> Command {
     let mut process = command(COMMAND_SHELL);
     process.args([COMMAND_SHELL_RUN_FLAG, command_line]);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        /// The child yields scheduler time to the foreground.
+        const BELOW_NORMAL_PRIORITY_CLASS: u32 = 0x0000_4000;
+        process.creation_flags(CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS);
+    }
     process
 }
 

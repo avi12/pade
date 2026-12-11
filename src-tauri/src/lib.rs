@@ -98,24 +98,16 @@ fn configure_webview2_environment() {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // Launched by an agent's hook to record a session's model and effort: do that
-    // and exit before anything of the app (a window, a lowered priority) starts.
+    // and exit before anything of the app (a window) starts.
     if agents::running_model::run_hook_sink_if_requested() {
         return;
     }
 
-    #[cfg(windows)]
-    {
-        // Agents can launch CPU-heavy compilers and dev servers. Lower this
-        // process before creating WebView2 or PTY children so the whole tree
-        // yields scheduler time to games and other foreground applications.
-        if let Err(error) = process_priority::lower_current_process() {
-            eprintln!("could not lower PADE process priority: {error}");
-        }
-    }
     // Started as the PTY host (a build-named copy of this executable, run by
     // the app): serve the agents' terminals and exit, with no window at all.
-    // After the priority drop above, so the host and every agent it starts
-    // inherit it.
+    // The host lowers its own priority so every agent it starts inherits it; the
+    // app itself stays at normal priority so its window and terminals stay
+    // responsive.
     if terminal::pty_host::run_if_requested() {
         return;
     }

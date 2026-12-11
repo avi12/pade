@@ -35,6 +35,13 @@ pub(crate) fn run_if_requested() -> bool {
     let Some(instance_directory) = instance_directory_argument(&arguments) else {
         return false;
     };
+    // Agents can launch CPU-heavy compilers and dev servers. Lower the host before
+    // it starts any, so the whole tree yields scheduler time to games and other
+    // foreground applications while the app's own window is not slowed down.
+    #[cfg(windows)]
+    if let Err(error) = process_priority::lower_current_process() {
+        eprintln!("could not lower the PTY host's priority: {error}");
+    }
     server::run(instance_directory);
     true
 }

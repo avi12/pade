@@ -19,8 +19,10 @@ writes.
   dedicated WebGL context or VRAM; hidden tabs and unfocused windows also pause
   cursor blinking while continuing to consume PTY output. Covered and minimized
   windows retain WebView2's native occlusion throttling so Chromium may suspend
-  their visual work entirely. On Windows, PADE and children it launches use the
-  below-normal process priority so foreground applications win CPU contention.
+  their visual work entirely. On Windows, PADE's own window runs at normal
+  priority so typing stays responsive, while the PTY host (and so every agent
+  and tool it starts) and the task runner's commands use the below-normal
+  priority so foreground applications win CPU contention.
   While the user reads scrollback, live output remains ordered and complete but
   paints at a bounded cadence; during an active wheel gesture, painting waits
   until 120ms of quiet (at most one second) so incoming tokens do not block it.
