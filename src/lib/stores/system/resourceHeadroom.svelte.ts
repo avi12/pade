@@ -32,6 +32,19 @@ const WHOLE_PERCENT = 100;
 
 let latestLoad = $state<SystemLoad | null>(null);
 
+/** The shortage being answered right now, or null while the machine has room:
+ *  what is short, how much is free, and how many agents were asked to run fewer
+ *  subagents (none when no agent runs more than its share). */
+let shortage = $state<{
+   resource: HeadroomResource;
+   freePercent: number;
+   asked: number 
+} | null>(null);
+
+export function currentShortage() {
+  return shortage;
+}
+
 /** The machine's load as last read - null before the first reading, or while no
  *  headroom is set. */
 export function latestSystemLoad() {
@@ -171,6 +184,7 @@ export function createResourceHeadroom(host: ResourceHeadroomHost) {
     const isAnyHeadroomSet = HeadroomResource.options.some(resource => host.headroom(resource) !== null);
     if (!isAnyHeadroomSet) {
       latestLoad = null;
+      shortage = null;
       pressures.memory = NO_PRESSURE;
       pressures.cpu = NO_PRESSURE;
       releaseTold();
@@ -209,6 +223,7 @@ export function createResourceHeadroom(host: ResourceHeadroomHost) {
     }
 
     if (shortages.length === 0) {
+      shortage = null;
       releaseTold();
       return;
     }
@@ -216,6 +231,11 @@ export function createResourceHeadroom(host: ResourceHeadroomHost) {
     const [worst] = shortages.toSorted((first, second) => shedShare(second) - shedShare(first));
     if (worst) {
       narrowSessions(worst);
+      shortage = {
+        resource: worst.resource,
+        freePercent: worst.freePercent,
+        asked: toldBySession.size
+      };
     }
   }
 

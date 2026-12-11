@@ -7,7 +7,8 @@
     MINIMUM_HEADROOM_PERCENTAGE
   } from "@/lib/settings/prefs-bounds";
   import { prefs } from "@/lib/settings/settings.svelte";
-  import { latestSystemLoad } from "@/lib/stores/system/resourceHeadroom.svelte";
+  import { currentShortage, latestSystemLoad } from "@/lib/stores/system/resourceHeadroom.svelte";
+  import { HeadroomResource } from "@/lib/types/system-load";
   import PercentSlider from "@/lib/ui/controls/PercentSlider.svelte";
   import Segmented from "@/lib/ui/controls/Segmented.svelte";
   import { HeadroomPercent, parseInput } from "@/lib/validate";
@@ -28,6 +29,21 @@
   ] as const;
 
   const load = $derived(latestSystemLoad());
+  const shortage = $derived(currentShortage());
+  const shortageNote = $derived.by(() => {
+    if (shortage === null) {
+      return null;
+    }
+
+    const name = shortage.resource === HeadroomResource.enum.cpu ? "CPU" : "memory";
+    const lead = `Short on ${name} now (${shortage.freePercent}% free)`;
+    if (shortage.asked === 0) {
+      return `${lead} - no agent is running more subagents than its share`;
+    }
+
+    const who = shortage.asked === 1 ? "1 agent was" : `${shortage.asked} agents were`;
+    return `${lead} - ${who} asked to run fewer subagents`;
+  });
   const memoryFree = $derived(load === null ? null : 100 - load.memoryUsedPercent);
   const cpuFree = $derived(load?.cpuBusyPercent == null ? null : 100 - load.cpuBusyPercent);
 
@@ -60,6 +76,10 @@
     await updatePrefs({ [key]: percent });
   }
 </script>
+
+{#if shortageNote}
+  <output class="field-hint">{shortageNote}</output>
+{/if}
 
 {#each rows as row (row.key)}
   <div class="field-row">
