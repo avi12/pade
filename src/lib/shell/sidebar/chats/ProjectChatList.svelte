@@ -51,20 +51,6 @@
 
   const SHOW_LESS = "Show less";
 
-  // A chat moved by a tab drag glides to its new place instead of jumping.
-  const glide = createReorderGlide({ duration: flipDuration });
-  let paintedIds: string[] = [];
-  $effect.pre(() => {
-    const ids = listed.shown.map(chat => chat.id);
-    const isReordered = paintedIds.length > 0 && ids.join("\n") !== paintedIds.join("\n");
-    paintedIds = ids;
-    if (!isReordered) {
-      return;
-    }
-
-    untrack(() => glide.beforeReorder());
-  });
-
   const isShowingAll = $derived(showingAllChats.has(project));
   const listed = $derived(
     shownChats({
@@ -73,6 +59,23 @@
       isShowingAll
     })
   );
+
+  // A chat moved by a tab drag glides to its new place instead of jumping.
+  const glide = createReorderGlide({ duration: flipDuration });
+  let paintedIds: string[] = [];
+  $effect.pre(() => {
+    const ids = listed.shown.map(chat => chat.id);
+    const isReordered = paintedIds.length > 0 && ids.join("\n") !== paintedIds.join("\n");
+
+    paintedIds = ids;
+
+    if (!isReordered) {
+      return;
+    }
+
+    untrack(() => glide.beforeReorder());
+  });
+
   // Showing everything, and folding back would hide some.
   const isTrimmable = $derived(
     isShowingAll && shownChats({
