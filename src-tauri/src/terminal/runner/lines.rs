@@ -45,7 +45,8 @@ fn append_frame(line: &mut Vec<u8>, chunk: &[u8]) {
 
 /// A finished line as text, without the `\r` a `\r\n` ending leaves behind.
 fn finished(mut line: Vec<u8>) -> String {
-    if line.last() == Some(&b'\r') {
+    let is_carriage_return_last = line.last() == Some(&b'\r');
+    if is_carriage_return_last {
         line.pop();
     }
     String::from_utf8_lossy(&line).into_owned()
@@ -86,8 +87,10 @@ impl<R: BufRead> Iterator for CappedLines<R> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use crate::terminal::runner::lines::{CappedLines, MAXIMUM_LINE_BYTES};
     use std::io::BufReader;
+
+    const TEST_BUFFER_BYTES: usize = 8192;
 
     fn read(input: &[u8], buffer_bytes: usize) -> Vec<String> {
         CappedLines::new(BufReader::with_capacity(buffer_bytes, input))
@@ -117,7 +120,7 @@ mod tests {
     fn an_endless_progress_line_stays_small() {
         let frame = b"Building 417/462\r";
         let input = frame.repeat(MAXIMUM_LINE_BYTES);
-        let lines = read(&input, 8192);
+        let lines = read(&input, TEST_BUFFER_BYTES);
 
         assert_eq!(lines.len(), 1);
         assert!(lines.iter().all(|line| line.len() <= MAXIMUM_LINE_BYTES));
@@ -126,7 +129,7 @@ mod tests {
     #[test]
     fn cuts_a_line_that_never_ends_at_the_cap() {
         let input = vec![b'a'; MAXIMUM_LINE_BYTES * 3];
-        let lines = read(&input, 8192);
+        let lines = read(&input, TEST_BUFFER_BYTES);
 
         assert_eq!(lines.len(), 1);
         assert_eq!(lines.first().map(String::len), Some(MAXIMUM_LINE_BYTES));
