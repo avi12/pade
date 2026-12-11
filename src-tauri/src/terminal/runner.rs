@@ -13,11 +13,15 @@
 //! once (a dev server plus a test watcher, say). Events carry the id so the right
 //! dock row receives them.
 
+mod lines;
+
 use crate::util::off_worker;
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader};
 use std::process::{Child, Stdio};
 use std::sync::mpsc::{self, Receiver};
+
+use lines::CappedLines;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -38,6 +42,9 @@ const BATCH_WINDOW: Duration = Duration::from_millis(16);
 /// The most lines one `runner://data` event carries; a longer burst is split, so
 /// rendering one batch never holds a frame for long.
 const MAXIMUM_BATCH_LINES: usize = 250;
+/// How many lines may wait between a pipe and the frontend; past it the reader
+/// blocks, so a child that outpaces the webview is slowed instead of buffered.
+const PENDING_LINES: usize = 4096;
 
 /// The events carrying a runner's output lines and its exit. These names are
 /// the frontend contract (`src/lib/bridge.ts`) - the two sides must agree.
@@ -192,9 +199,9 @@ fn pump_stream<R: BufRead + Send + 'static>(
         reader,
     }: PumpRequest<R>,
 ) {
-    let (sender, receiver) = mpsc::channel();
+    let (sender, receiver) = mpsc::sync_channel(PENDING_LINES);
     std::thread::spawn(move || {
-        for line in reader.lines() {
+        for line in CappedLines::new(reader) {
             let Ok(line) = line else { break };
             if sender.send(line).is_err() {
                 break;
