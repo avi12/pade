@@ -47,7 +47,8 @@
 
     <SettingsCard title="Starting model">
       <p class="field-hint">
-        New sessions start on these - each tab can still switch from its model tag
+        Sessions start on these, and running ones switch when you change them - each tab can still switch from
+        its model tag
       </p>
       <h4 class="field-label">Every workspace</h4>
       <AgentModelDefaults {agents} project={null} />

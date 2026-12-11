@@ -8,6 +8,7 @@
 import { onDestroy, onMount } from "svelte";
 
 import { Command, EventType, onMessage, sendMessage } from "@/lib/ipc/messaging";
+import { createDefaultFollower } from "@/lib/model/default-follower";
 import { mcpRestartTargets } from "@/lib/session/lifecycle/session-restart";
 import { effective } from "@/lib/settings/prefs.svelte";
 import { settings } from "@/lib/settings/settings.svelte";
@@ -124,6 +125,18 @@ export function createSessionAutomation({
     report: message => showToast(message)
   });
   onDestroy(() => autoHandoff.dispose());
+
+  // A changed default model moves the running sessions that follow it too.
+  const followModelDefaults = createDefaultFollower();
+  $effect(() => {
+    const switches = followModelDefaults({
+      sessions: windowSessions.sessions,
+      prefs: settings.prefs
+    });
+    // A microtask runs untracked: a switch reads and writes the switcher's own
+    // state, which this effect must not depend on.
+    queueMicrotask(async () => await Promise.all(switches.map(modelSwitcher.request)));
+  });
 
   async function recoverFailedMcpReload(session: AgentSession) {
     dropMcpReload(session.id);
