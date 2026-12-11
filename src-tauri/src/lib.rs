@@ -236,6 +236,7 @@ pub fn run() {
             agents::running_model::pacing_control::agent_set_pacing_control,
             agents::running_model::pacing_control::hook_notes::agent_pacing_spawn_refused,
             agents::keybindings::claude_keybindings,
+            agents::compaction::claude_auto_compact_window,
             terminal::runner::runner_start,
             terminal::runner::runner_stop,
             terminal::runner::runner_list,

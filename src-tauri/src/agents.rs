@@ -11,6 +11,7 @@
 //! and its subagents spent lately (`token_burn`).
 
 mod boundary;
+pub(crate) mod compaction;
 pub(crate) mod conversation_watch;
 pub(crate) mod conversations;
 pub(crate) mod copilot;

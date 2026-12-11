@@ -71,6 +71,7 @@ export const AGENT_COMMANDS = {
   PACING_REPORT: "pacing_report",
   PACING_SHADOW_SUMMARY: "pacing_shadow_summary",
   CLAUDE_KEYBINDINGS: "claude_keybindings",
+  CLAUDE_AUTO_COMPACT_WINDOW: "claude_auto_compact_window",
   AGENT_RESUME_ARGS: "agent_resume_args",
   AGENT_CONVERSATIONS: "agent_conversations",
   CHAT_STORAGE: "chat_storage",
@@ -152,6 +153,8 @@ export interface AgentCommandProtocol {
   [AGENT_COMMANDS.PACING_SHADOW_SUMMARY]: () => ShadowSummary;
   /** The user's Claude Code keybindings as written, null when none. */
   [AGENT_COMMANDS.CLAUDE_KEYBINDINGS]: () => ClaudeKeybindings | null;
+  /** Claude Code's auto-compaction window in tokens, null when it sets none. */
+  [AGENT_COMMANDS.CLAUDE_AUTO_COMPACT_WINDOW]: () => number | null;
   /** Launch args that reopen the agent's recorded conversation for `cwd`
    *  (`["resume", "<uuid>"]` for Codex), empty when the agent has no such
    *  mechanism or no recording. `conversationId`: when the agent reported its
@@ -219,6 +222,7 @@ export const AGENT_RESPONSE_SCHEMAS = {
   [AGENT_COMMANDS.PACING_REPORT]: NO_REPLY,
   [AGENT_COMMANDS.PACING_SHADOW_SUMMARY]: ShadowSummary,
   [AGENT_COMMANDS.CLAUDE_KEYBINDINGS]: ClaudeKeybindings.nullable(),
+  [AGENT_COMMANDS.CLAUDE_AUTO_COMPACT_WINDOW]: z.number().nullable(),
   [AGENT_COMMANDS.AGENT_RESUME_ARGS]: z.array(z.string()),
   [AGENT_COMMANDS.AGENT_CONVERSATIONS]: z.array(RecordedConversation),
   [AGENT_COMMANDS.CHAT_STORAGE]: ChatStorage,
