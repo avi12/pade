@@ -129,3 +129,25 @@ export function narrowRequest({
 /** What an agent is told once the machine has room again. */
 export const ROOM_AGAIN_REQUEST =
   "PADE: this computer has room again. You may run as many subagents at once as the work calls for";
+
+/** What usage pacing already holds back on one session. */
+export interface PacingHold {
+  /** Pacing stopped or rests the session. */
+  isStopped: boolean;
+  /** Pacing lets the session start no new subagents. */
+  isBlockingSpawns: boolean;
+  /** Subagents pacing told to finish up. */
+  wrappingUp: number;
+}
+
+/** Whether pacing leads on a session: one it stopped is not typed into (that
+ *  would wake it), and one it keeps from starting subagents is already narrowing. */
+export function isPacingLeading(hold: PacingHold) {
+  return hold.isStopped || hold.isBlockingSpawns;
+}
+
+/** The subagents that count against a session's share: those running, less the
+ *  ones pacing is already winding down. */
+export function subagentsToNarrow({ running, hold }: { running: number; hold: PacingHold }) {
+  return Math.max(0, running - hold.wrappingUp);
+}

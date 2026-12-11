@@ -23,6 +23,8 @@ import { transferNaming } from "@/lib/stores/session/sessionNaming.svelte";
 import { showToast } from "@/lib/stores/ui/toast.svelte";
 import { sessionStatus } from "@/lib/stores/session/sessions.svelte";
 import { createResourceHeadroom } from "@/lib/stores/system/resourceHeadroom.svelte";
+import { showToast } from "@/lib/stores/ui/toast.svelte";
+import { pacingHoldOn } from "@/lib/stores/usage/pacingHold.svelte";
 import { createUsagePacing } from "@/lib/stores/usage/usagePacing.svelte";
 import { createUsageResume } from "@/lib/stores/usage/usageResume.svelte";
 import type { Agent, AgentSession } from "@/lib/types/agent";
@@ -195,6 +197,7 @@ export function createSessionAutomation({
   const resourceHeadroom = createResourceHeadroom({
     sessions: () => windowSessions.sessions,
     subagentCount: backgroundAgentCount,
+    pacingHold: pacingHoldOn,
     isWorking: id => sessionStatus(id) === SessionStatus.enum.working,
     headroom: resource =>
       (resource === HeadroomResource.enum.memory ? settings.prefs.ramHeadroom : settings.prefs.cpuHeadroom) ?? null,

@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  isPacingLeading,
   narrowRequest,
   nextPressure,
   NO_PRESSURE,
   shedShare,
   subagentLimits,
+  subagentsToNarrow,
   SUSTAINED_SAMPLES
 } from "@/lib/system/headroom/headroom-policy";
 import type { Pressure } from "@/lib/system/headroom/headroom-policy";
@@ -175,5 +177,50 @@ describe("narrowRequest", () => {
         limit: 1
       })
     ).toContain("at most 1 subagent at once");
+  });
+});
+
+const FREE_HOLD = {
+  isStopped: false,
+  isBlockingSpawns: false,
+  wrappingUp: 0
+};
+
+describe("coordination with usage pacing", () => {
+  it("leaves a stopped session and one barred from spawning to pacing", () => {
+    expect(
+      isPacingLeading({
+        ...FREE_HOLD,
+        isStopped: true
+      })
+    ).toBe(true);
+    expect(
+      isPacingLeading({
+        ...FREE_HOLD,
+        isBlockingSpawns: true
+      })
+    ).toBe(true);
+    expect(isPacingLeading(FREE_HOLD)).toBe(false);
+  });
+
+  it("does not count the subagents pacing is already winding down", () => {
+    expect(
+      subagentsToNarrow({
+        running: 6,
+        hold: {
+          ...FREE_HOLD,
+          wrappingUp: 4
+        }
+      })
+    ).toBe(2);
+    expect(
+      subagentsToNarrow({
+        running: 1,
+        hold: {
+          ...FREE_HOLD,
+          wrappingUp: 3
+        }
+      })
+    ).toBe(0);
   });
 });

@@ -12,14 +12,16 @@ import { submitPastedPrompt } from "@/lib/agent/submit-prompt";
 import { Command, sendMessage } from "@/lib/ipc/messaging";
 import { registerSessionState, SessionStateKey } from "@/lib/session/lifecycle/session-scope";
 import {
+  isPacingLeading,
   narrowRequest,
   nextPressure,
   NO_PRESSURE,
   ROOM_AGAIN_REQUEST,
   shedShare,
-  subagentLimits
+  subagentLimits,
+  subagentsToNarrow
 } from "@/lib/system/headroom/headroom-policy";
-import type { Pressure } from "@/lib/system/headroom/headroom-policy";
+import type { PacingHold, Pressure } from "@/lib/system/headroom/headroom-policy";
 import type { AgentSession } from "@/lib/types/agent";
 import { HeadroomResource } from "@/lib/types/system-load";
 import type { SystemLoad } from "@/lib/types/system-load";
@@ -36,9 +38,9 @@ let latestLoad = $state<SystemLoad | null>(null);
  *  what is short, how much is free, and how many agents were asked to run fewer
  *  subagents (none when no agent runs more than its share). */
 let shortage = $state<{
-   resource: HeadroomResource;
-   freePercent: number;
-   asked: number 
+  resource: HeadroomResource;
+  freePercent: number;
+  asked: number;
 } | null>(null);
 
 export function currentShortage() {
@@ -74,6 +76,9 @@ export interface ResourceHeadroomHost {
   sessions: () => readonly AgentSession[];
   subagentCount: (id: string) => number;
   isWorking: (id: string) => boolean;
+  /** What usage pacing already holds back on a session: headroom follows its
+   *  lead there instead of talking over it. */
+  pacingHold: (id: string) => PacingHold;
   /** The share of memory / CPU to keep free, or null for no limit. */
   headroom: (resource: HeadroomResource) => number | null;
   announce: (message: string) => void;
@@ -112,14 +117,21 @@ export function createResourceHeadroom(host: ResourceHeadroomHost) {
   }
 
   function releaseTold() {
-    const requests = [...toldBySession.keys()]
-      .filter(id => host.isWorking(id))
-      .map(id => ({
-        id,
-        text: ROOM_AGAIN_REQUEST
-      }));
-    toldBySession.clear();
-    tellInBackground(requests);
+    // A session pacing still leads on keeps its narrower limit until pacing lets
+    // go - saying "fan out again" now would only meet pacing's refusal.
+    const released = [...toldBySession.keys()].filter(id => !isPacingLeading(host.pacingHold(id)));
+    for (const id of released) {
+      toldBySession.delete(id);
+    }
+
+    tellInBackground(
+      released
+        .filter(id => host.isWorking(id))
+        .map(id => ({
+          id,
+          text: ROOM_AGAIN_REQUEST
+        }))
+    );
   }
 
   function narrowSessions({
@@ -133,10 +145,13 @@ export function createResourceHeadroom(host: ResourceHeadroomHost) {
   }) {
     const runners = host
       .sessions()
-      .filter(session => host.isWorking(session.id))
+      .filter(session => host.isWorking(session.id) && !isPacingLeading(host.pacingHold(session.id)))
       .map(session => ({
         id: session.id,
-        subagents: host.subagentCount(session.id)
+        subagents: subagentsToNarrow({
+          running: host.subagentCount(session.id),
+          hold: host.pacingHold(session.id)
+        })
       }));
     const limits = subagentLimits({
       sessions: runners,
