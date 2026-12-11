@@ -20,18 +20,17 @@ import { armMcpReloadRecovery, dropMcpReload, failedMcpReloads } from "@/lib/sto
 import { choiceForSuccessor, createModelSwitcher } from "@/lib/stores/model/modelSwitch.svelte";
 import { reconcileChoiceAttention } from "@/lib/stores/session/sessionAttention.svelte";
 import { transferNaming } from "@/lib/stores/session/sessionNaming.svelte";
-import { showToast } from "@/lib/stores/ui/toast.svelte";
 import { sessionStatus } from "@/lib/stores/session/sessions.svelte";
 import { createResourceHeadroom } from "@/lib/stores/system/resourceHeadroom.svelte";
 import { showToast } from "@/lib/stores/ui/toast.svelte";
 import { pacingHoldOn } from "@/lib/stores/usage/pacingHold.svelte";
 import { createUsagePacing } from "@/lib/stores/usage/usagePacing.svelte";
 import { createUsageResume } from "@/lib/stores/usage/usageResume.svelte";
-import type { Agent, AgentSession } from "@/lib/types/agent";
 import { SessionStatus } from "@/lib/types/agent";
-import { isPacingOn } from "@/lib/usage/pacing/engine/pacing-policy";
+import type { Agent, AgentSession } from "@/lib/types/agent";
 import { HeadroomResource } from "@/lib/types/system-load";
 
+import { isPacingOn } from "@/lib/usage/pacing/engine/pacing-policy";
 export function createSessionAutomation({
   windowSessions,
   availableAgents,
@@ -190,16 +189,15 @@ export function createSessionAutomation({
   $effect(() => usagePacing.check());
   onDestroy(() => usagePacing.dispose());
 
-  // ── API-error auto-retry ───────────────────────────────────────────────────
   // ── Resource headroom ──────────────────────────────────────────────────────
   // While the machine has less memory or CPU free than the user keeps, agents
   // running many subagents are asked to run fewer (lib/stores/system/resourceHeadroom).
   const resourceHeadroom = createResourceHeadroom({
     sessions: () => windowSessions.sessions,
     subagentCount: backgroundAgentCount,
-    pacingHold: pacingHoldOn,
     isWorking: id => sessionStatus(id) === SessionStatus.enum.working,
     headroom: resource =>
+    pacingHold: pacingHoldOn,
       (resource === HeadroomResource.enum.memory ? settings.prefs.ramHeadroom : settings.prefs.cpuHeadroom) ?? null,
     announce: message => showToast(message)
   });
@@ -209,6 +207,7 @@ export function createSessionAutomation({
   });
 
   // A session stopped by a transient API error (overloaded, a 5xx, a dropped
+  // ── API-error auto-retry ───────────────────────────────────────────────────
   // connection) is nudged with "continue" every 30s, handing off through the
   // flow above when its context is too full to recover (lib/stores/agent/apiErrorRetry).
   const apiErrorRetry = createApiErrorRetry(automaticRecoveryHost);
