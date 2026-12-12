@@ -393,3 +393,27 @@ fn what_the_exempt_sessions_spend_comes_off_before_the_others_share() {
         .climb;
     assert!(crowded.first().is_some_and(|climb| climb.is_crowded_out));
 }
+
+#[test]
+fn leaves_the_lightest_session_running_when_every_one_is_due_a_rest() {
+    // 40 demanded, 20 to spend: the lightest, 10, fits.
+    let climb = round(vec![
+        over_pace("light", STANDARD_LOAD, HALF_SHED),
+        over_pace("heavy", HEAVY_LOAD, HALF_SHED),
+    ])
+    .plan
+    .climb;
+    let climbing: Vec<&SessionId> = climb.iter().map(|each| &each.session_id).collect();
+    assert_eq!(climbing, vec![&SessionId::new("heavy")]);
+}
+
+#[test]
+fn rests_every_session_when_even_the_lightest_costs_more_than_the_account_may_spend() {
+    let climb = round(vec![
+        over_pace("a", HEAVY_LOAD, 0.9),
+        over_pace("b", HEAVY_LOAD, 0.9),
+    ])
+    .plan
+    .climb;
+    assert_eq!(climb.len(), 2);
+}

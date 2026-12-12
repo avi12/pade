@@ -134,6 +134,8 @@ fn is_stale_after_step(session: &SessionReport, inputs: AccountInputs<'_>) -> bo
 /// One session's part of an over-pace round.
 struct PacedSession {
     is_climbing: bool,
+    /// Climbing to a rest rather than to an effort or model step.
+    is_rest_due: bool,
     steps: SubagentSteps,
     is_blocking_spawns: bool,
 }
@@ -175,11 +177,13 @@ fn pace_session(
     } else {
         shed.unwrap_or(Fraction::NONE)
     };
+    let is_climbing = shed.is_some()
+        && session.over_pace.is_some()
+        && !is_stale_after_step(session, inputs)
+        && !is_waiting_to_rest;
     PacedSession {
-        is_climbing: shed.is_some()
-            && session.over_pace.is_some()
-            && !is_stale_after_step(session, inputs)
-            && !is_waiting_to_rest,
+        is_climbing,
+        is_rest_due: is_climbing && resting_over_pace.is_some(),
         steps: steps_of(session, inputs.steps, |current| {
             subagent_step_for(StepForParams {
                 current,
@@ -188,6 +192,39 @@ fn pace_session(
         }),
         is_blocking_spawns: is_blocking_spawns(shed),
     }
+}
+
+struct KeptRunningParams<'a, 'b> {
+    judged: &'b [(&'a SessionReport, Fraction, PacedSession)],
+    has_exempt: bool,
+    budget: f64,
+}
+
+/// The session to leave running when this round would rest every session of the
+/// account at once: the lightest one due a rest whose whole load the account can
+/// still afford. None when something else keeps running anyway, or when even the
+/// lightest costs more than the account may spend.
+fn session_kept_running(parameters: KeptRunningParams<'_, '_>) -> Option<SessionId> {
+    let KeptRunningParams {
+        judged,
+        has_exempt,
+        budget,
+    } = parameters;
+    let is_something_running = has_exempt || judged.iter().any(|(_, _, paced)| !paced.is_rest_due);
+    if is_something_running {
+        return None;
+    }
+
+    let mut lightest: Option<&SessionReport> = None;
+    for (session, _, _) in judged {
+        let load = total_load(session);
+        let is_lighter = lightest.is_none_or(|current| load < total_load(current));
+        if is_lighter && load.get() <= budget {
+            lightest = Some(session);
+        }
+    }
+
+    lightest.map(|session| session.id.clone())
 }
 
 /// An account over pace: every session may spend up to the same level, and each
@@ -206,14 +243,25 @@ fn level_account(inputs: AccountInputs<'_>, shed: Fraction) -> AccountPlan {
     );
     let keeps = keep_shares(&loads, share.keep);
     let mut plan = AccountPlan::default();
+    let mut paced_sessions = Vec::new();
     for (&session, keep) in judged.iter().zip(keeps) {
         if session.is_resting {
             continue;
         }
 
         let paced = pace_session(session, Remainder { keep, ..share }, inputs);
+        paced_sessions.push((session, keep, paced));
+    }
+
+    let kept_running = session_kept_running(KeptRunningParams {
+        judged: &paced_sessions,
+        has_exempt: !exempt.is_empty(),
+        budget: share.keep.get() * loads.iter().copied().sum::<Load>().get(),
+    });
+    for (session, keep, paced) in paced_sessions {
         plan.steps.extend(paced.steps);
-        if paced.is_climbing {
+        let is_kept = kept_running.as_ref() == Some(&session.id);
+        if paced.is_climbing && !is_kept {
             plan.climb.push(Climb {
                 session_id: session.id.clone(),
                 keep: Some(keep),
@@ -221,7 +269,7 @@ fn level_account(inputs: AccountInputs<'_>, shed: Fraction) -> AccountPlan {
             });
         }
 
-        if paced.is_blocking_spawns {
+        if paced.is_blocking_spawns && !is_kept {
             plan.blocked.insert(session.id.clone());
         }
     }
