@@ -21,7 +21,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
-use std::sync::{LazyLock, Mutex, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher};
@@ -43,15 +43,21 @@ const EMISSION_INTERVAL: Duration = Duration::from_secs(1);
 
 /// Every project a window has asked `agent_conversations` about, as it asked -
 /// the only way back from Claude's lossy encoded folder name to a path.
-static LISTED_PROJECTS: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Default::default);
+/// Copy-on-write: the watcher takes a cheap `Arc` snapshot per file event
+/// instead of cloning the set, and a listing that names a known project
+/// changes nothing.
+static LISTED_PROJECTS: LazyLock<Mutex<Arc<HashSet<String>>>> = LazyLock::new(Default::default);
 
 /// Remember that a window lists `project`, so a change in its Claude folder
 /// can be announced under the path the window knows it by.
 pub(super) fn remember_listed_project(project: &str) {
-    LISTED_PROJECTS
+    let mut listed = LISTED_PROJECTS
         .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .insert(project.to_string());
+        .unwrap_or_else(PoisonError::into_inner);
+    if listed.contains(project) {
+        return;
+    }
+    Arc::make_mut(&mut listed).insert(project.to_string());
 }
 
 /// Watch every agent's conversation store and announce changes, throttled.
@@ -69,10 +75,11 @@ pub(crate) fn init(app: &AppHandle) {
         if event.kind.is_access() {
             return;
         }
-        let listed = LISTED_PROJECTS
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone();
+        let listed = Arc::clone(
+            &LISTED_PROJECTS
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner),
+        );
         for path in &event.paths {
             for scope in changed_scopes(path, &routes, &listed, session_cwd) {
                 // The receiving thread lives as long as the app; a failed send

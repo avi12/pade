@@ -198,3 +198,18 @@ fn a_quiet_scope_is_forgotten_and_announced_at_once_again() {
         Some(ChangeScope::Every)
     );
 }
+
+#[test]
+fn a_snapshot_of_listed_projects_is_unaffected_by_a_later_listing() {
+    remember_listed_project("C:/snapshot/first");
+    let snapshot = Arc::clone(&LISTED_PROJECTS.lock().expect("lock"));
+    remember_listed_project("C:/snapshot/first");
+    remember_listed_project("C:/snapshot/second");
+
+    assert!(snapshot.contains("C:/snapshot/first"));
+    assert!(!snapshot.contains("C:/snapshot/second"));
+    assert!(LISTED_PROJECTS
+        .lock()
+        .expect("lock")
+        .contains("C:/snapshot/second"));
+}
