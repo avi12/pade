@@ -505,11 +505,8 @@ describe("sessions the user continued", () => {
     expect(plan.throttles.every(throttle => !throttle.isBlockingSpawns)).toBe(true);
   });
 
-  it("levels a session with the others again once its run ends", () => {
-    expect(climbs([judged("a"), judged("b")]).map(climb => climb.keep)).toEqual([
-      expect.closeTo(0.6),
-      expect.closeTo(0.6)
-    ]);
+  it("levels a session with the others again once its run ends, one of them left running", () => {
+    expect(climbs([judged("a"), judged("b")]).map(climb => climb.keep)).toEqual([expect.closeTo(0.6)]);
   });
 
   it("charges only the account the continued session bills", () => {
@@ -531,5 +528,63 @@ describe("sessions the user continued", () => {
       sessionId: "codex",
       keep: expect.closeTo(0.6)
     });
+  });
+});
+
+describe("planRound keeps one session running", () => {
+  function atFloor({ id, load, shed }: { id: string; load: number; shed: number }) {
+    return session({
+      id,
+      load,
+      overPace: over({ shed })
+    });
+  }
+
+  function climbing(sessions: SessionReport[]) {
+    return round({ reports: oneWindow(sessions) }).plan.climb.map(climb => climb.sessionId);
+  }
+
+  it("rests all but the lightest when every session is due a rest and one fits the budget", () => {
+    // 40 demanded, 20 to spend: the lightest (10) fits, so it keeps working.
+    expect(
+      climbing([
+        atFloor({
+           id: "light",
+           load: 10,
+           shed: 0.5 
+        }),
+        atFloor({
+           id: "heavy",
+           load: 30,
+           shed: 0.5 
+        })
+      ])
+    ).toEqual(["heavy"]);
+  });
+
+  it("rests every session when even the lightest costs more than the account may spend", () => {
+    // 60 demanded, 6 to spend: neither 30 fits.
+    expect(
+      climbing([
+        atFloor({
+           id: "a",
+           load: 30,
+           shed: 0.9 
+        }),
+        atFloor({
+           id: "b",
+           load: 30,
+           shed: 0.9 
+        })
+      ])
+    ).toEqual(["a", "b"]);
+  });
+
+  it("rests a lone session that is over budget", () => {
+    expect(climbing([atFloor({
+       id: "only",
+       load: 10,
+       shed: 0.5 
+    })])).toEqual(["only"]);
   });
 });

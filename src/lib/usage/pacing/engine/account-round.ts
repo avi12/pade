@@ -15,6 +15,10 @@
 //     the cheapest it has, and rests on the rhythm of what it keeps only once
 //     it is already there. A step goes back to its own window to take, with the
 //     session's keep share;
+//   * never every session at once: when each one left would rest, the lightest
+//     whose whole load the account can still afford keeps working (its subagents
+//     unheld, its spawns open), unless a session pacing leaves alone is running
+//     anyway. A session too heavy for the account's budget rests with the rest;
 //   * the running subagents of a session stepping its choice are held to the
 //     same share (lib/usage/pacing/engine/subagent-steps), written by the leader
 //     straight to the session's pacing control file, which the agent's hook
@@ -354,8 +358,10 @@ function paceSession({
     session,
     steppedAt
   });
+  const isClimbing = shed > 0 && overPace !== null && !isStale && !isWaitingToRest;
   return {
-    isClimbing: shed > 0 && overPace !== null && !isStale && !isWaitingToRest,
+    isClimbing,
+    isRestDue: isClimbing && isResting,
     // A rest holds the subagents itself: holding them besides would slow them
     // twice over.
     steps: stepsOf({
@@ -369,6 +375,42 @@ function paceSession({
     }),
     isBlockingSpawns: isBlockingSpawns(shed)
   };
+}
+
+/** The session to leave running when this round would rest every session of the
+ *  account at once: the lightest one due a rest whose whole load the account can
+ *  still afford. None when something else keeps running anyway, or when even the
+ *  lightest costs more than the account may spend - then it rests with the rest. */
+function sessionKeptRunning({
+  judged,
+  hasExempt,
+  budget
+}: {
+  judged: readonly {
+    session: SessionReport;
+    paced: {
+      isRestDue: boolean;
+    };
+  }[];
+  hasExempt: boolean;
+  budget: number;
+}) {
+  const isSomethingRunning = hasExempt || judged.some(({ paced }) => !paced.isRestDue);
+  if (isSomethingRunning) {
+    return null;
+  }
+
+  let lightest: SessionReport | undefined;
+  for (const { session } of judged) {
+    const isLighter = lightest === undefined || totalLoad(session) < totalLoad(lightest);
+    const isAffordable = totalLoad(session) <= budget;
+    const isNewKeeper = isLighter && isAffordable;
+    if (isNewKeeper) {
+      lightest = session;
+    }
+  }
+
+  return lightest?.id ?? null;
 }
 
 /** An account over pace: every session may spend up to the same level, and each
@@ -385,27 +427,45 @@ function levelAccount({ shed, ...inputs }: AccountInputs & { shed: number }) {
     loads: sessions.map(session => totalLoad(session)),
     keep: share
   });
-  const climb: RoundPlan["climb"] = [];
-  const blocked = new Set<string>();
-  let nextSteps: SubagentSteps = {};
+  const judgedSessions: {
+    session: SessionReport;
+    keep: number;
+    paced: ReturnType<typeof paceSession>;
+  }[] = [];
   for (const [i, session] of sessions.entries()) {
     if (session.isResting) {
       continue;
     }
 
     const keep = keeps[i] ?? 1;
-    const paced = paceSession({
-      ...inputs,
+    judgedSessions.push({
       session,
       keep,
-      isCrowdedOut
+      paced: paceSession({
+        ...inputs,
+        session,
+        keep,
+        isCrowdedOut
+      })
     });
+  }
+
+  const keptRunning = sessionKeptRunning({
+    judged: judgedSessions,
+    hasExempt: sessions.length < inputs.sessions.length,
+    budget: share * loadOfAll(sessions)
+  });
+  const climb: RoundPlan["climb"] = [];
+  const blocked = new Set<string>();
+  let nextSteps: SubagentSteps = {};
+  for (const { session, keep, paced } of judgedSessions) {
     nextSteps = {
       ...nextSteps,
       ...paced.steps
     };
 
-    if (paced.isClimbing) {
+    const isKept = session.id === keptRunning;
+    if (paced.isClimbing && !isKept) {
       climb.push({
         sessionId: session.id,
         keep,
@@ -415,7 +475,7 @@ function levelAccount({ shed, ...inputs }: AccountInputs & { shed: number }) {
       });
     }
 
-    if (paced.isBlockingSpawns) {
+    if (paced.isBlockingSpawns && !isKept) {
       blocked.add(session.id);
     }
   }
