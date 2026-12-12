@@ -11,6 +11,7 @@
 
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 
+import { FEED_BATCH_MS, foldBatch } from "@/lib/feed/watch/feed-batch";
 import { cappedFeed } from "@/lib/feed/watch/feed-cap";
 import { eventsForLiveWatch, readFeedSnapshot, saveFeedSnapshot } from "@/lib/feed/watch/feed-snapshot";
 import { Command, EventType, onMessage, sendMessage } from "@/lib/ipc/messaging";
@@ -130,32 +131,47 @@ function saveFeedsOnUnload() {
   saveFeedSnapshot({ feeds });
 }
 
+// Changes landed since the last fold, by root, in arrival order. They gather for
+// FEED_BATCH_MS and fold into the feed together: a burst is one update.
+const arrivedByProject = new Map<string, ChangeEvent[]>();
+let batchTimer: ReturnType<typeof setTimeout> | undefined;
+
+function foldArrived() {
+  batchTimer = undefined;
+  for (const [root, arrived] of arrivedByProject) {
+    const current = feedsByProject.get(root);
+    if (current === undefined) {
+      continue;
+    }
+
+    feedsByProject.set(
+      root,
+      foldBatch({
+        current,
+        arrived
+      })
+    );
+
+    // An event proves the watch is armed, so an identity missed when the project
+    // was first held can be learned now.
+    if (!armedAtByProject.has(root)) {
+      void adoptLiveWatch(root);
+    }
+  }
+
+  arrivedByProject.clear();
+}
+
 function fileChange(event: ChangeEvent) {
-  const events = feedsByProject.get(event.root);
   const isScratchFile = TEMP_FILE_RE.test(baseName(event.path));
-  if (events === undefined || isScratchFile) {
+  const isUnheldProject = !feedsByProject.has(event.root);
+  const isNoise = isUnheldProject || isScratchFile;
+  if (isNoise) {
     return;
   }
 
-  // A file is ignored or not as a whole, and the newest change knows best:
-  // its mark goes to every earlier change of the same file, so a mark that
-  // went wrong once is put right by the file's next change.
-  const remarked = events.map(earlier => {
-    const isSameFileMarkedOtherwise = earlier.path === event.path && earlier.isIgnored !== event.isIgnored;
-    return isSameFileMarkedOtherwise
-      ? {
-          ...earlier,
-          isIgnored: event.isIgnored
-        }
-      : earlier;
-  });
-  feedsByProject.set(event.root, cappedFeed([event, ...remarked]));
-
-  // An event proves the watch is armed, so an identity missed when the project
-  // was first held can be learned now.
-  if (!armedAtByProject.has(event.root)) {
-    void adoptLiveWatch(event.root);
-  }
+  arrivedByProject.set(event.root, [...(arrivedByProject.get(event.root) ?? []), event]);
+  batchTimer ??= setTimeout(foldArrived, FEED_BATCH_MS);
 }
 
 // The ignore rules are live: editing (or creating, or deleting) a .gitignore - and

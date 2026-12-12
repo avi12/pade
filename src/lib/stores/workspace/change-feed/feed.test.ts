@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Command, EventType } from "@/lib/ipc/messaging";
 import type * as messagingModule from "@/lib/ipc/messaging";
 import { setFrontProjectSource } from "@/lib/stores/workspace/active-project/frontProject.svelte";
+import { FEED_BATCH_MS } from "@/lib/feed/watch/feed-batch";
 import { feedStore, keepFeedsOf } from "@/lib/stores/workspace/change-feed/feed.svelte";
 import { ChangeKind } from "@/lib/types/feed";
 import type { ChangeEvent } from "@/lib/types/feed";
@@ -76,6 +77,7 @@ function change({ root, name }: { root: string; name: string }) {
 async function land(event: ChangeEvent) {
   await vi.waitFor(() => expect(handlers.has(EventType.FEED_CHANGE)).toBe(true));
   handlers.get(EventType.FEED_CHANGE)?.({ data: event });
+  await vi.advanceTimersByTimeAsync(FEED_BATCH_MS);
 }
 
 function shownIds() {
@@ -83,6 +85,7 @@ function shownIds() {
 }
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   front = FRONT;
   setFrontProjectSource(() => front);
   keepFeedsOf([]);
@@ -201,6 +204,8 @@ describe("feed per project", () => {
         root: FRONT
       }
     });
+
+    await vi.advanceTimersByTimeAsync(FEED_BATCH_MS);
 
     expect(feedStore.events.find(event => event.id === late.id)?.isIgnored).toBe(true);
   });
