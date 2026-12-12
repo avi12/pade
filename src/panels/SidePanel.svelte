@@ -26,34 +26,47 @@
   <SidePanelHeader {title} />
 
   <div class="panel-body">
-    {#if side === Side.FEED}
-      <ChangeFeed {project} />
-    {:else if side === Side.VCS}
-      <LazyPanel load={() => import("@/panels/VcsPanel.svelte")}>
-        {#snippet children(VcsPanel)}
-          <VcsPanel {project} />
-        {/snippet}
-      </LazyPanel>
-    {:else if side === Side.TASKS}
-      <LazyPanel load={() => import("@/panels/TasksPanel.svelte")}>
-        {#snippet children(TasksPanel)}
-          <!-- Run a project task as a streaming runner in the dock (not a
+    <!-- A panel that throws while it renders would otherwise abort the whole
+         update, leaving the previous panel on screen under the new title. -->
+    {#key side}
+      <svelte:boundary>
+        {#if side === Side.FEED}
+          <ChangeFeed {project} />
+        {:else if side === Side.VCS}
+          <LazyPanel load={() => import("@/panels/VcsPanel.svelte")}>
+            {#snippet children(VcsPanel)}
+              <VcsPanel {project} />
+            {/snippet}
+          </LazyPanel>
+        {:else if side === Side.TASKS}
+          <LazyPanel load={() => import("@/panels/TasksPanel.svelte")}>
+            {#snippet children(TasksPanel)}
+              <!-- Run a project task as a streaming runner in the dock (not a
                throwaway terminal tab), so its output stays visible and can be
                piped into an agent. -->
-          <TasksPanel
-            onrun={async task => await startRunner({
-              ...task,
-              project
-            })} {project} />
+              <TasksPanel
+                onrun={async task => await startRunner({
+                  ...task,
+                  project
+                })} {project} />
+            {/snippet}
+          </LazyPanel>
+        {:else}
+          <LazyPanel load={() => import("@/panels/ConfigPanel.svelte")}>
+            {#snippet children(ConfigPanel)}
+              <ConfigPanel {agent} {agents} {onshowpicker} {project} />
+            {/snippet}
+          </LazyPanel>
+        {/if}
+        {#snippet failed(error: unknown, reset: () => void)}
+          <div class="failed">
+            <p class="failed-headline">This panel hit an error</p>
+            <p class="failed-detail">{String(error)}</p>
+            <button onclick={reset}>Try again</button>
+          </div>
         {/snippet}
-      </LazyPanel>
-    {:else}
-      <LazyPanel load={() => import("@/panels/ConfigPanel.svelte")}>
-        {#snippet children(ConfigPanel)}
-          <ConfigPanel {agent} {agents} {onshowpicker} {project} />
-        {/snippet}
-      </LazyPanel>
-    {/if}
+      </svelte:boundary>
+    {/key}
   </div>
 </aside>
 
@@ -72,6 +85,27 @@
       :global(:root[data-palette="cyberpunk"]) & {
         animation: var(--cyber-glitch-in-animation);
       }
+    }
+  }
+
+  .failed {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    align-items: flex-start;
+    padding: 16px;
+    color: var(--on-surface-variant);
+
+    .failed-headline {
+      margin: 0;
+      color: var(--on-surface);
+      font-weight: 600;
+    }
+
+    .failed-detail {
+      margin: 0;
+      font-size: 0.75rem;
+      overflow-wrap: anywhere;
     }
   }
 
