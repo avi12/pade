@@ -55,4 +55,16 @@ describe("cappedFeed", () => {
     expect(capped[0].id).toBe("kept-0");
     expect(capped.at(-1)?.id).toBe("kept-299");
   });
+
+  it("keeps a change delivered twice only once, the newest copy", () => {
+    const once = change({
+      id: "same",
+      isIgnored: false
+    });
+    const other = change({
+      id: "other",
+      isIgnored: false
+    });
+    expect(cappedFeed([once, other, once])).toEqual([once, other]);
+  });
 });
