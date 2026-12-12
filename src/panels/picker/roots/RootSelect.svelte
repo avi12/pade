@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { unique } from "@/lib/util/data/unique";
   import Icon from "@/lib/Icon.svelte";
 
   // The root select - trigger + anchored menu incl. the jump-to-add action.
@@ -35,7 +36,7 @@
     <span class="caret" aria-hidden="true">▾</span>
   </button>
   <ul id={menuId} style:position-anchor={`--${menuId}`} class="menu root-menu popover-menu" popover>
-    {#each roots as root (root)}
+    {#each unique(roots) as root (root)}
       {@const isPicked = value === root}
       <li>
         <button

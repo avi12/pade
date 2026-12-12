@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { unique } from "@/lib/util/data/unique";
   import Icon from "@/lib/Icon.svelte";
   import type { Ide } from "@/lib/types/editor";
   import { collapseRow } from "@/lib/ui/motion";
@@ -45,7 +46,7 @@
     <ul class="recent-list">
       <!-- A deleted (or cleared) row collapses on its way out instead of
            blinking away, so the list visibly closes over it. -->
-      {#each recentProjects as path (path)}
+      {#each unique(recentProjects) as path (path)}
         <li class="row" out:collapseRow>
           {#if lifecycle.renaming === path}
             <form

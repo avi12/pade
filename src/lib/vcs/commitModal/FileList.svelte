@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { uniqueBy } from "@/lib/util/data/unique";
   import { VcsKind } from "@/lib/types/vcs";
   import type { CommitFileEntry } from "@/lib/types/vcs";
   import { Key } from "@/lib/ui/keyboard/keys";
@@ -69,7 +70,7 @@
     }}
     role="tablist"
   >
-    {#each files as file (file.path)}
+    {#each uniqueBy({ items: files, key: file => file.path }) as file (file.path)}
       {@const isSelected = file.path === selectedPath}
       <li role="presentation">
         <button

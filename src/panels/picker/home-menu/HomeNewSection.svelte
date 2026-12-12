@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { unique } from "@/lib/util/data/unique";
   import Icon from "@/lib/Icon.svelte";
   import { directoryPrefix } from "@/lib/util/paths";
   import RootedName from "@/lib/workspace/display/RootedName.svelte";
@@ -23,7 +24,7 @@
 
 <div class="new-section">
   <div class="roots">
-    {#each newTargets as root (root)}
+    {#each unique(newTargets) as root (root)}
       <!-- The menu hides imperatively, inside this handler: the declarative
            hide would run after it and hand focus back to the trigger,
            undoing the name field's focus. -->

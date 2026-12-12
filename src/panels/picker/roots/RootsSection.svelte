@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { unique } from "@/lib/util/data/unique";
   import type { Ide } from "@/lib/types/editor";
   import type { AddRootOutcome, ProjectEntry } from "@/lib/types/workspace";
   import AddRootForm from "@/panels/picker/roots/AddRootForm.svelte";
@@ -39,7 +40,7 @@
   </p>
   <AddRootForm bind:this={addRootForm} {onadd} {roots} />
 
-  {#each roots as root (root)}
+  {#each unique(roots) as root (root)}
     <RootProjects
       {ides}
       {lifecycle}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { uniqueBy } from "@/lib/util/data/unique";
   import { popoverOpenWhen } from "@/lib/ui/popover-open";
   import { isTemporaryWorkspace, projectRootPrefix } from "@/lib/util/paths";
   import ProjectKindIcon from "@/lib/workspace/display/ProjectKindIcon.svelte";
@@ -34,7 +35,7 @@
 >
   <div id={headId} class="menu-separator">Open existing</div>
   <ul id={listboxId} aria-labelledby={headId} role="listbox">
-    {#each suggestions as project, index (project.path)}
+    {#each uniqueBy({ items: suggestions, key: project => project.path }) as project, index (project.path)}
       <li>
         <button
           id={optionId(index)}

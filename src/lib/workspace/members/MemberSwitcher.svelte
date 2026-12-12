@@ -12,6 +12,7 @@
   workspace keeps the top bar exactly as it was.
 -->
 <script lang="ts">
+  import { uniqueBy } from "@/lib/util/data/unique";
   import Icon from "@/lib/Icon.svelte";
   import {
     activeMemberIn,
@@ -63,7 +64,7 @@
     </button>
     <ul id={MENU_ID} style:position-anchor={MENU_ANCHOR} class="member-list popover-menu" popover>
       <li class="menu-separator">Open agents and editors in</li>
-      {#each entries as entry (entry.path)}
+      {#each uniqueBy({ items: entries, key: entry => entry.path }) as entry (entry.path)}
         <li>
           <button
             class="menu-item member-row"

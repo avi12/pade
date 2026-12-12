@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { unique } from "@/lib/util/data/unique";
   import Icon from "@/lib/Icon.svelte";
   import { Command, sendMessage } from "@/lib/ipc/messaging";
   import { EMPTY_PATH_PROBE } from "@/lib/types/workspace";
@@ -260,7 +261,7 @@
   popover="manual"
   role="listbox"
 >
-  {#each suggestions as directory, index (directory)}
+  {#each unique(suggestions) as directory, index (directory)}
     <li in:expandRow out:collapseRow animate:flip={{ duration: flipDuration() }}>
       <button
         id={optionId(index)}

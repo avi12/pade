@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { uniqueBy } from "@/lib/util/data/unique";
   import { parseDiff } from "@/lib/code/diff";
   import DiffView from "@/lib/code/DiffView.svelte";
   import { Command, sendMessage } from "@/lib/ipc/messaging";
@@ -56,7 +57,7 @@
 {#if unstaged.length}
   <section class="group">
     <h3><span class="dot agent"></span> Unreviewed <span class="n">{formatCount(unstaged.length)}</span></h3>
-    {#each unstaged as entry (entry.path)}
+    {#each uniqueBy({ items: unstaged, key: entry => entry.path }) as entry (entry.path)}
       <button class="row" class:selected={selected?.path === entry.path} onclick={() => open(entry)}>
         <span class="k {entry.kind}">{entry.kind[0].toUpperCase()}</span>
         <span class="fname">{baseName(entry.path)}</span>
@@ -68,7 +69,7 @@
 {#if staged.length}
   <section class="group">
     <h3><span class="dot staged"></span> Staged <span class="n">{formatCount(staged.length)}</span></h3>
-    {#each staged as entry (entry.path)}
+    {#each uniqueBy({ items: staged, key: entry => entry.path }) as entry (entry.path)}
       <button class="row" class:selected={selected?.path === entry.path} onclick={() => open(entry)}>
         <span class="k {entry.kind}">{entry.kind[0].toUpperCase()}</span>
         <span class="fname">{baseName(entry.path)}</span>

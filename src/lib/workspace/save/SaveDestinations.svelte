@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { unique } from "@/lib/util/data/unique";
   import Icon from "@/lib/Icon.svelte";
 
   // The save card's destinations: one Save row per saved root, or - with no
@@ -41,7 +42,7 @@
     </button>
   {:else}
     <div class="save-roots">
-      {#each roots as root (root)}
+      {#each unique(roots) as root (root)}
         {@const isTaken = isNameTakenIn(root)}
         <button
           class="save-root"

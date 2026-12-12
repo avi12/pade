@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { unique } from "@/lib/util/data/unique";
   import { baseName } from "@/lib/util/paths";
 
   // A project card's latest changed files, by name, each with its full path on
@@ -10,7 +11,7 @@
 
 {#if files.length > 0}
   <ul class="files">
-    {#each files as file (file)}
+    {#each unique(files) as file (file)}
       <li data-tooltip={file}>{baseName(file)}</li>
     {/each}
   </ul>

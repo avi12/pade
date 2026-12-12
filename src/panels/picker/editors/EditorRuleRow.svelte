@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { unique } from "@/lib/util/data/unique";
   import Icon from "@/lib/Icon.svelte";
   import type { IconName } from "@/lib/icon-name";
   import type { Ide } from "@/lib/types/editor";
@@ -43,7 +44,7 @@
     <span class="editor-kind">
       {@render labelRow()}
       <span class="editor-signals">
-        {#each signals as sig (sig)}
+        {#each unique(signals) as sig (sig)}
           <code class="sig">{sig}</code>
         {/each}
       </span>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { unique } from "@/lib/util/data/unique";
   import { ADD_MENU_ANCHOR, ADD_SESSION_MENU_ID } from "@/lib/session/tabs/launch-menu-ids";
   // The launch dropdown behind the strip's "+": every agent, plus the local
   // branches to start on as a new worktree.
@@ -40,7 +41,7 @@
     <li class="menu-separator">On a branch - new worktree</li>
     <li class="branch-section">
       <ul class="branch-list">
-        {#each branches as branch (branch)}
+        {#each unique(branches) as branch (branch)}
           <li>
             <button
               class="menu-item branch-item"

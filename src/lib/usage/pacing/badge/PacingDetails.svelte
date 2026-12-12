@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { unique, uniqueBy } from "@/lib/util/data/unique";
   // The inside of a tab's pacing popover: why pacing is holding the session
   // back, which steps are active, what it runs now, when it all reverts, the
   // overrides, and what pacing did - in that order.
@@ -61,7 +62,7 @@
   type="checkbox"
   bind:checked={isCountdown}
 />
-{#each lines as line (line.text)}
+{#each uniqueBy({ items: lines, key: line => line.text }) as line (line.text)}
   <p>
     {line.text}
     {#if line.time !== null}
@@ -81,7 +82,7 @@
   </p>
 {/each}
 <ul class="active">
-  {#each status.steps as step (step)}
+  {#each unique(status.steps) as step (step)}
     <li>{PACING_STEP_TEXT[step]}</li>
   {/each}
 </ul>

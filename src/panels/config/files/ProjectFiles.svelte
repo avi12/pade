@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { uniqueBy } from "@/lib/util/data/unique";
   import { Command, EventType, onMessage, sendMessage } from "@/lib/ipc/messaging";
   import type { ConfigFile } from "@/lib/types/settings";
   import { settledValue } from "@/lib/util/async/settled";
@@ -94,7 +95,7 @@
   <SectionLabel text="Project files" />
 {/if}
 
-{#each files as file (file.rel)}
+{#each uniqueBy({ items: files, key: file => file.rel }) as file (file.rel)}
   <button
     class="row"
     class:selected={selectedRel === file.rel}

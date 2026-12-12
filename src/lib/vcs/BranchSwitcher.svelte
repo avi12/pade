@@ -12,6 +12,7 @@
   sentence names the obstacle.
 -->
 <script lang="ts">
+  import { unique } from "@/lib/util/data/unique";
   import Icon from "@/lib/Icon.svelte";
   import { Command, sendMessage } from "@/lib/ipc/messaging";
   import { showToast } from "@/lib/stores/ui/toast.svelte";
@@ -146,14 +147,14 @@
       popover
     >
       <li class="menu-separator">Switch branch</li>
-      {#each branches as branch (branch)}
+      {#each unique(branches) as branch (branch)}
         {@render branchRow(branch, false)}
       {/each}
 
       {#if remoteBranches.length > 0}
         <li class="menu-divider" role="separator"></li>
         <li class="menu-separator">On the remote - checks out a local copy</li>
-        {#each remoteBranches as branch (branch)}
+        {#each unique(remoteBranches) as branch (branch)}
           {@render branchRow(branch, true)}
         {/each}
       {/if}
