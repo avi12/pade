@@ -7,7 +7,7 @@ use crate::workspace::watcher::change::{
     line_count, line_delta, read_authorized_file, read_preview_text, reclassify, summarize,
     surfaces, ChangeKind,
 };
-use crate::workspace::watcher::events::record_first_touch_baseline;
+use crate::workspace::watcher::events::{note_touch, record_first_touch_baseline};
 use crate::workspace::watcher::git_state::{
     drain_burst, git_directory_lifecycle_changed, git_state_directories, is_git_directory_entry,
     is_git_state_file, unique_directories, GitStateMessage,
@@ -766,4 +766,19 @@ fn the_feeds_project_needs_only_its_git_folder_and_any_other_a_recursive_watch()
     );
 
     fs::remove_dir_all(&root).expect("cleanup");
+}
+
+#[test]
+fn note_touch_debounces_and_prunes_expired_entries() {
+    let start = std::time::Instant::now();
+    let mut seen = HashMap::new();
+    assert!(!note_touch(&mut seen, Path::new("a"), start));
+    assert!(note_touch(&mut seen, Path::new("a"), start));
+
+    let later = start + crate::workspace::watcher::SAVE_BURST_DEBOUNCE * 2;
+    for i_file in 0..5000 {
+        note_touch(&mut seen, Path::new(&format!("file-{i_file}")), start);
+    }
+    assert!(!note_touch(&mut seen, Path::new("a"), later));
+    assert!(seen.len() < 5000, "expired entries are pruned past the cap");
 }

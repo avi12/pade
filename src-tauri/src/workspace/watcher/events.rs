@@ -103,18 +103,14 @@ pub(super) fn handle_event(app: &AppHandle, watch: &ProjectWatch, event: Event) 
         }
 
         // Debounce: editors emit bursts per save.
-        {
+        let is_within_debounce = {
             let Ok(mut seen) = watch.last_seen.lock() else {
                 continue;
             };
-            let now = Instant::now();
-            let within_debounce = seen
-                .get(&path)
-                .is_some_and(|previous| now.duration_since(*previous) < SAVE_BURST_DEBOUNCE);
-            if within_debounce {
-                continue;
-            }
-            seen.insert(path.clone(), now);
+            note_touch(&mut seen, &path, Instant::now())
+        };
+        if is_within_debounce {
+            continue;
         }
 
         // First-touch baseline for the git-free preview: the content this path
@@ -172,6 +168,28 @@ pub(super) fn handle_event(app: &AppHandle, watch: &ProjectWatch, event: Event) 
         }
         let _ = app.emit_to(label, FEED_CHANGE_EVENT, event);
     }
+}
+
+/// Remembered touches past which entries older than the debounce are dropped.
+const LAST_SEEN_PRUNE_THRESHOLD: usize = 4096;
+
+/// Stamp `path` as touched at `now` and report whether the previous touch was
+/// still inside the save-burst debounce (then the stamp is left as it was).
+/// Once the map passes [`LAST_SEEN_PRUNE_THRESHOLD`], entries already past the
+/// debounce are forgotten - they could no longer suppress anything - so a long
+/// session that touches many distinct files never grows it without bound.
+pub(super) fn note_touch(seen: &mut HashMap<PathBuf, Instant>, path: &Path, now: Instant) -> bool {
+    let is_within_debounce = seen
+        .get(path)
+        .is_some_and(|previous| now.duration_since(*previous) < SAVE_BURST_DEBOUNCE);
+    if is_within_debounce {
+        return true;
+    }
+    if seen.len() >= LAST_SEEN_PRUNE_THRESHOLD {
+        seen.retain(|_, previous| now.duration_since(*previous) < SAVE_BURST_DEBOUNCE);
+    }
+    seen.insert(path.to_path_buf(), now);
+    false
 }
 
 /// Record `path`'s first-touch baseline unless it already has one. The

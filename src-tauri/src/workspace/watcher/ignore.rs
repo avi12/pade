@@ -220,6 +220,12 @@ impl IgnoreRules {
 
         let is_ignored = questions.iter().any(|question| question.is_in(&ignored));
         if let Ok(mut cache) = self.git_ignore_cache.lock() {
+            // A long session churning many distinct files must not grow the
+            // memo forever: past the cap it restarts, costing only fresh git
+            // questions for what is touched next.
+            if cache.len() >= GIT_IGNORE_CACHE_LIMIT {
+                cache.clear();
+            }
             for (folder, question) in unknown_folders.iter().zip(&questions) {
                 cache.insert(folder.clone(), question.is_in(&ignored));
             }
@@ -240,6 +246,9 @@ impl IgnoreRules {
         }
     }
 }
+
+/// Memoized `git check-ignore` answers kept before the memo restarts.
+const GIT_IGNORE_CACHE_LIMIT: usize = 16_384;
 
 /// Announces that the ignore rules themselves changed (a `.gitignore` touched,
 /// a `git init` flipping the policy). Carries only the affected project's root
