@@ -71,9 +71,9 @@ enum Event {
 struct Collector(Mutex<mpsc::Sender<Event>>);
 
 impl SessionEvents for Collector {
-    fn output(&self, _owner: &str, _id: &str, data: &str, _sequence: u64) {
+    fn output(&self, _owner: String, _id: &str, data: String, _sequence: u64) {
         if let Ok(sender) = self.0.lock() {
-            let _ = sender.send(Event::Output(data.to_string()));
+            let _ = sender.send(Event::Output(data));
         }
     }
 

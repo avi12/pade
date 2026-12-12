@@ -15,7 +15,7 @@ use crate::terminal::session::registry::SessionOwner;
 /// be tested) with no transport at all.
 pub(crate) trait SessionEvents: Send + Sync {
     /// One decoded chunk, already appended to the history at `sequence`.
-    fn output(&self, owner: &str, id: &str, data: &str, sequence: u64);
+    fn output(&self, owner: String, id: &str, data: String, sequence: u64);
     /// The session's output ended: its process exited (EOF or a read error).
     fn exited(&self, owner: &str, id: &str);
 }
@@ -306,7 +306,7 @@ pub(super) fn spawn_output_pump(
                     }
                     append_transcript(&buffers.transcript, &strip_ansi(&data));
                     let sequence = append_history(&buffers.history, &data);
-                    events.output(&owner.label(), &id, &data, sequence);
+                    events.output(owner.label(), &id, data, sequence);
                 }
                 // EOF (agent exited) or a read error - end the pump.
                 _ => break,

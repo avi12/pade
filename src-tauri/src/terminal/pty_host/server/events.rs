@@ -40,11 +40,11 @@ impl HostEvents {
 }
 
 impl SessionEvents for HostEvents {
-    fn output(&self, owner: &str, id: &str, data: &str, sequence: u64) {
+    fn output(&self, owner: String, id: &str, data: String, sequence: u64) {
         self.send(HostMessage::Output {
             id: id.to_string(),
-            owner: owner.to_string(),
-            data: data.to_string(),
+            owner,
+            data,
             sequence,
         });
     }
