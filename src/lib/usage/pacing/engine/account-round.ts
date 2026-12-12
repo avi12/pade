@@ -15,10 +15,10 @@
 //     the cheapest it has, and rests on the rhythm of what it keeps only once
 //     it is already there. A step goes back to its own window to take, with the
 //     session's keep share;
-//   * never every session at once: when each one left would rest, the lightest
-//     whose whole load the account can still afford keeps working (its subagents
-//     unheld, its spawns open), unless a session pacing leaves alone is running
-//     anyway. A session too heavy for the account's budget rests with the rest;
+//   * never every session at once: as many rest-due sessions as the account's budget
+//     pays for, lightest first, keep working (their subagents
+//     unheld, their spawns open); none when a session pacing leaves alone runs
+//     anyway, or when even the lightest costs more than what is left;
 //   * the running subagents of a session stepping its choice are held to the
 //     same share (lib/usage/pacing/engine/subagent-steps), written by the leader
 //     straight to the session's pacing control file, which the agent's hook
@@ -377,17 +377,19 @@ function paceSession({
   };
 }
 
-/** The session to leave running when this round would rest every session of the
- *  account at once: the lightest one due a rest whose whole load the account can
- *  still afford. None when something else keeps running anyway, or when even the
- *  lightest costs more than the account may spend - then it rests with the rest. */
-function sessionKeptRunning({
+/** The sessions to leave running when they would otherwise rest: what the
+ *  account may spend, less what the sessions still working spend at their keep
+ *  share, buys rest-due sessions lightest first, each at its whole load, while
+ *  one more still fits. Nothing is kept when a session pacing leaves alone runs
+ *  anyway, or when even the lightest costs more than what is left. */
+function sessionsKeptRunning({
   judged,
   hasExempt,
   budget
 }: {
   judged: readonly {
     session: SessionReport;
+    keep: number;
     paced: {
       isRestDue: boolean;
     };
@@ -395,22 +397,33 @@ function sessionKeptRunning({
   hasExempt: boolean;
   budget: number;
 }) {
-  const isSomethingRunning = hasExempt || judged.some(({ paced }) => !paced.isRestDue);
-  if (isSomethingRunning) {
-    return null;
+  const kept = new Set<string>();
+  if (hasExempt) {
+    return kept;
   }
 
-  let lightest: SessionReport | undefined;
-  for (const { session } of judged) {
-    const isLighter = lightest === undefined || totalLoad(session) < totalLoad(lightest);
-    const isAffordable = totalLoad(session) <= budget;
-    const isNewKeeper = isLighter && isAffordable;
-    if (isNewKeeper) {
-      lightest = session;
+  let remaining = budget;
+  for (const { session, keep, paced } of judged) {
+    if (!paced.isRestDue) {
+      remaining -= totalLoad(session) * keep;
     }
   }
 
-  return lightest?.id ?? null;
+  const dueLightestFirst = judged
+    .filter(({ paced }) => paced.isRestDue)
+    .toSorted((first, second) => totalLoad(first.session) - totalLoad(second.session));
+  for (const { session } of dueLightestFirst) {
+    const load = totalLoad(session);
+    const isAffordable = load <= remaining;
+    if (!isAffordable) {
+      break;
+    }
+
+    kept.add(session.id);
+    remaining -= load;
+  }
+
+  return kept;
 }
 
 /** An account over pace: every session may spend up to the same level, and each
@@ -450,7 +463,7 @@ function levelAccount({ shed, ...inputs }: AccountInputs & { shed: number }) {
     });
   }
 
-  const keptRunning = sessionKeptRunning({
+  const keptRunning = sessionsKeptRunning({
     judged: judgedSessions,
     hasExempt: sessions.length < inputs.sessions.length,
     budget: share * loadOfAll(sessions)
@@ -464,7 +477,7 @@ function levelAccount({ shed, ...inputs }: AccountInputs & { shed: number }) {
       ...paced.steps
     };
 
-    const isKept = session.id === keptRunning;
+    const isKept = keptRunning.has(session.id);
     if (paced.isClimbing && !isKept) {
       climb.push({
         sessionId: session.id,

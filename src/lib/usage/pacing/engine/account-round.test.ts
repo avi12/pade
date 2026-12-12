@@ -589,3 +589,38 @@ describe("planRound keeps one session running", () => {
     expect(climbing([lone])).toEqual(["only"]);
   });
 });
+
+describe("planRound keeps as many running as the budget pays for", () => {
+  function atFloor({ id, load }: { id: string; load: number }) {
+    return session({
+      id,
+      load,
+      overPace: over({ shed: 0.4 })
+    });
+  }
+
+  it("keeps two when two fit, lightest first", () => {
+    // 105 demanded, 63 to spend: 10 and 20 fit, a third at 35 would not.
+    const { plan } = round({
+      reports: oneWindow([
+        atFloor({
+           id: "a",
+           load: 10
+        }),
+        atFloor({
+           id: "b",
+           load: 20
+        }),
+        atFloor({
+           id: "c",
+           load: 35
+        }),
+        atFloor({
+           id: "d",
+           load: 40
+        })
+      ])
+    });
+    expect(plan.climb.map(climb => climb.sessionId)).toEqual(["c", "d"]);
+  });
+});

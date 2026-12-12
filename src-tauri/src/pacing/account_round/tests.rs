@@ -417,3 +417,18 @@ fn rests_every_session_when_even_the_lightest_costs_more_than_the_account_may_sp
     .climb;
     assert_eq!(climb.len(), 2);
 }
+
+#[test]
+fn keeps_as_many_running_as_the_budget_pays_for() {
+    // 105 demanded, 63 to spend: 10 and 20 fit, a third at 35 would not.
+    let climb = round(vec![
+        over_pace("a", 10.0, SHED),
+        over_pace("b", 20.0, SHED),
+        over_pace("c", 35.0, SHED),
+        over_pace("d", 40.0, SHED),
+    ])
+    .plan
+    .climb;
+    let climbing: Vec<&SessionId> = climb.iter().map(|each| &each.session_id).collect();
+    assert_eq!(climbing, vec![&SessionId::new("c"), &SessionId::new("d")]);
+}

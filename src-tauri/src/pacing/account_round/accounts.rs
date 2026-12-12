@@ -200,31 +200,45 @@ struct KeptRunningParams<'a, 'b> {
     budget: f64,
 }
 
-/// The session to leave running when this round would rest every session of the
-/// account at once: the lightest one due a rest whose whole load the account can
-/// still afford. None when something else keeps running anyway, or when even the
-/// lightest costs more than the account may spend.
-fn session_kept_running(parameters: KeptRunningParams<'_, '_>) -> Option<SessionId> {
+/// The sessions to leave running when they would otherwise rest: what the
+/// account may spend, less what the sessions still working spend at their keep
+/// share, buys rest-due sessions lightest first, each at its whole load, while
+/// one more still fits. Nothing is kept when a session pacing leaves alone runs
+/// anyway, or when even the lightest costs more than what is left.
+fn sessions_kept_running(parameters: KeptRunningParams<'_, '_>) -> HashSet<SessionId> {
     let KeptRunningParams {
         judged,
         has_exempt,
         budget,
     } = parameters;
-    let is_something_running = has_exempt || judged.iter().any(|(_, _, paced)| !paced.is_rest_due);
-    if is_something_running {
-        return None;
+    let mut kept = HashSet::new();
+    if has_exempt {
+        return kept;
     }
 
-    let mut lightest: Option<&SessionReport> = None;
-    for (session, _, _) in judged {
-        let load = total_load(session);
-        let is_lighter = lightest.is_none_or(|current| load < total_load(current));
-        if is_lighter && load.get() <= budget {
-            lightest = Some(session);
+    let mut remaining = budget;
+    for (session, keep, paced) in judged {
+        if !paced.is_rest_due {
+            remaining -= total_load(session).get() * keep.get();
         }
     }
 
-    lightest.map(|session| session.id.clone())
+    let mut due_lightest_first: Vec<(&SessionReport, Load)> = judged
+        .iter()
+        .filter(|(_, _, paced)| paced.is_rest_due)
+        .map(|(session, _, _)| (*session, total_load(session)))
+        .collect();
+    due_lightest_first.sort_by(|(_, first), (_, second)| first.get().total_cmp(&second.get()));
+    for (session, load) in due_lightest_first {
+        if load.get() > remaining {
+            break;
+        }
+
+        kept.insert(session.id.clone());
+        remaining -= load.get();
+    }
+
+    kept
 }
 
 /// An account over pace: every session may spend up to the same level, and each
@@ -253,14 +267,14 @@ fn level_account(inputs: AccountInputs<'_>, shed: Fraction) -> AccountPlan {
         paced_sessions.push((session, keep, paced));
     }
 
-    let kept_running = session_kept_running(KeptRunningParams {
+    let kept_running = sessions_kept_running(KeptRunningParams {
         judged: &paced_sessions,
         has_exempt: !exempt.is_empty(),
         budget: share.keep.get() * loads.iter().copied().sum::<Load>().get(),
     });
     for (session, keep, paced) in paced_sessions {
         plan.steps.extend(paced.steps);
-        let is_kept = kept_running.as_ref() == Some(&session.id);
+        let is_kept = kept_running.contains(&session.id);
         if paced.is_climbing && !is_kept {
             plan.climb.push(Climb {
                 session_id: session.id.clone(),
