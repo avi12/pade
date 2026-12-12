@@ -551,12 +551,12 @@ describe("planRound keeps one session running", () => {
         atFloor({
            id: "light",
            load: 10,
-           shed: 0.5 
+           shed: 0.5
         }),
         atFloor({
            id: "heavy",
            load: 30,
-           shed: 0.5 
+           shed: 0.5
         })
       ])
     ).toEqual(["heavy"]);
@@ -569,22 +569,23 @@ describe("planRound keeps one session running", () => {
         atFloor({
            id: "a",
            load: 30,
-           shed: 0.9 
+           shed: 0.9
         }),
         atFloor({
            id: "b",
            load: 30,
-           shed: 0.9 
+           shed: 0.9
         })
       ])
     ).toEqual(["a", "b"]);
   });
 
   it("rests a lone session that is over budget", () => {
-    expect(climbing([atFloor({
-       id: "only",
-       load: 10,
-       shed: 0.5 
-    })])).toEqual(["only"]);
+    const lone = atFloor({
+      id: "only",
+      load: 10,
+      shed: 0.5
+    });
+    expect(climbing([lone])).toEqual(["only"]);
   });
 });
