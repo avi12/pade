@@ -107,10 +107,22 @@ impl NestedRules {
             let file = self.root.join(&folder).join(GITIGNORE_FILE_NAME);
             Arc::new(std::fs::read_to_string(file).map_or_default(|content| Rules::parse(&content)))
         };
+        let known = self
+            .by_folder
+            .lock()
+            .ok()
+            .and_then(|by_folder| by_folder.get(&folder).map(Arc::clone));
+        if let Some(rules) = known {
+            return rules;
+        }
+        // The file read runs outside the lock, so a slow disk never stalls the
+        // other watcher threads asking about their own folders; the first
+        // insert wins when two threads race to read the same folder.
+        let rules = read();
         let Ok(mut by_folder) = self.by_folder.lock() else {
-            return read();
+            return rules;
         };
-        Arc::clone(by_folder.entry(folder.clone()).or_insert_with(read))
+        Arc::clone(by_folder.entry(folder).or_insert(rules))
     }
 }
 
