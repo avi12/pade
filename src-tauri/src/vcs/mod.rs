@@ -174,7 +174,14 @@ fn collect_submodule_indexes(
 /// several windows at once, so the process working directory belongs to no one
 /// window and must never decide which repository a request reads or mutates.
 fn run_git(cwd: &str, arguments: &[&str]) -> Result<String, String> {
-    run_git_bytes(cwd, arguments).map(|stdout| String::from_utf8_lossy(&stdout).to_string())
+    run_git_bytes(cwd, arguments).map(into_text)
+}
+
+/// Git's stdout as text, taking the buffer over when it is valid UTF-8 (the
+/// usual case) instead of copying it.
+fn into_text(stdout: Vec<u8>) -> String {
+    String::from_utf8(stdout)
+        .unwrap_or_else(|invalid| String::from_utf8_lossy(invalid.as_bytes()).into_owned())
 }
 
 /// The hardened `git <arguments>` [`run_git`] and its siblings spawn in `cwd`.
@@ -258,7 +265,15 @@ impl StatusKind {
 
 #[cfg(test)]
 mod tests {
-    use crate::vcs::{head_file_text, run_git, tracked_set_indexes, NumstatRow, StatusKind};
+    use crate::vcs::{
+        head_file_text, into_text, run_git, tracked_set_indexes, NumstatRow, StatusKind,
+    };
+
+    #[test]
+    fn git_text_keeps_valid_utf8_and_replaces_invalid_bytes() {
+        assert_eq!(into_text("café".as_bytes().to_vec()), "café");
+        assert_eq!(into_text(vec![b'a', 0xFF, b'b']), "a\u{FFFD}b");
+    }
 
     #[test]
     fn a_projects_tracked_set_includes_its_submodules_indexes() {
