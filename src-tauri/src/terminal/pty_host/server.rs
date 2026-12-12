@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use tokio::io::{AsyncRead, AsyncWrite, BufReader};
+use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::sync::{mpsc, Notify};
 
 use crate::terminal::session::output::SessionEvents;
@@ -26,10 +26,14 @@ use crate::terminal::pty_host::discovery::{
     HostPaths, HostState,
 };
 use crate::terminal::pty_host::protocol::{
-    is_same_token, read_frame, write_frame, Greeting, HostMessage, Opening, RequestFrame,
-    PROTOCOL_VERSION,
+    append_frame, is_same_token, read_frame, write_frame, Greeting, HostMessage, Opening,
+    RequestFrame, PROTOCOL_VERSION,
 };
 use crate::terminal::pty_host::transport::{self, Listener, ServerStream};
+
+/// Most bytes one write to the app carries: output arriving in a burst shares a
+/// write (and its flush), a long backlog still goes out in bounded pieces.
+const OUTBOUND_BATCH_BYTES: usize = 64 * 1024;
 
 /// How long a fresh connection has to say who it is.
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
@@ -316,11 +320,7 @@ where
     let (outbound, mut outbound_queue) = mpsc::channel::<HostMessage>(OUTBOUND_CAPACITY);
     host.events.attach(outbound.clone());
     let writing = tokio::spawn(async move {
-        while let Some(message) = outbound_queue.recv().await {
-            if write_frame(&mut writer, &message).await.is_err() {
-                break;
-            }
-        }
+        forward_outbound(&mut outbound_queue, &mut writer).await;
     });
 
     let (ordered, ordered_queue) = mpsc::channel::<RequestFrame>(ORDERED_CAPACITY);
@@ -360,6 +360,34 @@ where
             .write(&format!("the request worker failed: {error}"));
     }
     writing.abort();
+}
+
+/// Send the queued messages to the app in order. Whatever is already waiting
+/// when a message arrives rides in the same write, so a burst of output chunks
+/// costs one write and one flush instead of one pair each.
+async fn forward_outbound<W>(queue: &mut mpsc::Receiver<HostMessage>, writer: &mut W)
+where
+    W: AsyncWrite + Unpin,
+{
+    let mut batch = Vec::new();
+    while let Some(first) = queue.recv().await {
+        batch.clear();
+        let mut next = Some(first);
+        while let Some(message) = next {
+            if append_frame(&mut batch, &message).is_err() {
+                return;
+            }
+            let is_batch_full = batch.len() >= OUTBOUND_BATCH_BYTES;
+            next = if is_batch_full {
+                None
+            } else {
+                queue.try_recv().ok()
+            };
+        }
+        if writer.write_all(&batch).await.is_err() || writer.flush().await.is_err() {
+            return;
+        }
+    }
 }
 
 #[cfg(test)]

@@ -224,10 +224,21 @@ where
     W: AsyncWrite + Unpin,
     T: Serialize,
 {
-    let mut line = serde_json::to_vec(message)?;
-    line.push(FRAME_END);
+    let mut line = Vec::new();
+    append_frame(&mut line, message)?;
     writer.write_all(&line).await?;
     writer.flush().await?;
+    Ok(())
+}
+
+/// Append one message, line end included, to `line` - the bytes `write_frame`
+/// sends - so several can share one write.
+pub(crate) fn append_frame<T: Serialize>(
+    line: &mut Vec<u8>,
+    message: &T,
+) -> Result<(), FrameError> {
+    serde_json::to_writer(&mut *line, message)?;
+    line.push(FRAME_END);
     Ok(())
 }
 
@@ -434,6 +445,23 @@ mod tests {
             assert_eq!(first, Some(Greeting::Busy));
             assert_eq!(second, Some(Greeting::Retired));
             assert_eq!(end, None);
+        });
+    }
+
+    #[test]
+    fn appended_frames_are_the_bytes_write_frame_sends() {
+        runtime().block_on(async {
+            let mut sent = Vec::new();
+            write_frame(&mut sent, &Greeting::Busy)
+                .await
+                .expect("written");
+            write_frame(&mut sent, &Greeting::Retired)
+                .await
+                .expect("written");
+            let mut appended = Vec::new();
+            append_frame(&mut appended, &Greeting::Busy).expect("appended");
+            append_frame(&mut appended, &Greeting::Retired).expect("appended");
+            assert_eq!(appended, sent);
         });
     }
 

@@ -1,7 +1,8 @@
-use crate::terminal::pty_host::protocol::{Outcome, Request};
+use crate::terminal::pty_host::protocol::{HostMessage, Outcome, Request};
 use crate::terminal::pty_host::server::dispatch::outcome_of;
 use crate::terminal::pty_host::server::*;
 use crate::terminal::session::registry::SessionError;
+use tokio::io::AsyncWrite;
 
 const POLL_MILLISECONDS: u64 = 20;
 const SERVE_TIMEOUT_SECONDS: u64 = 10;
@@ -166,4 +167,80 @@ fn one_app_attaches_at_a_time() {
     assert!(host.is_attached(), "only the attached connection detaches");
     host.detach(1);
     assert!(host.try_attach(2));
+}
+
+/// Counts how often a write and a flush reach it, keeping the bytes.
+#[derive(Default)]
+struct CountingWriter {
+    bytes: Vec<u8>,
+    writes: usize,
+    flushes: usize,
+}
+
+impl AsyncWrite for CountingWriter {
+    fn poll_write(
+        mut self: std::pin::Pin<&mut Self>,
+        _context: &mut std::task::Context<'_>,
+        buffer: &[u8],
+    ) -> std::task::Poll<std::io::Result<usize>> {
+        self.writes += 1;
+        self.bytes.extend_from_slice(buffer);
+        std::task::Poll::Ready(Ok(buffer.len()))
+    }
+
+    fn poll_flush(
+        mut self: std::pin::Pin<&mut Self>,
+        _context: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<std::io::Result<()>> {
+        self.flushes += 1;
+        std::task::Poll::Ready(Ok(()))
+    }
+
+    fn poll_shutdown(
+        self: std::pin::Pin<&mut Self>,
+        _context: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<std::io::Result<()>> {
+        std::task::Poll::Ready(Ok(()))
+    }
+}
+
+#[test]
+fn a_burst_of_output_shares_one_write_and_keeps_its_order() {
+    tokio::runtime::Builder::new_current_thread()
+        .build()
+        .expect("runtime")
+        .block_on(burst_shares_one_write());
+}
+
+async fn burst_shares_one_write() {
+    const CHUNKS: u64 = 50;
+    let (sender, mut queue) = mpsc::channel(usize::try_from(CHUNKS).expect("fits"));
+    for sequence in 1..=CHUNKS {
+        let output = HostMessage::Output {
+            id: "s".into(),
+            owner: "main".into(),
+            data: format!("chunk {sequence} \u{e9}"),
+            sequence,
+        };
+        sender.send(output).await.expect("queued");
+    }
+    drop(sender);
+    let mut writer = CountingWriter::default();
+    forward_outbound(&mut queue, &mut writer).await;
+    assert_eq!((writer.writes, writer.flushes), (1, 1));
+    let mut reader = BufReader::new(writer.bytes.as_slice());
+    let mut buffer = Vec::new();
+    for expected in 1..=CHUNKS {
+        let message = read_frame::<_, HostMessage>(&mut reader, &mut buffer)
+            .await
+            .expect("read")
+            .expect("a frame");
+        let HostMessage::Output { sequence, data, .. } = message else {
+            panic!("not output");
+        };
+        assert_eq!(
+            (sequence, data),
+            (expected, format!("chunk {expected} \u{e9}"))
+        );
+    }
 }
