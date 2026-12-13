@@ -37,6 +37,14 @@
       now: Date.now()
     })
   );
+  const upcomingHint = $derived.by(() => {
+    const isEventKnown = status.state === CalendarState.enum.connected && status.nextAddress !== null;
+    if (isEventKnown) {
+      return "Open it in Google Calendar";
+    }
+
+    return "Opens the day. Disconnect and connect again to open the event itself";
+  });
   const canSync = $derived(sync !== null && !sync.isSyncing);
   const synced = $derived(
     syncLine({
@@ -139,7 +147,7 @@
   {#if upcomingAddress}
     <a
       class="note upcoming"
-      data-tooltip="Open it in Google Calendar"
+      data-tooltip={upcomingHint}
       href={upcomingAddress}
       onclick={async e => {
         e.preventDefault();
@@ -183,6 +191,10 @@
   }
 
   .upcoming {
+    /* A box hugging its text, so the tooltip centers under the link rather than
+       under the union of an inline link's wrapped lines */
+    display: block;
+    inline-size: fit-content;
     color: var(--primary);
     text-decoration: underline;
     overflow-wrap: anywhere;
