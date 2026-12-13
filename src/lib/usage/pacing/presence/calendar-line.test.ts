@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { CalendarProblem, CalendarState, CalendarStatus } from "@/lib/types/calendar";
 import {
   calendarLine,
+  calendarProfileOf,
   isCalendarConnectable,
   isCalendarConnected,
   syncLine
@@ -21,6 +22,7 @@ function connected(next: Extract<CalendarStatus, { state: typeof CalendarState.e
   return {
     state: CalendarState.enum.connected,
     next,
+    profile: null,
     sync: IDLE_SYNC
   } satisfies CalendarStatus;
 }
@@ -98,5 +100,27 @@ describe("calendarLine", () => {
     expect(isCalendarConnectable(offline)).toBe(false);
     expect(isCalendarConnected(offline)).toBe(true);
     expect(isCalendarConnected({ state: CalendarState.enum.connecting })).toBe(false);
+  });
+});
+
+describe("calendarProfileOf", () => {
+  it("answers who is connected, and nobody otherwise", () => {
+    const profile = {
+      name: "Ada Lovelace",
+      picture: null
+    };
+
+    const withProfile = {
+      ...connected(null),
+      profile
+    };
+
+    expect(calendarProfileOf(withProfile)).toEqual(profile);
+    expect(calendarProfileOf(connected(null))).toBeNull();
+    const disconnected = {
+      state: CalendarState.enum.disconnected
+    } satisfies CalendarStatus;
+
+    expect(calendarProfileOf(disconnected)).toBeNull();
   });
 });

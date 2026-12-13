@@ -7,6 +7,7 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use crate::calendar::client::{client_of_this_user, MissingKeys};
 use crate::calendar::connection::{Calendar, Connection};
+use crate::calendar::profile::Profile;
 use crate::calendar::schedule::Schedule;
 use crate::calendar::web::CalendarProblem;
 use crate::presence::busy::BusyInterval;
@@ -58,6 +59,8 @@ pub(crate) enum CalendarStatus {
     Connected {
         /// The busy stretch under way, else the next one.
         next: Option<BusyInterval>,
+        /// Who is connected, `None` until read or when it can't be.
+        profile: Option<Profile>,
         sync: SyncView,
     },
     Unavailable {
@@ -69,10 +72,14 @@ pub(crate) enum CalendarStatus {
 /// While there is nothing read the `.env` is looked at afresh, so call this off
 /// the main thread and the async workers.
 pub(super) fn current_status(app: &AppHandle) -> CalendarStatus {
-    let (connection, sync) = {
+    let (connection, sync, profile) = {
         let calendar = app.state::<Calendar>();
         let state = calendar.state();
-        (state.connection, SyncView::from(&state.schedule))
+        (
+            state.connection,
+            SyncView::from(&state.schedule),
+            state.profile.clone(),
+        )
     };
     let unconfigured = |is_connected| {
         client_of_this_user()
@@ -89,6 +96,7 @@ pub(super) fn current_status(app: &AppHandle) -> CalendarStatus {
         Connection::Reading => CalendarStatus::Reading { sync },
         Connection::Connected => CalendarStatus::Connected {
             next: app.state::<Presence>().upcoming_busy(),
+            profile,
             sync,
         },
         Connection::Failing(problem) => CalendarStatus::Unavailable { problem, sync },

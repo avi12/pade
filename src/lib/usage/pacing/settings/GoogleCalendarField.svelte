@@ -5,6 +5,7 @@
   import type { CalendarStatus } from "@/lib/types/calendar";
   import {
     calendarLine,
+    calendarProfileOf,
     calendarSyncOf,
     CONNECT_NOTES,
     DISCONNECT_NOTES,
@@ -27,6 +28,7 @@
   let note = $state("");
   const isConnecting = $derived(status.state === CalendarState.enum.connecting);
   const sync = $derived(calendarSyncOf(status));
+  const profile = $derived(calendarProfileOf(status));
   const canSync = $derived(sync !== null && !sync.isSyncing);
   const synced = $derived(
     syncLine({
@@ -118,6 +120,14 @@
       {/if}
     </span>
   </div>
+  {#if profile}
+    <span class="account">
+      {#if profile.picture}
+        <img class="avatar" alt="" src={profile.picture} />
+      {/if}
+      <span class="account-name">{profile.name}</span>
+    </span>
+  {/if}
   <output class="note">
     {calendarLine({
       status,
@@ -134,6 +144,24 @@
 </div>
 
 <style>
+  .account {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .avatar {
+    object-fit: cover;
+    block-size: 1.5rem;
+    inline-size: 1.5rem;
+    border-radius: 50%;
+  }
+
+  .account-name {
+    color: var(--on-surface);
+    font-size: 0.75rem;
+  }
+
   .actions {
     display: flex;
     gap: 6px;

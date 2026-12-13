@@ -11,6 +11,8 @@ use crate::calendar::secret::{AccessToken, Expose};
 use crate::util::percent_encode;
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+/// A profile picture is a few kilobytes; anything past this is not one.
+const MAX_IMAGE_BYTES: u64 = 256 * 1024;
 const CONTENT_TYPE_HEADER: &str = "Content-Type";
 const AUTHORIZATION_HEADER: &str = "Authorization";
 const JSON_CONTENT_TYPE: &str = "application/json";
@@ -86,6 +88,11 @@ pub(super) trait Web {
 
     fn post_json(&self, url: &str, bearer: &AccessToken, json: &Json)
         -> Result<Reply, Unreachable>;
+
+    fn get_json(&self, url: &str, bearer: &AccessToken) -> Result<Reply, Unreachable>;
+
+    /// The bytes of a small public image; `None` when it is missing or too big.
+    fn get_image(&self, url: &str) -> Option<Vec<u8>>;
 }
 
 /// The real thing, over the HTTP client the app already uses.
@@ -134,6 +141,28 @@ impl Web for Https {
             .header(AUTHORIZATION_HEADER, format!("Bearer {}", bearer.expose()))
             .header(CONTENT_TYPE_HEADER, JSON_CONTENT_TYPE);
         read(request.send(json.expose()))
+    }
+
+    fn get_json(&self, url: &str, bearer: &AccessToken) -> Result<Reply, Unreachable> {
+        let request = self
+            .0
+            .get(url)
+            .header(AUTHORIZATION_HEADER, format!("Bearer {}", bearer.expose()));
+        read(request.call())
+    }
+
+    fn get_image(&self, url: &str) -> Option<Vec<u8>> {
+        let mut response = self.0.get(url).call().ok()?;
+        if !SUCCESS_STATUSES.contains(&response.status().as_u16()) {
+            return None;
+        }
+
+        response
+            .body_mut()
+            .with_config()
+            .limit(MAX_IMAGE_BYTES)
+            .read_to_vec()
+            .ok()
     }
 }
 

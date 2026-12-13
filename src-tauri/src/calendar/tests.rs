@@ -12,6 +12,7 @@ use crate::calendar::free_busy::read_busy;
 use crate::calendar::grant::Grant;
 use crate::calendar::loopback::{Loopback, WaitError};
 use crate::calendar::oauth::{exchange_code, revoke, Attempt};
+use crate::calendar::profile::{read_profile, Profile};
 use crate::calendar::redirect::RedirectUri;
 use crate::calendar::schedule::keeps_busy_times;
 use crate::calendar::secret::{
@@ -41,6 +42,8 @@ const EXCHANGED: &str = r#"{"access_token":"an-access-token","refresh_token":"a-
 struct Fake {
     replies: RefCell<VecDeque<Result<Reply, Unreachable>>>,
     asked: RefCell<Vec<String>>,
+    /// What the picture address answers with.
+    image: RefCell<Option<Vec<u8>>>,
 }
 
 impl Fake {
@@ -82,6 +85,15 @@ impl Web for Fake {
         json: &Json,
     ) -> Result<Reply, Unreachable> {
         self.next(format!("{url} {} {}", bearer.expose(), json.expose()))
+    }
+
+    fn get_json(&self, url: &str, bearer: &AccessToken) -> Result<Reply, Unreachable> {
+        self.next(format!("{url} {}", bearer.expose()))
+    }
+
+    fn get_image(&self, url: &str) -> Option<Vec<u8>> {
+        self.asked.borrow_mut().push(url.to_owned());
+        self.image.borrow().clone()
     }
 }
 
@@ -127,14 +139,16 @@ fn the_code_is_exchanged_with_its_verifier_for_a_refresh_token() {
 }
 
 #[test]
-fn the_sign_in_address_asks_for_busy_times_with_a_hashed_challenge() {
+fn the_sign_in_address_asks_for_busy_times_and_the_profile_with_a_hashed_challenge() {
     let attempt = Attempt::new().expect("an attempt");
     let url = attempt
         .authorization_url(&client(), &RedirectUri::on_port(PORT))
         .expect("an address");
     assert!(url.starts_with("https://accounts.google.com/o/oauth2/v2/auth?client_id=an-id&"));
     assert!(url.contains("redirect_uri=http%3A%2F%2F127.0.0.1%3A5000"));
-    assert!(url.contains("scope=https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fcalendar.freebusy&"));
+    assert!(url.contains(
+        "scope=openid%20profile%20https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fcalendar.freebusy&"
+    ));
     assert!(url.contains("code_challenge_method=S256"));
     assert!(url.ends_with(&format!("state={}", attempt.state.expose())));
     let another = Attempt::new().expect("an attempt");
@@ -270,4 +284,43 @@ fn the_wait_ends_when_declined_cancelled_or_out_of_time() {
     assert_eq!(cancelled.err(), Some(WaitError::Cancelled));
     let timed_out = loopback.wait_for_code(&ours(), Duration::ZERO, &running);
     assert_eq!(timed_out.err(), Some(WaitError::TimedOut));
+}
+
+const USER_INFO: &str =
+    r#"{"name":"Ada Lovelace","picture":"https://lh3.googleusercontent.com/a/ada=s96-c"}"#;
+const JPEG_BYTES: [u8; 5] = [0xFF, 0xD8, 0xFF, 0xE0, 0x00];
+
+#[test]
+fn the_profile_is_the_full_name_and_the_picture_as_a_data_address() {
+    let web = Fake::answering(&[(SUCCESS, TOKEN), (SUCCESS, USER_INFO)]);
+    *web.image.borrow_mut() = Some(JPEG_BYTES.to_vec());
+    let profile = read_profile(&web, &client(), &grant()).expect("a profile");
+
+    assert_eq!(
+        profile,
+        Profile {
+            name: String::from("Ada Lovelace"),
+            picture: Some(String::from("data:image/jpeg;base64,/9j/4AA=")),
+        }
+    );
+    assert!(web
+        .asked()
+        .contains("https://openidconnect.googleapis.com/v1/userinfo an-access-token"));
+}
+
+#[test]
+fn a_picture_that_is_no_image_leaves_the_name_alone() {
+    let web = Fake::answering(&[(SUCCESS, TOKEN), (SUCCESS, USER_INFO)]);
+    *web.image.borrow_mut() = Some(b"<html>".to_vec());
+    let profile = read_profile(&web, &client(), &grant()).expect("a profile");
+
+    assert_eq!(profile.picture, None);
+    assert_eq!(profile.name, "Ada Lovelace");
+}
+
+#[test]
+fn a_grant_without_the_profile_scope_has_no_profile() {
+    let web = Fake::answering(&[(SUCCESS, TOKEN), (FORBIDDEN, "{}")]);
+
+    assert_eq!(read_profile(&web, &client(), &grant()), None);
 }

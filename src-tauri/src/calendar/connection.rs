@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use tokio::sync::Notify;
 
 use crate::calendar::grant::GrantStore;
+use crate::calendar::profile::Profile;
 use crate::calendar::schedule::Schedule;
 use crate::calendar::web::CalendarProblem;
 
@@ -47,6 +48,11 @@ pub(super) struct State {
     /// Raised by every connect and disconnect, so a read that started before
     /// one is dropped.
     generation: u64,
+    /// Who is connected, once read.
+    pub(super) profile: Option<Profile>,
+    /// Whether the profile was asked for since this connection began, so a
+    /// grant that cannot read it is not asked again on every sync.
+    pub(super) is_profile_asked: bool,
     /// Set while a sign-in waits; setting its flag cancels it.
     sign_in: Option<Arc<AtomicBool>>,
 }
@@ -93,6 +99,8 @@ impl State {
     pub(super) fn change_to(&mut self, connection: Connection) {
         self.connection = connection;
         self.generation = self.generation.saturating_add(1);
+        self.profile = None;
+        self.is_profile_asked = false;
         self.schedule.restart();
     }
 }
@@ -114,6 +122,8 @@ impl Calendar {
                 connection,
                 schedule: Schedule::default(),
                 generation: 0,
+                profile: None,
+                is_profile_asked: false,
                 sign_in: None,
             }),
             files: Mutex::new(()),

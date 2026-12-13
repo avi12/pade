@@ -4,7 +4,7 @@
 //! One concern each: `client` reads the user's OAuth client from their `.env`,
 //! `secret` types every id and token, `web` is the HTTP seam, `oauth` and
 //! `redirect` the sign-in's requests and answer, `loopback` and `sign_in` its
-//! flow, `grant` the sealed refresh token, `free_busy` the busy times,
+//! flow, `grant` the sealed refresh token, `free_busy` the busy times, `profile` who is connected,
 //! `schedule` when to read, `sync` the task that does, `connection` the state in
 //! memory, `account` connect and disconnect, `status` what windows are told and
 //! `commands` what they ask. Nothing here logs a token, a code or a secret.
@@ -17,6 +17,7 @@ mod free_busy;
 mod grant;
 mod loopback;
 mod oauth;
+mod profile;
 mod redirect;
 mod schedule;
 mod secret;

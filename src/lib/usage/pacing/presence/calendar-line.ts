@@ -41,6 +41,11 @@ export const DISCONNECT_NOTES: Record<CalendarDisconnectOutcome, string> = {
   [CalendarDisconnectOutcome.enum.notDeleted]: "Couldn't delete the connection"
 };
 
+/** Who is connected, or null while unknown or without a connection. */
+export function calendarProfileOf(status: CalendarStatus) {
+  return status.state === CalendarState.enum.connected ? status.profile : null;
+}
+
 /** The connection's syncing, or null without one. */
 export function calendarSyncOf(status: CalendarStatus) {
   return "sync" in status ? status.sync : null;

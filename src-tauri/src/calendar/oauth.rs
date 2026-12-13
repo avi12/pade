@@ -21,11 +21,21 @@ const AUTHORIZATION_URL: &str = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
 const REVOKE_URL: &str = "https://oauth2.googleapis.com/revoke";
 
-#[derive(Serialize)]
-enum Scope {
-    /// Busy times only: no titles, guests or details can be read with it.
-    #[serde(rename = "https://www.googleapis.com/auth/calendar.freebusy")]
-    FreeBusy,
+/// Busy times only: no titles, guests or details can be read with it.
+const FREE_BUSY_SCOPE: &str = "https://www.googleapis.com/auth/calendar.freebusy";
+/// With `PROFILE_SCOPE`, the account's name and picture.
+const IDENTITY_SCOPE: &str = "openid";
+const PROFILE_SCOPE: &str = "profile";
+
+/// What a sign-in asks for, as the space-separated list the address carries.
+struct Scopes;
+
+impl Serialize for Scopes {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_str(&format_args!(
+            "{IDENTITY_SCOPE} {PROFILE_SCOPE} {FREE_BUSY_SCOPE}"
+        ))
+    }
 }
 
 #[derive(Serialize)]
@@ -63,7 +73,7 @@ struct AuthorizationQuery<'attempt> {
     client_id: &'attempt ClientId,
     redirect_uri: &'attempt RedirectUri,
     response_type: ResponseType,
-    scope: Scope,
+    scope: Scopes,
     code_challenge: CodeChallenge,
     code_challenge_method: ChallengeMethod,
     state: &'attempt SignInState,
@@ -133,7 +143,7 @@ impl Attempt {
             client_id: &client.client_id,
             redirect_uri,
             response_type: ResponseType::Code,
-            scope: Scope::FreeBusy,
+            scope: Scopes,
             code_challenge: CodeChallenge::from(&self.verifier),
             code_challenge_method: ChallengeMethod::S256,
             state: &self.state,

@@ -47,6 +47,12 @@ const BusyStretch = z.object({
   end: z.number().int().nonnegative()
 });
 
+/** The connected Google account: its full name and picture as a data address. */
+const CalendarProfile = z.object({
+  name: z.string().min(1),
+  picture: z.string().startsWith("data:image/").nullable()
+});
+
 const EpochMilliseconds = z.number().int().nonnegative();
 
 /** How the syncing stands. */
@@ -81,6 +87,8 @@ export const CalendarStatus = z.discriminatedUnion("state", [
     state: z.literal(CalendarState.enum.connected),
     /** The busy stretch under way, else the next one. */
     next: BusyStretch.nullable(),
+    /** Null until read, or when this connection predates the profile permission. */
+    profile: CalendarProfile.nullable(),
     sync: CalendarSync
   }),
   z.object({
