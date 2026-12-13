@@ -1,6 +1,6 @@
 [package]
 name = "pade"
-version = "0.35.6"
+version = "0.36.0"
 description = "PADE -Power ADE (Agentic Development Environment)"
 authors = ["Avi"]
 edition = "2021"
