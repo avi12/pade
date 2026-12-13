@@ -4,6 +4,7 @@
   import { CalendarState } from "@/lib/types/calendar";
   import type { CalendarStatus } from "@/lib/types/calendar";
   import {
+    calendarDayAddress,
     calendarLine,
     calendarProfileOf,
     calendarSyncOf,
@@ -12,8 +13,10 @@
     isCalendarConnectable,
     isCalendarConnected,
     SYNC_NOTES,
-    syncLine
+    syncLine,
+    upcomingBusyOf
   } from "@/lib/usage/pacing/presence/calendar-line";
+  import { openLink } from "@/lib/dashboard/open-link";
   import { onDestroy, onMount } from "svelte";
 
   // The optional Google Calendar connection under the away switch: connect with
@@ -29,6 +32,12 @@
   const isConnecting = $derived(status.state === CalendarState.enum.connecting);
   const sync = $derived(calendarSyncOf(status));
   const profile = $derived(calendarProfileOf(status));
+  const upcoming = $derived(
+    upcomingBusyOf({
+      status,
+      now: Date.now()
+    })
+  );
   const canSync = $derived(sync !== null && !sync.isSyncing);
   const synced = $derived(
     syncLine({
@@ -128,12 +137,26 @@
       <span class="account-name">{profile.name}</span>
     </span>
   {/if}
-  <output class="note">
-    {calendarLine({
-      status,
-      now: Date.now()
-    })}
-  </output>
+  {#if upcoming}
+    <button
+      class="note upcoming"
+      data-tooltip="Open this day in Google Calendar"
+      onclick={async () => await openLink(calendarDayAddress({ stretch: upcoming, now: Date.now() }))}
+      type="button"
+    >
+      {calendarLine({
+        status,
+        now: Date.now()
+      })}
+    </button>
+  {:else}
+    <output class="note">
+      {calendarLine({
+        status,
+        now: Date.now()
+      })}
+    </output>
+  {/if}
   {#if synced}
     <output class="note">{synced}</output>
   {/if}
@@ -155,6 +178,16 @@
     block-size: 1.5rem;
     inline-size: 1.5rem;
     border-radius: 50%;
+  }
+
+  .upcoming {
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--primary);
+    text-align: start;
+    text-decoration: underline;
+    cursor: pointer;
   }
 
   .account-name {

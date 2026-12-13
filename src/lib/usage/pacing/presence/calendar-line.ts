@@ -18,6 +18,7 @@ const PROBLEM_LINES: Record<CalendarProblem, string> = {
   [CalendarProblem.enum.failed]: "Google didn't answer properly, so only Windows counts for now"
 };
 
+const CALENDAR_DAY_URL = "https://calendar.google.com/calendar/u/0/r/day";
 const LIST = new Intl.ListFormat("en");
 
 /** What a connect adds to the card; empty when the status line says it all. */
@@ -90,6 +91,24 @@ export const SYNC_NOTES: Record<CalendarSyncRequest, string> = {
   [CalendarSyncRequest.enum.notConnected]: "There is no connection to sync"
 };
 
+/** The busy stretch under way or coming up, or null when nothing is ahead. */
+export function upcomingBusyOf({ status, now }: { status: CalendarStatus; now: number }) {
+  if (status.state !== CalendarState.enum.connected) {
+    return null;
+  }
+
+  const { next } = status;
+  const isNothingAhead = next === null || next.end <= now;
+  return isNothingAhead ? null : next;
+}
+
+/** Google Calendar's day view of the stretch, which shows the event itself. The
+ *  busy times carry no event to link to, so the day is the closest address. */
+export function calendarDayAddress({ stretch, now }: { stretch: { start: number }; now: number }) {
+  const day = new Date(Math.max(stretch.start, now));
+  return `${CALENDAR_DAY_URL}/${day.getFullYear()}/${day.getMonth() + 1}/${day.getDate()}`;
+}
+
 export function calendarLine({ status, now }: { status: CalendarStatus; now: number }) {
   if (status.state === CalendarState.enum.disconnected) {
     return "Not connected";
@@ -111,9 +130,11 @@ export function calendarLine({ status, now }: { status: CalendarStatus; now: num
     return PROBLEM_LINES[status.problem];
   }
 
-  const { next } = status;
-  const isNothingAhead = next === null || next.end <= now;
-  if (isNothingAhead) {
+  const next = upcomingBusyOf({
+    status,
+    now
+  });
+  if (next === null) {
     return "Connected - nothing coming up";
   }
 

@@ -2,11 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import { CalendarProblem, CalendarState, CalendarStatus } from "@/lib/types/calendar";
 import {
+  calendarDayAddress,
   calendarLine,
   calendarProfileOf,
   isCalendarConnectable,
   isCalendarConnected,
-  syncLine
+  syncLine,
+  upcomingBusyOf
 } from "@/lib/usage/pacing/presence/calendar-line";
 
 const NOW = new Date(2026, 11, 5, 12, 0, 0, 0).getTime();
@@ -122,5 +124,39 @@ describe("calendarProfileOf", () => {
     } satisfies CalendarStatus;
 
     expect(calendarProfileOf(disconnected)).toBeNull();
+  });
+});
+
+describe("upcomingBusyOf and calendarDayAddress", () => {
+  it("finds the stretch ahead and addresses its day, today when it is under way", () => {
+    const ahead = {
+      start: NOW + 3_600_000,
+      end: NOW + 7_200_000
+    };
+    const underWay = {
+      start: NOW - 3_600_000,
+      end: NOW + 3_600_000
+    };
+    const day = new Date(NOW);
+    const today = `/${day.getFullYear()}/${day.getMonth() + 1}/${day.getDate()}`;
+
+    expect(
+      upcomingBusyOf({
+        status: connected(ahead),
+        now: NOW
+      })
+    ).toEqual(ahead);
+    expect(
+      upcomingBusyOf({
+        status: connected(null),
+        now: NOW
+      })
+    ).toBeNull();
+    expect(
+      calendarDayAddress({
+        stretch: underWay,
+        now: NOW
+      })
+    ).toBe(`https://calendar.google.com/calendar/u/0/r/day${today}`);
   });
 });
