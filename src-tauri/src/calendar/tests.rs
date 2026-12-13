@@ -341,6 +341,7 @@ fn a_grant_without_the_profile_scope_has_no_profile() {
 }
 
 const EVENTS: &str = r#"{"items":[
+    {"htmlLink":"https://www.google.com/calendar/event?eid=all-day"},
     {"htmlLink":"https://www.google.com/calendar/event?eid=other","start":{"dateTime":"2026-12-05T12:30:00Z"}},
     {"htmlLink":"https://www.google.com/calendar/event?eid=this","start":{"dateTime":"2026-12-05T13:00:00Z"}}]}"#;
 

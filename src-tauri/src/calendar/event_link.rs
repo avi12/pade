@@ -62,11 +62,13 @@ struct Events {
 #[serde(rename_all = "camelCase")]
 struct Event {
     html_link: Option<String>,
+    /// Left out of the partial answer altogether for an all-day event.
+    #[serde(default)]
     start: EventStart,
 }
 
 /// An all-day event has a `date` only, and is never busy time.
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct EventStart {
     date_time: Option<Timestamp>,
@@ -92,7 +94,11 @@ fn address_of(body: &str, stretch: BusyInterval) -> Option<EventLink> {
     let event = items
         .iter()
         .find(|event| addressed(event) && starts_here(event))
-        .or_else(|| items.iter().find(|event| addressed(event)))?;
+        .or_else(|| {
+            items
+                .iter()
+                .find(|event| addressed(event) && event.start.date_time.is_some())
+        })?;
     Some(EventLink {
         start: stretch.start,
         address: event.html_link.clone()?,
