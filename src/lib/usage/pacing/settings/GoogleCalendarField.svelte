@@ -137,17 +137,20 @@
     </span>
   {/if}
   {#if upcomingAddress}
-    <button
+    <a
       class="note upcoming"
       data-tooltip="Open it in Google Calendar"
-      onclick={async () => await openLink(upcomingAddress)}
-      type="button"
+      href={upcomingAddress}
+      onclick={async e => {
+        e.preventDefault();
+        await openLink(e.currentTarget.href);
+      }}
     >
       {calendarLine({
         status,
         now: Date.now()
       })}
-    </button>
+    </a>
   {:else}
     <output class="note">
       {calendarLine({
@@ -180,11 +183,7 @@
   }
 
   .upcoming {
-    padding: 0;
-    border: none;
-    background: none;
     color: var(--primary);
-    text-align: start;
     text-decoration: underline;
     overflow-wrap: anywhere;
     cursor: pointer;
