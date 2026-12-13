@@ -7,8 +7,10 @@ use tauri::{AppHandle, Manager};
 
 use crate::calendar::client::client_of_this_user;
 use crate::calendar::connection::{Calendar, Connection};
+use crate::calendar::event_link::{read_event_link, EventLink};
 use crate::calendar::free_busy::read_busy;
 use crate::calendar::grant::{GrantStore, Stored};
+use crate::calendar::oauth::access_token;
 use crate::calendar::profile::{read_profile, Profile};
 use crate::calendar::schedule::keeps_busy_times;
 use crate::calendar::status::announce;
@@ -28,6 +30,7 @@ struct Found {
     /// Set when the profile was asked for in this read.
     asked_profile: bool,
     profile: Option<Profile>,
+    event_link: Option<EventLink>,
 }
 
 impl Found {
@@ -38,6 +41,7 @@ impl Found {
             busy: Some(BusyTimes::default()),
             asked_profile: false,
             profile: None,
+            event_link: None,
         }
     }
 
@@ -61,21 +65,31 @@ fn read(store: &GrantStore, now: Duration, is_profile_wanted: bool) -> Found {
         return Found::nothing(Connection::Unconfigured);
     };
     let web = Https::new();
-    match read_busy(&web, &client, &grant, now) {
-        Ok(busy) => Found {
-            connection: Connection::Connected,
-            busy: Some(busy),
-            asked_profile: is_profile_wanted,
-            profile: is_profile_wanted
-                .then(|| read_profile(&web, &client, &grant))
-                .flatten(),
-        },
-        Err(problem) => Found {
-            connection: Connection::Failing(problem),
-            busy: (!keeps_busy_times(problem)).then(BusyTimes::default),
-            asked_profile: false,
-            profile: None,
-        },
+    let failing = |problem| Found {
+        connection: Connection::Failing(problem),
+        busy: (!keeps_busy_times(problem)).then(BusyTimes::default),
+        asked_profile: false,
+        profile: None,
+        event_link: None,
+    };
+    let token = match access_token(&web, &client, &grant) {
+        Ok(token) => token,
+        Err(problem) => return failing(problem),
+    };
+    let busy = match read_busy(&web, &token, now) {
+        Ok(busy) => busy,
+        Err(problem) => return failing(problem),
+    };
+    Found {
+        connection: Connection::Connected,
+        asked_profile: is_profile_wanted,
+        profile: is_profile_wanted
+            .then(|| read_profile(&web, &token))
+            .flatten(),
+        event_link: busy
+            .upcoming(now)
+            .and_then(|stretch| read_event_link(&web, &token, stretch)),
+        busy: Some(busy),
     }
 }
 
@@ -115,6 +129,7 @@ fn look(app: &AppHandle) -> Option<Duration> {
 
         state.schedule.finish(Moment::now().wall, found.problem());
         state.connection = found.connection;
+        state.event_link = found.event_link;
         if found.asked_profile {
             state.is_profile_asked = true;
             state.profile = found.profile;

@@ -8,10 +8,11 @@ use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 use crate::calendar::client::Client;
+use crate::calendar::event_link::{read_event_link, EventLink};
 use crate::calendar::free_busy::read_busy;
 use crate::calendar::grant::Grant;
 use crate::calendar::loopback::{Loopback, WaitError};
-use crate::calendar::oauth::{exchange_code, revoke, Attempt};
+use crate::calendar::oauth::{access_token, exchange_code, revoke, Attempt};
 use crate::calendar::profile::{read_profile, Profile};
 use crate::calendar::redirect::RedirectUri;
 use crate::calendar::schedule::keeps_busy_times;
@@ -114,8 +115,18 @@ fn ours() -> SignInState {
     SignInState::try_from(String::from("ours")).expect("a state")
 }
 
+fn busy_of(web: &Fake) -> Result<BusyTimes, CalendarProblem> {
+    let token = access_token(web, &client(), &grant())?;
+    read_busy(web, &token, NOW)
+}
+
+fn profile_of(web: &Fake) -> Option<Profile> {
+    let token = access_token(web, &client(), &grant()).ok()?;
+    read_profile(web, &token)
+}
+
 fn problem_of(replies: &[(u16, &str)]) -> Option<CalendarProblem> {
-    read_busy(&Fake::answering(replies), &client(), &grant(), NOW).err()
+    busy_of(&Fake::answering(replies)).err()
 }
 
 #[test]
@@ -144,11 +155,15 @@ fn the_sign_in_address_asks_for_busy_times_and_the_profile_with_a_hashed_challen
     let url = attempt
         .authorization_url(&client(), &RedirectUri::on_port(PORT))
         .expect("an address");
-    assert!(url.starts_with("https://accounts.google.com/o/oauth2/v2/auth?client_id=an-id&"));
+    assert!(url.starts_with(
+        "https://accounts.google.com/o/oauth2/v2/auth?access_type=offline&client_id=an-id&"
+    ));
     assert!(url.contains("redirect_uri=http%3A%2F%2F127.0.0.1%3A5000"));
     assert!(url.contains(
-        "scope=openid%20profile%20https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fcalendar.freebusy&"
+        "scope=openid%20profile%20https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fcalendar.freebusy%20https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fcalendar.events.readonly&"
     ));
+    assert!(url.contains("access_type=offline"));
+    assert!(url.contains("prompt=consent"));
     assert!(url.contains("code_challenge_method=S256"));
     assert!(url.ends_with(&format!("state={}", attempt.state.expose())));
     let another = Attempt::new().expect("an attempt");
@@ -161,7 +176,7 @@ fn busy_times_are_read_with_a_refreshed_token() {
         {"start":"2026-12-05T13:00:00Z","end":"2026-12-05T14:00:00Z"},
         {"start":"2026-12-05T17:00:00+02:00","end":"2026-12-05T18:00:00+02:00"}]}}}"#;
     let web = Fake::answering(&[(SUCCESS, TOKEN), (SUCCESS, body)]);
-    let busy = read_busy(&web, &client(), &grant(), NOW).expect("busy times");
+    let busy = busy_of(&web).expect("busy times");
 
     let event = |start: Duration| BusyInterval {
         start,
@@ -294,7 +309,7 @@ const JPEG_BYTES: [u8; 5] = [0xFF, 0xD8, 0xFF, 0xE0, 0x00];
 fn the_profile_is_the_full_name_and_the_picture_as_a_data_address() {
     let web = Fake::answering(&[(SUCCESS, TOKEN), (SUCCESS, USER_INFO)]);
     *web.image.borrow_mut() = Some(JPEG_BYTES.to_vec());
-    let profile = read_profile(&web, &client(), &grant()).expect("a profile");
+    let profile = profile_of(&web).expect("a profile");
 
     assert_eq!(
         profile,
@@ -312,7 +327,7 @@ fn the_profile_is_the_full_name_and_the_picture_as_a_data_address() {
 fn a_picture_that_is_no_image_leaves_the_name_alone() {
     let web = Fake::answering(&[(SUCCESS, TOKEN), (SUCCESS, USER_INFO)]);
     *web.image.borrow_mut() = Some(b"<html>".to_vec());
-    let profile = read_profile(&web, &client(), &grant()).expect("a profile");
+    let profile = profile_of(&web).expect("a profile");
 
     assert_eq!(profile.picture, None);
     assert_eq!(profile.name, "Ada Lovelace");
@@ -322,5 +337,40 @@ fn a_picture_that_is_no_image_leaves_the_name_alone() {
 fn a_grant_without_the_profile_scope_has_no_profile() {
     let web = Fake::answering(&[(SUCCESS, TOKEN), (FORBIDDEN, "{}")]);
 
-    assert_eq!(read_profile(&web, &client(), &grant()), None);
+    assert_eq!(profile_of(&web), None);
+}
+
+const EVENTS: &str = r#"{"items":[
+    {"htmlLink":"https://www.google.com/calendar/event?eid=other","start":{"dateTime":"2026-12-05T12:30:00Z"}},
+    {"htmlLink":"https://www.google.com/calendar/event?eid=this","start":{"dateTime":"2026-12-05T13:00:00Z"}}]}"#;
+
+#[test]
+fn the_event_starting_with_the_stretch_is_the_one_linked() {
+    let web = Fake::answering(&[(SUCCESS, TOKEN), (SUCCESS, EVENTS)]);
+    let token = access_token(&web, &client(), &grant()).expect("a token");
+    let stretch = BusyInterval {
+        start: FIRST_BUSY_START,
+        end: FIRST_BUSY_START + EVENT_LENGTH,
+    };
+
+    assert_eq!(
+        read_event_link(&web, &token, stretch),
+        Some(EventLink {
+            start: FIRST_BUSY_START,
+            address: String::from("https://www.google.com/calendar/event?eid=this"),
+        })
+    );
+    assert!(web.asked().contains("singleEvents=true"));
+}
+
+#[test]
+fn a_grant_without_the_events_permission_links_no_event() {
+    let web = Fake::answering(&[(SUCCESS, TOKEN), (FORBIDDEN, "{}")]);
+    let token = access_token(&web, &client(), &grant()).expect("a token");
+    let stretch = BusyInterval {
+        start: FIRST_BUSY_START,
+        end: FIRST_BUSY_START + EVENT_LENGTH,
+    };
+
+    assert_eq!(read_event_link(&web, &token, stretch), None);
 }

@@ -5,9 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::calendar::client::Client;
-use crate::calendar::grant::Grant;
-use crate::calendar::oauth::access_token;
+use crate::calendar::secret::AccessToken;
 use crate::calendar::web::{accepted, Web};
 use crate::util::base64_encode;
 
@@ -63,8 +61,7 @@ fn profile_of(web: &impl Web, body: &str) -> Option<Profile> {
 /// The connected account's profile, `None` when it can't be read - a grant made
 /// before the profile was asked for has no right to it, so reading it fails
 /// until the user connects again.
-pub(super) fn read_profile(web: &impl Web, client: &Client, grant: &Grant) -> Option<Profile> {
-    let token = access_token(web, client, grant).ok()?;
-    let body = accepted(web.get_json(USER_INFO_URL, &token)).ok()?;
+pub(super) fn read_profile(web: &impl Web, token: &AccessToken) -> Option<Profile> {
+    let body = accepted(web.get_json(USER_INFO_URL, token)).ok()?;
     profile_of(web, &body)
 }

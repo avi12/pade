@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use tokio::sync::Notify;
 
+use crate::calendar::event_link::EventLink;
 use crate::calendar::grant::GrantStore;
 use crate::calendar::profile::Profile;
 use crate::calendar::schedule::Schedule;
@@ -50,6 +51,8 @@ pub(super) struct State {
     generation: u64,
     /// Who is connected, once read.
     pub(super) profile: Option<Profile>,
+    /// The event the next busy stretch is, as of the last read.
+    pub(super) event_link: Option<EventLink>,
     /// Whether the profile was asked for since this connection began, so a
     /// grant that cannot read it is not asked again on every sync.
     pub(super) is_profile_asked: bool,
@@ -100,6 +103,7 @@ impl State {
         self.connection = connection;
         self.generation = self.generation.saturating_add(1);
         self.profile = None;
+        self.event_link = None;
         self.is_profile_asked = false;
         self.schedule.restart();
     }
@@ -123,6 +127,7 @@ impl Calendar {
                 schedule: Schedule::default(),
                 generation: 0,
                 profile: None,
+                event_link: None,
                 is_profile_asked: false,
                 sign_in: None,
             }),

@@ -24,6 +24,9 @@ const REVOKE_URL: &str = "https://oauth2.googleapis.com/revoke";
 /// Busy times only: no titles, guests or details can be read with it.
 const FREE_BUSY_SCOPE: &str = "https://www.googleapis.com/auth/calendar.freebusy";
 /// With `PROFILE_SCOPE`, the account's name and picture.
+/// Opens the next event itself in the browser: only its address is kept, never
+/// a title, guest or detail.
+const EVENTS_SCOPE: &str = "https://www.googleapis.com/auth/calendar.events.readonly";
 const IDENTITY_SCOPE: &str = "openid";
 const PROFILE_SCOPE: &str = "profile";
 
@@ -33,7 +36,7 @@ struct Scopes;
 impl Serialize for Scopes {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         serializer.collect_str(&format_args!(
-            "{IDENTITY_SCOPE} {PROFILE_SCOPE} {FREE_BUSY_SCOPE}"
+            "{IDENTITY_SCOPE} {PROFILE_SCOPE} {FREE_BUSY_SCOPE} {EVENTS_SCOPE}"
         ))
     }
 }
@@ -42,6 +45,21 @@ impl Serialize for Scopes {
 #[serde(rename_all = "snake_case")]
 enum ResponseType {
     Code,
+}
+
+/// Without this Google hands out no refresh token.
+#[derive(Serialize)]
+#[serde(rename_all = "snake_case")]
+enum AccessType {
+    Offline,
+}
+
+/// Ask again even when the client was granted before, or the answer to a
+/// repeated sign-in carries no refresh token.
+#[derive(Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Prompt {
+    Consent,
 }
 
 #[derive(Serialize)]
@@ -74,6 +92,8 @@ struct AuthorizationQuery<'attempt> {
     redirect_uri: &'attempt RedirectUri,
     response_type: ResponseType,
     scope: Scopes,
+    access_type: AccessType,
+    prompt: Prompt,
     code_challenge: CodeChallenge,
     code_challenge_method: ChallengeMethod,
     state: &'attempt SignInState,
@@ -144,6 +164,8 @@ impl Attempt {
             redirect_uri,
             response_type: ResponseType::Code,
             scope: Scopes,
+            access_type: AccessType::Offline,
+            prompt: Prompt::Consent,
             code_challenge: CodeChallenge::from(&self.verifier),
             code_challenge_method: ChallengeMethod::S256,
             state: &self.state,

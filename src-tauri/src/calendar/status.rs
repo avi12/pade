@@ -59,6 +59,8 @@ pub(crate) enum CalendarStatus {
     Connected {
         /// The busy stretch under way, else the next one.
         next: Option<BusyInterval>,
+        /// Where the next stretch's event opens, when it is known.
+        next_address: Option<String>,
         /// Who is connected, `None` until read or when it can't be.
         profile: Option<Profile>,
         sync: SyncView,
@@ -72,13 +74,14 @@ pub(crate) enum CalendarStatus {
 /// While there is nothing read the `.env` is looked at afresh, so call this off
 /// the main thread and the async workers.
 pub(super) fn current_status(app: &AppHandle) -> CalendarStatus {
-    let (connection, sync, profile) = {
+    let (connection, sync, profile, event_link) = {
         let calendar = app.state::<Calendar>();
         let state = calendar.state();
         (
             state.connection,
             SyncView::from(&state.schedule),
             state.profile.clone(),
+            state.event_link.clone(),
         )
     };
     let unconfigured = |is_connected| {
@@ -94,11 +97,18 @@ pub(super) fn current_status(app: &AppHandle) -> CalendarStatus {
         Connection::Unconfigured => unconfigured(true).unwrap_or(CalendarStatus::Reading { sync }),
         Connection::SigningIn => CalendarStatus::Connecting,
         Connection::Reading => CalendarStatus::Reading { sync },
-        Connection::Connected => CalendarStatus::Connected {
-            next: app.state::<Presence>().upcoming_busy(),
-            profile,
-            sync,
-        },
+        Connection::Connected => {
+            let next = app.state::<Presence>().upcoming_busy();
+            let next_address = event_link
+                .filter(|link| next.is_some_and(|stretch| stretch.start == link.start))
+                .map(|link| link.address);
+            CalendarStatus::Connected {
+                next,
+                next_address,
+                profile,
+                sync,
+            }
+        }
         Connection::Failing(problem) => CalendarStatus::Unavailable { problem, sync },
     }
 }

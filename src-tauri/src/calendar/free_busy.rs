@@ -6,9 +6,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-use crate::calendar::client::Client;
-use crate::calendar::grant::Grant;
-use crate::calendar::oauth::access_token;
+use crate::calendar::secret::AccessToken;
 use crate::calendar::web::{accepted, ApiError, CalendarProblem, Json, Web};
 use crate::pacing::reset_time::usage_reset_time;
 use crate::presence::busy::{BusyInterval, BusyTimes};
@@ -43,7 +41,7 @@ enum CalendarId {
 
 /// A moment as the request states it, in UTC.
 #[derive(Serialize)]
-struct Rfc3339(String);
+pub(super) struct Rfc3339(String);
 
 impl From<Duration> for Rfc3339 {
     fn from(time: Duration) -> Self {
@@ -55,7 +53,7 @@ impl From<Duration> for Rfc3339 {
 /// An RFC 3339 time as Google writes it, since the Unix epoch.
 #[derive(Deserialize)]
 #[serde(try_from = "String")]
-struct Timestamp(Duration);
+pub(super) struct Timestamp(pub(super) Duration);
 
 impl TryFrom<String> for Timestamp {
     type Error = &'static str;
@@ -116,11 +114,9 @@ fn busy_times(body: &str) -> Result<BusyTimes, CalendarProblem> {
 /// The primary calendar's busy times from a day back to past any weekly reset.
 pub(super) fn read_busy(
     web: &impl Web,
-    client: &Client,
-    grant: &Grant,
+    token: &AccessToken,
     now: Duration,
 ) -> Result<BusyTimes, CalendarProblem> {
-    let token = access_token(web, client, grant)?;
     let request = Json::encode(&Request {
         time_min: Rfc3339::from(now.saturating_sub(LOOK_BEHIND)),
         time_max: Rfc3339::from(now.saturating_add(LOOK_AHEAD)),
@@ -128,6 +124,6 @@ pub(super) fn read_busy(
             id: CalendarId::Primary,
         }],
     })?;
-    let body = accepted(web.post_json(FREE_BUSY_URL, &token, &request))?;
+    let body = accepted(web.post_json(FREE_BUSY_URL, token, &request))?;
     busy_times(&body)
 }

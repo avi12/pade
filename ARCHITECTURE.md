@@ -682,7 +682,9 @@ Calendar (`src-tauri/src/calendar`) hands the tracker busy times
 (`presence/busy`): one source among the others, which an online meeting's
 signs outrank. It also reads who is connected (`calendar/profile`: full name and
 picture, the picture inlined as a data address because the CSP blocks remote
-images); a grant made before the profile scope shows nothing until reconnected.
+images); a grant made before the profile scope shows nothing until reconnected. The
+next stretch's event address (`calendar/event_link`, the event's `htmlLink`, no
+title or guest kept) lets the card open that event in the browser.
 
 Planning ahead has one input and one rule: present time weighs fully, absent
 time less. `presence/forecast` is the only place the sources meet. Each says
