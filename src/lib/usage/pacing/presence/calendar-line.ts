@@ -42,6 +42,26 @@ export const DISCONNECT_NOTES: Record<CalendarDisconnectOutcome, string> = {
   [CalendarDisconnectOutcome.enum.notDeleted]: "Couldn't delete the connection"
 };
 
+/** Where to open the upcoming stretch: its event, else its day. */
+export function calendarOpenAddress({ status, now }: { status: CalendarStatus; now: number }) {
+  const stretch = upcomingBusyOf({
+    status,
+    now
+  });
+  const isNothingToOpen = stretch === null || status.state !== CalendarState.enum.connected;
+  if (isNothingToOpen) {
+    return null;
+  }
+
+  return (
+    status.nextAddress ??
+    calendarDayAddress({
+      stretch,
+      now
+    })
+  );
+}
+
 /** Who is connected, or null while unknown or without a connection. */
 export function calendarProfileOf(status: CalendarStatus) {
   return status.state === CalendarState.enum.connected ? status.profile : null;
@@ -102,8 +122,8 @@ export function upcomingBusyOf({ status, now }: { status: CalendarStatus; now: n
   return isNothingAhead ? null : next;
 }
 
-/** Google Calendar's day view of the stretch, which shows the event itself. The
- *  busy times carry no event to link to, so the day is the closest address. */
+/** Google Calendar's day view of the stretch: where the link goes when the event
+ *  itself is unknown (a connection made before the events permission). */
 export function calendarDayAddress({ stretch, now }: { stretch: { start: number }; now: number }) {
   const day = new Date(Math.max(stretch.start, now));
   return `${CALENDAR_DAY_URL}/${day.getFullYear()}/${day.getMonth() + 1}/${day.getDate()}`;

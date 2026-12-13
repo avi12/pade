@@ -4,8 +4,8 @@
   import { CalendarState } from "@/lib/types/calendar";
   import type { CalendarStatus } from "@/lib/types/calendar";
   import {
-    calendarDayAddress,
     calendarLine,
+    calendarOpenAddress,
     calendarProfileOf,
     calendarSyncOf,
     CONNECT_NOTES,
@@ -13,8 +13,7 @@
     isCalendarConnectable,
     isCalendarConnected,
     SYNC_NOTES,
-    syncLine,
-    upcomingBusyOf
+    syncLine
   } from "@/lib/usage/pacing/presence/calendar-line";
   import { openLink } from "@/lib/dashboard/open-link";
   import { onDestroy, onMount } from "svelte";
@@ -32,8 +31,8 @@
   const isConnecting = $derived(status.state === CalendarState.enum.connecting);
   const sync = $derived(calendarSyncOf(status));
   const profile = $derived(calendarProfileOf(status));
-  const upcoming = $derived(
-    upcomingBusyOf({
+  const upcomingAddress = $derived(
+    calendarOpenAddress({
       status,
       now: Date.now()
     })
@@ -137,11 +136,11 @@
       <span class="account-name">{profile.name}</span>
     </span>
   {/if}
-  {#if upcoming}
+  {#if upcomingAddress}
     <button
       class="note upcoming"
-      data-tooltip="Open this day in Google Calendar"
-      onclick={async () => await openLink(calendarDayAddress({ stretch: upcoming, now: Date.now() }))}
+      data-tooltip="Open it in Google Calendar"
+      onclick={async () => await openLink(upcomingAddress)}
       type="button"
     >
       {calendarLine({
@@ -187,6 +186,7 @@
     color: var(--primary);
     text-align: start;
     text-decoration: underline;
+    overflow-wrap: anywhere;
     cursor: pointer;
   }
 

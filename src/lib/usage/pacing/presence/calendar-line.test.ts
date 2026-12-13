@@ -4,6 +4,7 @@ import { CalendarProblem, CalendarState, CalendarStatus } from "@/lib/types/cale
 import {
   calendarDayAddress,
   calendarLine,
+  calendarOpenAddress,
   calendarProfileOf,
   isCalendarConnectable,
   isCalendarConnected,
@@ -24,6 +25,7 @@ function connected(next: Extract<CalendarStatus, { state: typeof CalendarState.e
   return {
     state: CalendarState.enum.connected,
     next,
+    nextAddress: null,
     profile: null,
     sync: IDLE_SYNC
   } satisfies CalendarStatus;
@@ -158,5 +160,37 @@ describe("upcomingBusyOf and calendarDayAddress", () => {
         now: NOW
       })
     ).toBe(`https://calendar.google.com/calendar/u/0/r/day${today}`);
+  });
+});
+
+describe("calendarOpenAddress", () => {
+  it("opens the event when its address is known, else the day", () => {
+    const stretch = {
+      start: NOW + 3_600_000,
+      end: NOW + 7_200_000
+    };
+    const withEvent = {
+      ...connected(stretch),
+      nextAddress: "https://www.google.com/calendar/event?eid=abc"
+    };
+
+    expect(
+      calendarOpenAddress({
+        status: withEvent,
+        now: NOW
+      })
+    ).toBe("https://www.google.com/calendar/event?eid=abc");
+    expect(
+      calendarOpenAddress({
+        status: connected(stretch),
+        now: NOW
+      })
+    ).toMatch(/^https:\/\/calendar\.google\.com\/calendar\/u\/0\/r\/day\//);
+    expect(
+      calendarOpenAddress({
+        status: connected(null),
+        now: NOW
+      })
+    ).toBeNull();
   });
 });

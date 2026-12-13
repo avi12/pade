@@ -87,6 +87,10 @@ export const CalendarStatus = z.discriminatedUnion("state", [
     state: z.literal(CalendarState.enum.connected),
     /** The busy stretch under way, else the next one. */
     next: BusyStretch.nullable(),
+    /** Where the next stretch's event opens in the browser (the event's `htmlLink`,
+     *  https://developers.google.com/workspace/calendar/api/v3/reference/events#htmlLink);
+     *  null until read, or when this connection predates the events permission. */
+    nextAddress: z.string().url().nullable(),
     /** Null until read, or when this connection predates the profile permission. */
     profile: CalendarProfile.nullable(),
     sync: CalendarSync
