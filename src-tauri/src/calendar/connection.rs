@@ -53,6 +53,8 @@ pub(super) struct State {
     pub(super) profile: Option<Profile>,
     /// The event the next busy stretch is, as of the last read.
     pub(super) event_link: Option<EventLink>,
+    /// Why the event could not be read, when Google would not answer.
+    pub(super) event_problem: Option<CalendarProblem>,
     /// Whether the profile was asked for since this connection began, so a
     /// grant that cannot read it is not asked again on every sync.
     pub(super) is_profile_asked: bool,
@@ -104,6 +106,7 @@ impl State {
         self.generation = self.generation.saturating_add(1);
         self.profile = None;
         self.event_link = None;
+        self.event_problem = None;
         self.is_profile_asked = false;
         self.schedule.restart();
     }
@@ -128,6 +131,7 @@ impl Calendar {
                 generation: 0,
                 profile: None,
                 event_link: None,
+                event_problem: None,
                 is_profile_asked: false,
                 sign_in: None,
             }),

@@ -26,6 +26,7 @@ function connected(next: Extract<CalendarStatus, { state: typeof CalendarState.e
     state: CalendarState.enum.connected,
     next,
     nextAddress: null,
+    nextAddressProblem: null,
     profile: null,
     sync: IDLE_SYNC
   } satisfies CalendarStatus;

@@ -91,6 +91,8 @@ export const CalendarStatus = z.discriminatedUnion("state", [
      *  https://developers.google.com/workspace/calendar/api/v3/reference/events#htmlLink);
      *  null until read, or when this connection predates the events permission. */
     nextAddress: z.string().url().nullable(),
+    /** Why the event could not be read, when Google would not answer. */
+    nextAddressProblem: CalendarProblem.nullable(),
     /** Null until read, or when this connection predates the profile permission. */
     profile: CalendarProfile.nullable(),
     sync: CalendarSync

@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::calendar::free_busy::{Rfc3339, Timestamp};
 use crate::calendar::secret::AccessToken;
-use crate::calendar::web::{accepted, Form, Web};
+use crate::calendar::web::{accepted, CalendarProblem, Form, Web};
 use crate::presence::busy::BusyInterval;
 
 const EVENTS_URL: &str = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
@@ -99,14 +99,14 @@ fn address_of(body: &str, stretch: BusyInterval) -> Option<EventLink> {
     })
 }
 
-/// The link for `stretch`, `None` when it can't be read - a grant made before
-/// events were asked for has no right to them, so the card falls back to the
-/// day.
+/// The link for `stretch`: `Ok(None)` when no event of it has an address, the
+/// problem when Google would not answer - a grant made before events were asked
+/// for has no right to them, so the card falls back to the day.
 pub(super) fn read_event_link(
     web: &impl Web,
     token: &AccessToken,
     stretch: BusyInterval,
-) -> Option<EventLink> {
+) -> Result<Option<EventLink>, CalendarProblem> {
     let query = Form::encode(&EventsQuery {
         time_min: Rfc3339::from(stretch.start),
         time_max: Rfc3339::from(stretch.end),
@@ -114,8 +114,7 @@ pub(super) fn read_event_link(
         order_by: OrderBy::StartTime,
         max_results: EVENTS_ASKED_FOR,
         fields: EVENT_FIELDS,
-    })
-    .ok()?;
-    let body = accepted(web.get_json(&format!("{EVENTS_URL}?{}", query.expose()), token)).ok()?;
-    address_of(&body, stretch)
+    })?;
+    let body = accepted(web.get_json(&format!("{EVENTS_URL}?{}", query.expose()), token))?;
+    Ok(address_of(&body, stretch))
 }

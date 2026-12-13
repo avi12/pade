@@ -355,10 +355,10 @@ fn the_event_starting_with_the_stretch_is_the_one_linked() {
 
     assert_eq!(
         read_event_link(&web, &token, stretch),
-        Some(EventLink {
+        Ok(Some(EventLink {
             start: FIRST_BUSY_START,
             address: String::from("https://www.google.com/calendar/event?eid=this"),
-        })
+        }))
     );
     assert!(web.asked().contains("singleEvents=true"));
 }
@@ -372,5 +372,8 @@ fn a_grant_without_the_events_permission_links_no_event() {
         end: FIRST_BUSY_START + EVENT_LENGTH,
     };
 
-    assert_eq!(read_event_link(&web, &token, stretch), None);
+    assert_eq!(
+        read_event_link(&web, &token, stretch),
+        Err(CalendarProblem::Refused)
+    );
 }

@@ -62,6 +62,26 @@ export function calendarOpenAddress({ status, now }: { status: CalendarStatus; n
   );
 }
 
+const OPEN_EVENT_HINT = "Open it in Google Calendar";
+
+/** What the link says it opens: the event, or why it is only the day. */
+export function calendarOpenHint(status: CalendarStatus) {
+  if (status.state !== CalendarState.enum.connected) {
+    return OPEN_EVENT_HINT;
+  }
+
+  const isEventKnown = status.nextAddress !== null;
+  if (isEventKnown) {
+    return OPEN_EVENT_HINT;
+  }
+
+  if (status.nextAddressProblem !== null) {
+    return `Opens the day: Google said "${status.nextAddressProblem}" when asked for the event`;
+  }
+
+  return "Opens the day: the event itself is not read yet";
+}
+
 /** Who is connected, or null while unknown or without a connection. */
 export function calendarProfileOf(status: CalendarStatus) {
   return status.state === CalendarState.enum.connected ? status.profile : null;

@@ -61,6 +61,8 @@ pub(crate) enum CalendarStatus {
         next: Option<BusyInterval>,
         /// Where the next stretch's event opens, when it is known.
         next_address: Option<String>,
+        /// Why the event could not be read, when Google would not answer.
+        next_address_problem: Option<CalendarProblem>,
         /// Who is connected, `None` until read or when it can't be.
         profile: Option<Profile>,
         sync: SyncView,
@@ -74,7 +76,7 @@ pub(crate) enum CalendarStatus {
 /// While there is nothing read the `.env` is looked at afresh, so call this off
 /// the main thread and the async workers.
 pub(super) fn current_status(app: &AppHandle) -> CalendarStatus {
-    let (connection, sync, profile, event_link) = {
+    let (connection, sync, profile, event_link, event_problem) = {
         let calendar = app.state::<Calendar>();
         let state = calendar.state();
         (
@@ -82,6 +84,7 @@ pub(super) fn current_status(app: &AppHandle) -> CalendarStatus {
             SyncView::from(&state.schedule),
             state.profile.clone(),
             state.event_link.clone(),
+            state.event_problem,
         )
     };
     let unconfigured = |is_connected| {
@@ -105,6 +108,7 @@ pub(super) fn current_status(app: &AppHandle) -> CalendarStatus {
             CalendarStatus::Connected {
                 next,
                 next_address,
+                next_address_problem: event_problem,
                 profile,
                 sync,
             }

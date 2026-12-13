@@ -28,9 +28,10 @@ struct Found {
     /// `None` leaves the busy times as they are.
     busy: Option<BusyTimes>,
     /// Set when the profile was asked for in this read.
-    asked_profile: bool,
+    is_profile_asked: bool,
     profile: Option<Profile>,
     event_link: Option<EventLink>,
+    event_problem: Option<CalendarProblem>,
 }
 
 impl Found {
@@ -39,9 +40,10 @@ impl Found {
         Self {
             connection,
             busy: Some(BusyTimes::default()),
-            asked_profile: false,
+            is_profile_asked: false,
             profile: None,
             event_link: None,
+            event_problem: None,
         }
     }
 
@@ -68,9 +70,10 @@ fn read(store: &GrantStore, now: Duration, is_profile_wanted: bool) -> Found {
     let failing = |problem| Found {
         connection: Connection::Failing(problem),
         busy: (!keeps_busy_times(problem)).then(BusyTimes::default),
-        asked_profile: false,
+        is_profile_asked: false,
         profile: None,
         event_link: None,
+        event_problem: None,
     };
     let token = match access_token(&web, &client, &grant) {
         Ok(token) => token,
@@ -80,15 +83,22 @@ fn read(store: &GrantStore, now: Duration, is_profile_wanted: bool) -> Found {
         Ok(busy) => busy,
         Err(problem) => return failing(problem),
     };
+    let event = busy
+        .upcoming(now)
+        .map(|stretch| read_event_link(&web, &token, stretch));
+    let (event_link, event_problem) = match event {
+        Some(Ok(link)) => (link, None),
+        Some(Err(problem)) => (None, Some(problem)),
+        None => (None, None),
+    };
     Found {
         connection: Connection::Connected,
-        asked_profile: is_profile_wanted,
+        is_profile_asked: is_profile_wanted,
         profile: is_profile_wanted
             .then(|| read_profile(&web, &token))
             .flatten(),
-        event_link: busy
-            .upcoming(now)
-            .and_then(|stretch| read_event_link(&web, &token, stretch)),
+        event_link,
+        event_problem,
         busy: Some(busy),
     }
 }
@@ -130,7 +140,8 @@ fn look(app: &AppHandle) -> Option<Duration> {
         state.schedule.finish(Moment::now().wall, found.problem());
         state.connection = found.connection;
         state.event_link = found.event_link;
-        if found.asked_profile {
+        state.event_problem = found.event_problem;
+        if found.is_profile_asked {
             state.is_profile_asked = true;
             state.profile = found.profile;
         }

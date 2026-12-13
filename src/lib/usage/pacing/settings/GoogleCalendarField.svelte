@@ -6,6 +6,7 @@
   import {
     calendarLine,
     calendarOpenAddress,
+    calendarOpenHint,
     calendarProfileOf,
     calendarSyncOf,
     CONNECT_NOTES,
@@ -37,14 +38,7 @@
       now: Date.now()
     })
   );
-  const upcomingHint = $derived.by(() => {
-    const isEventKnown = status.state === CalendarState.enum.connected && status.nextAddress !== null;
-    if (isEventKnown) {
-      return "Open it in Google Calendar";
-    }
-
-    return "Opens the day. Disconnect and connect again to open the event itself";
-  });
+  const upcomingHint = $derived(calendarOpenHint(status));
   const canSync = $derived(sync !== null && !sync.isSyncing);
   const synced = $derived(
     syncLine({
