@@ -19,6 +19,7 @@ import { registerSessionState, SessionStateKey } from "@/lib/session/lifecycle/s
 import { judgeTopic, NameBasis } from "@/lib/session/naming/topic-change";
 import { clearSessionLabel, sessionLabel, setSessionLabel } from "@/lib/stores/session/sessionLabels.svelte";
 import { sessionStatus } from "@/lib/stores/session/sessions.svelte";
+import { typedPrompts } from "@/lib/stores/session/typedPrompts.svelte";
 import { pacingPause } from "@/lib/stores/usage/pacingPause.svelte";
 import { SessionStatus } from "@/lib/types/agent";
 import { z } from "@/lib/zod";
@@ -191,15 +192,17 @@ async function applyGeneratedName({
   });
 }
 
-function requestPrompts({ agent, conversationId }: Namer) {
-  if (conversationId === undefined) {
-    return null;
-  }
-
-  return sendMessage(Command.SESSION_USER_PROMPTS, {
-    command: agent,
-    conversationId
-  });
+/** What the person asked: the agent's own log where PADE can read one, else
+ *  what was typed into the pane - so every agent is renamed on a new topic. */
+async function requestPrompts({ id, namer: { agent, conversationId } }: { id: string; namer: Namer }) {
+  const logged =
+    conversationId === undefined
+      ? null
+      : await sendMessage(Command.SESSION_USER_PROMPTS, {
+          command: agent,
+          conversationId
+        });
+  return logged ?? typedPrompts(id);
 }
 
 async function generate({ id, isForced = false }: { id: string; isForced?: boolean }) {
@@ -222,7 +225,10 @@ async function generate({ id, isForced = false }: { id: string; isForced?: boole
     }
 
     const { isDue, basis } = judgeTopic({
-      prompts: await requestPrompts(namer),
+      prompts: await requestPrompts({
+        id,
+        namer
+      }),
       basis: controller.basis,
       label: sessionLabel(id),
       isForced

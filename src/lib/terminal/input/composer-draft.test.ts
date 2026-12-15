@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { nextDraftLength } from "@/lib/terminal/input/composer-draft";
+import { nextDraftLength, nextDraftText } from "@/lib/terminal/input/composer-draft";
 import { pastedText } from "@/lib/terminal/input/terminal-input";
 import { CURSOR_UP, ENTER } from "@/lib/terminal/input/terminal-sequences";
 
@@ -49,5 +49,66 @@ describe("nextDraftLength", () => {
 
   it("adds a paste without submitting it, even with a newline inside", () => {
     expect(typed(["see ", pastedText(`line one${ENTER}line two`)])).toBe(4 + 16);
+  });
+});
+
+describe("nextDraftText", () => {
+  it("sends what was typed when Enter comes", () => {
+    const typed = nextDraftText({
+      text: "fix the bu",
+      data: "g"
+    });
+    expect(typed).toStrictEqual({
+      text: "fix the bug",
+      sent: ""
+    });
+    expect(
+      nextDraftText({
+        text: typed.text,
+        data: ENTER
+      })
+    ).toStrictEqual({
+      text: "",
+      sent: "fix the bug"
+    });
+  });
+
+  it("drops a character on Backspace and all of it on a clearing key", () => {
+    expect(
+      nextDraftText({
+        text: "abc",
+        data: "\x7f"
+      }).text
+    ).toBe("ab");
+    expect(
+      nextDraftText({
+        text: "abc",
+        data: "\x15"
+      }).text
+    ).toBe("");
+  });
+
+  it("keeps a paste as one line and ignores keys that are not text", () => {
+    expect(
+      nextDraftText({
+        text: "see ",
+        data: pastedText("one\ntwo")
+      }).text
+    ).toBe("see one two");
+    expect(
+      nextDraftText({
+        text: "see",
+        data: CURSOR_UP
+      }).text
+    ).toBe("see");
+  });
+
+  it("sends nothing for an empty Enter", () => {
+    expect(
+      nextDraftText({
+        text: "  ",
+        data: ENTER
+      }).sent
+    ).toBe("");
   });
 });

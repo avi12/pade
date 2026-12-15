@@ -25,6 +25,7 @@ import { listenForFileDrops } from "@/lib/terminal/input/file-drop";
 import { createInitialPromptDelivery } from "@/lib/terminal/input/initial-prompt-delivery";
 import { pathsAsPromptText } from "@/lib/terminal/input/terminal-input";
 import { attachKeyOverrides, attachWheelForwarding } from "@/lib/terminal/input/terminal-keys";
+import { noteTypedInput } from "@/lib/stores/session/typedPrompts.svelte";
 import { ENTER, ENTER_ALTERNATE_SCREEN, isFocusReport } from "@/lib/terminal/input/terminal-sequences";
 import { observeAgentOutput, observeReplayedOutput } from "@/lib/terminal/output/agent-output";
 import { createScreenSampler, viewportRows } from "@/lib/terminal/output/screen-sampler";
@@ -298,6 +299,10 @@ export function createTerminalSession({
 
       activity.noteInput(data);
       noteComposerInput({
+        id: session().id,
+        data
+      });
+      noteTypedInput({
         id: session().id,
         data
       });

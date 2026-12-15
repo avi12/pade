@@ -28,6 +28,7 @@ export const SessionStateKey = z.enum([
   "retheme",
   "pendingPrompt",
   "composerDraft",
+  "typedPrompts",
   "goal"
 ]);
 export type SessionStateKey = z.infer<typeof SessionStateKey>;

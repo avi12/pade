@@ -37,7 +37,7 @@ function wordsOf(prompts: readonly UserPrompt[]) {
 
 /** `isDue`: ask for a name now. `basis`: what to keep - once the name arrives
  *  when one is due, right away otherwise. `prompts` is null for an agent whose
- *  requests PADE can't read: it is named once, and again only by hand. */
+ *  requests PADE can't read (none typed into its pane either): it is named once, and again only by hand. */
 export function judgeTopic({
   prompts,
   basis,

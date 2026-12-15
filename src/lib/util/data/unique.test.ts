@@ -5,11 +5,25 @@ import { unique, uniqueBy } from "@/lib/util/data/unique";
 describe("uniqueBy", () => {
   it("keeps the first item of each key, in order", () => {
     const items = [
-      { id: "a", note: "first" },
-      { id: "b", note: "only" },
-      { id: "a", note: "repeat" }
+      {
+         id: "a",
+         note: "first" 
+      },
+      {
+         id: "b",
+         note: "only" 
+      },
+      {
+         id: "a",
+         note: "repeat" 
+      }
     ];
-    expect(uniqueBy({ items, key: item => item.id })).toEqual([items[0], items[1]]);
+    expect(
+      uniqueBy({
+       items,
+       key: item => item.id 
+    })
+    ).toEqual([items[0], items[1]]);
   });
 });
 
