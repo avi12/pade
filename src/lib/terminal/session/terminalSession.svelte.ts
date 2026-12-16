@@ -25,6 +25,8 @@ import { listenForFileDrops } from "@/lib/terminal/input/file-drop";
 import { createInitialPromptDelivery } from "@/lib/terminal/input/initial-prompt-delivery";
 import { pathsAsPromptText } from "@/lib/terminal/input/terminal-input";
 import { attachKeyOverrides, attachWheelForwarding } from "@/lib/terminal/input/terminal-keys";
+import { isConversationReset } from "@/lib/session/naming/conversation-reset";
+import { resetNaming } from "@/lib/stores/session/sessionNaming.svelte";
 import { noteTypedInput } from "@/lib/stores/session/typedPrompts.svelte";
 import { ENTER, ENTER_ALTERNATE_SCREEN, isFocusReport } from "@/lib/terminal/input/terminal-sequences";
 import { observeAgentOutput, observeReplayedOutput } from "@/lib/terminal/output/agent-output";
@@ -302,10 +304,14 @@ export function createTerminalSession({
         id: session().id,
         data
       });
-      noteTypedInput({
+      const sent = noteTypedInput({
         id: session().id,
         data
       });
+      if (isConversationReset(sent)) {
+        resetNaming(session().id);
+      }
+
       void writeTyped(data);
     });
     // Keys the user pressed, which the terminal's own replies in `onData` are not.

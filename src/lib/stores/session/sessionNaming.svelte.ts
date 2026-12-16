@@ -397,6 +397,17 @@ export function transferNaming({
   });
 }
 
+/** The conversation started over: the name goes, and the next look names the
+ *  session afresh whatever came before. */
+export function resetNaming(id: string) {
+  clearSessionLabel(id);
+  const controller = controllers.get(id);
+  if (controller !== undefined) {
+    controller.basis = undefined;
+    controller.lastGeneratedAt = NEVER_GENERATED;
+  }
+}
+
 /** Stop auto-naming for a session and release its timer. */
 function dropNaming(id: string) {
   const controller = controllers.get(id);

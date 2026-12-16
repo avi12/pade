@@ -25,7 +25,7 @@ registerSessionState({
   }
 });
 
-/** The user sent `data` to a session from its pane. */
+/** The user sent `data` to a session from its pane; what that sent as a line, "" when nothing. */
 export function noteTypedInput({ id, data }: { id: string; data: string }) {
   const typed = sessions.get(id) ?? {
     draft: "",
@@ -48,6 +48,7 @@ export function noteTypedInput({ id, data }: { id: string; data: string }) {
   }
 
   sessions.set(id, typed);
+  return sent;
 }
 
 /** What the user has sent a session lately, oldest first; null before any. */

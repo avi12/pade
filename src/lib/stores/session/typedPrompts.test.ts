@@ -12,7 +12,7 @@ function typeLine({ id, line }: { id: string; line: string }) {
     });
   }
 
-  noteTypedInput({
+  return noteTypedInput({
     id,
     data: ENTER
   });
@@ -36,5 +36,15 @@ describe("typedPrompts", () => {
     expect(typedPrompts("typed")?.map(prompt => prompt.text)).toStrictEqual(["fix the build", "now add tests"]);
     forgetSession("typed");
     expect(typedPrompts("typed")).toBeNull();
+  });
+
+  it("says what a sent line was", () => {
+    expect(
+      typeLine({
+        id: "sent",
+        line: "/new"
+      })
+    ).toBe("/new");
+    forgetSession("sent");
   });
 });
