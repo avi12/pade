@@ -176,28 +176,30 @@ fn cached_token() -> Option<String> {
     Some(token)
 }
 
+/// Where Git for Windows may keep `msalruntime.dll` under `root`, newest layout first.
+fn git_dlls(root: &Path) -> [PathBuf; GIT_ENVIRONMENTS.len()] {
+    GIT_ENVIRONMENTS.map(|environment| {
+        root.join("Git")
+            .join(environment)
+            .join("bin")
+            .join("msalruntime.dll")
+    })
+}
+
 /// `msalruntime.dll`: the one `PADE_MSALRUNTIME` names, else the copy in Git
 /// for Windows.
 fn msal_runtime() -> Option<PathBuf> {
     if let Some(named) = std::env::var_os(MSAL_RUNTIME_VARIABLE) {
         return Some(PathBuf::from(named));
     }
-    let git_dlls = |root: PathBuf| {
-        GIT_ENVIRONMENTS.map(|environment| {
-            root.join("Git")
-                .join(environment)
-                .join("bin")
-                .join("msalruntime.dll")
-        })
-    };
     ["ProgramFiles", "ProgramFiles(x86)"]
         .into_iter()
         .filter_map(std::env::var_os)
-        .flat_map(|root| git_dlls(root.into()))
+        .flat_map(|root| git_dlls(Path::new(&root)))
         .chain(
             std::env::var_os("LOCALAPPDATA")
                 .into_iter()
-                .flat_map(|root| git_dlls(PathBuf::from(root).join("Programs"))),
+                .flat_map(|root| git_dlls(&Path::new(&root).join("Programs"))),
         )
         .find(|dll| dll.is_file())
 }
@@ -434,6 +436,14 @@ fn lost(is_asked: bool) -> ChatError {
 mod tests {
     use crate::agents::copilot::*;
     use std::net::TcpListener;
+
+    #[test]
+    fn git_dlls_try_the_newer_ucrt64_layout_first() {
+        let candidates = git_dlls(Path::new("root"));
+
+        assert!(candidates[0].to_string_lossy().contains("ucrt64"));
+        assert!(candidates[1].to_string_lossy().contains("mingw64"));
+    }
 
     /// A fake hub on a local port: it answers the handshake, checks the URL and
     /// the `chat` call, and replies the way the real one does, with a hint and
