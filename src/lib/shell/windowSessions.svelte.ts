@@ -83,7 +83,13 @@ export function createWindowSessions(host: WindowSessionsHost) {
     isOpen: (id: string) => layout.isOpen(id),
     /** Re-attach the sessions a reload orphaned, stamped as launched-now so one
      *  that dies right after reads as a failed start (no respawn loop). */
-    restore: (restored: PaneLayout) => layout.restore(restored),
+    restore(restored: PaneLayout) {
+      layout.restore(restored);
+      // A reload forgets who was being named, so each tab is named as its project says again
+      for (const session of restored.sessions) {
+        seedNaming(session);
+      }
+    },
     /** Claim these sessions' coming exit events as hand-closes. */
     markClosing: (ids: Iterable<string>) => layout.markClosing(ids),
     /** Drop sessions whose PTYs were killed under `markClosing`. */

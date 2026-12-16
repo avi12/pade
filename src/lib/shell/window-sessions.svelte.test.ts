@@ -43,10 +43,11 @@ vi.mock("@/lib/shell/session-launch", () => ({
     args: []
   })
 }));
+const seedNaming = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/shell/windowSessionNaming.svelte", () => ({
   createSessionNaming: () => ({
     namesWithAi: () => false,
-    seedNaming: vi.fn()
+    seedNaming
   })
 }));
 vi.mock("@/lib/stores/agent/agentRetheme.svelte", () => ({
@@ -368,6 +369,18 @@ describe("hand-off and re-attach", () => {
 
     expect(sessions.isOpen("r1")).toBe(true);
     expect(sessions.activeId).toBe("r1");
+  });
+
+  it("restore names each re-attached tab as its project says", () => {
+    const { sessions } = setUp();
+    seedNaming.mockClear();
+    sessions.restore({
+      sessions: [restored("r1"), restored("r2")],
+      paneIds: ["r1"],
+      activeId: "r1"
+    });
+
+    expect(seedNaming).toHaveBeenCalledTimes(2);
   });
 
   it("restore stamps a launch time, so a quick exit reads as a failed start", async () => {
