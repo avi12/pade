@@ -22,20 +22,25 @@ const KEYDOWN_EVENT = "keydown";
 // Mouse-tracking mode xterm reports when no program has grabbed the mouse.
 const NO_MOUSE_TRACKING = "none";
 
-// Agents whose Shift+Enter newline must arrive as a raw Ctrl+J (LF, 0x0a)
-// rather than a bracketed paste of it:
-//  • Claude Code - Ctrl+J is its documented always-works insert-newline; a
-//    bracketed paste of a lone LF does NOT register in its composer.
+const ALT_ENTER = `${ESCAPE}${ENTER}`;
+
+// The keys an agent takes as "insert a newline", where a bracketed paste of one
+// does not land. An agent not listed gets the paste. A new agent that needs its
+// own newline key is one more line here.
+//  • Claude Code - a raw Ctrl+J (LF) is its documented always-works
+//    insert-newline; a bracketed paste of a lone LF does NOT register in its
+//    composer.
 //  • OpenCode - reacts to ANY paste event by consulting the OS clipboard (a
 //    lingering image would attach alongside the newline); a raw LF is its own
 //    ctrl+j insert-newline binding, so the newline lands without a paste.
-const NEWLINE_VIA_RAW_LF_AGENTS = new Set<string>([AgentId.CLAUDE, AgentId.OPENCODE]);
-
-// Antigravity (agy) lists "shift/alt+enter" for a newline, but Shift+Enter is
-// told apart from Enter only under a keyboard protocol this terminal does not
-// speak - so Alt+Enter (Esc, then Enter) is the one that always arrives.
-const NEWLINE_VIA_ALT_ENTER_AGENTS = new Set<string>([AgentId.ANTIGRAVITY]);
-const ALT_ENTER = `${ESCAPE}${ENTER}`;
+//  • Antigravity (agy) - lists "shift/alt+enter", but Shift+Enter is told apart
+//    from Enter only under a keyboard protocol this terminal does not speak, so
+//    Alt+Enter (Esc, then Enter) is the one that always arrives.
+const PROMPT_NEWLINE_KEYS: Readonly<Partial<Record<string, string>>> = {
+  [AgentId.CLAUDE]: PROMPT_NEWLINE,
+  [AgentId.OPENCODE]: PROMPT_NEWLINE,
+  [AgentId.ANTIGRAVITY]: ALT_ENTER
+};
 
 /** The part of the terminal the key overrides use. */
 type KeyOverrideTerminal = Pick<Terminal, "attachCustomKeyEventHandler" | "paste" | "hasSelection" | "getSelection">;
@@ -103,17 +108,9 @@ export function attachKeyOverrides({
   }
 
   function insertPromptNewline() {
-    if (NEWLINE_VIA_RAW_LF_AGENTS.has(agentId())) {
-      // A raw Ctrl+J (LF) is the reliable insert-newline for these agents -
-      // Claude Code's always-works binding, and OpenCode's, without tripping
-      // its clipboard-on-paste. A bracketed paste of a lone LF is silently
-      // dropped by Claude's composer, which is why Shift+Enter did nothing.
-      void write(PROMPT_NEWLINE);
-      return;
-    }
-
-    if (NEWLINE_VIA_ALT_ENTER_AGENTS.has(agentId())) {
-      return write(ALT_ENTER);
+    const newlineKeys = PROMPT_NEWLINE_KEYS[agentId()];
+    if (newlineKeys !== undefined) {
+      return write(newlineKeys);
     }
 
     // `paste` is deliberate: when any agent's TUI enables bracketed paste,
