@@ -21,15 +21,17 @@ function shiftEnterWrites(agent: string) {
     openFind: vi.fn()
   });
   // The tests run in Node, which has no KeyboardEvent: the handler reads these fields only
-  handler?.({
-    type: "keydown",
-    key: "Enter",
-    shiftKey: true,
-    altKey: false,
-    ctrlKey: false,
-    metaKey: false,
-    preventDefault: vi.fn()
-  } as unknown as KeyboardEvent);
+  handler?.(
+    {
+      type: "keydown",
+      key: "Enter",
+      shiftKey: true,
+      altKey: false,
+      ctrlKey: false,
+      metaKey: false,
+      preventDefault: vi.fn()
+    } as unknown as KeyboardEvent
+  );
 
   return {
     written: write.mock.calls.flat(),
