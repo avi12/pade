@@ -9,7 +9,7 @@ import { showToast } from "@/lib/stores/ui/toast.svelte";
 import { isFindShortcut } from "@/lib/terminal/find/terminal-find";
 import { isPromptNewlineShortcut, pathsAsPromptText, PROMPT_NEWLINE } from "@/lib/terminal/input/terminal-input";
 import { accumulateWheelNotches } from "@/lib/terminal/input/terminal-scroll";
-import { ERASE_WORD, PAGE_DOWN, PAGE_UP } from "@/lib/terminal/input/terminal-sequences";
+import { ENTER, ERASE_WORD, ESCAPE, PAGE_DOWN, PAGE_UP } from "@/lib/terminal/input/terminal-sequences";
 import { wheelScrollsTerminalDocument } from "@/lib/terminal/output/terminal-output";
 import { Key } from "@/lib/ui/keyboard/keys";
 
@@ -30,6 +30,15 @@ const NO_MOUSE_TRACKING = "none";
 //    lingering image would attach alongside the newline); a raw LF is its own
 //    ctrl+j insert-newline binding, so the newline lands without a paste.
 const NEWLINE_VIA_RAW_LF_AGENTS = new Set<string>([AgentId.CLAUDE, AgentId.OPENCODE]);
+
+// Antigravity (agy) lists "shift/alt+enter" for a newline, but Shift+Enter is
+// told apart from Enter only under a keyboard protocol this terminal does not
+// speak - so Alt+Enter (Esc, then Enter) is the one that always arrives.
+const NEWLINE_VIA_ALT_ENTER_AGENTS = new Set<string>([AgentId.ANTIGRAVITY]);
+const ALT_ENTER = `${ESCAPE}${ENTER}`;
+
+/** The part of the terminal the key overrides use. */
+type KeyOverrideTerminal = Pick<Terminal, "attachCustomKeyEventHandler" | "paste" | "hasSelection" | "getSelection">;
 
 type PtyWrite = (data: string) => Promise<void>;
 
@@ -56,7 +65,7 @@ export function attachKeyOverrides({
   write,
   openFind
 }: {
-  terminal: Terminal;
+  terminal: KeyOverrideTerminal;
   agentId: () => string;
   write: PtyWrite;
   /** Open the pane's find bar. */
@@ -101,6 +110,10 @@ export function attachKeyOverrides({
       // dropped by Claude's composer, which is why Shift+Enter did nothing.
       void write(PROMPT_NEWLINE);
       return;
+    }
+
+    if (NEWLINE_VIA_ALT_ENTER_AGENTS.has(agentId())) {
+      return write(ALT_ENTER);
     }
 
     // `paste` is deliberate: when any agent's TUI enables bracketed paste,

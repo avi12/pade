@@ -24,6 +24,10 @@
   },
   "overrides": [
     {
+      "files": ["src/lib/terminal/input/terminal-keys.test.ts"],
+      "rules": { "typescript/consistent-type-assertions": "off" }
+    },
+    {
       "files": ["scripts/**", "*.config.ts", "*.config.js"],
       "env": { "node": true }
     },
