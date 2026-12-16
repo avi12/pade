@@ -69,6 +69,9 @@ const TOKEN_SCRIPT: &str = include_str!("copilot_token.ps1");
 /// The environment variable that names `msalruntime.dll`, for the helper and
 /// for overriding where this looks for it.
 const MSAL_RUNTIME_VARIABLE: &str = "PADE_MSALRUNTIME";
+/// The folders Git for Windows keeps its libraries in: newer releases moved
+/// them from `mingw64` to `ucrt64`.
+const GIT_ENVIRONMENTS: [&str; 2] = ["ucrt64", "mingw64"];
 const POWERSHELL_FLAGS: [&str; 5] = [
     "-NoProfile",
     "-NonInteractive",
@@ -179,19 +182,22 @@ fn msal_runtime() -> Option<PathBuf> {
     if let Some(named) = std::env::var_os(MSAL_RUNTIME_VARIABLE) {
         return Some(PathBuf::from(named));
     }
-    let git_dll = |root: PathBuf| {
-        root.join("Git")
-            .join("mingw64")
-            .join("bin")
-            .join("msalruntime.dll")
+    let git_dlls = |root: PathBuf| {
+        GIT_ENVIRONMENTS.map(|environment| {
+            root.join("Git")
+                .join(environment)
+                .join("bin")
+                .join("msalruntime.dll")
+        })
     };
     ["ProgramFiles", "ProgramFiles(x86)"]
         .into_iter()
         .filter_map(std::env::var_os)
-        .map(|root| git_dll(root.into()))
+        .flat_map(|root| git_dlls(root.into()))
         .chain(
             std::env::var_os("LOCALAPPDATA")
-                .map(|root| git_dll(PathBuf::from(root).join("Programs"))),
+                .into_iter()
+                .flat_map(|root| git_dlls(PathBuf::from(root).join("Programs"))),
         )
         .find(|dll| dll.is_file())
 }
