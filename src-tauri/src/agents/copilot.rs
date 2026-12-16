@@ -72,6 +72,7 @@ const MSAL_RUNTIME_VARIABLE: &str = "PADE_MSALRUNTIME";
 /// The folders Git for Windows keeps its libraries in: newer releases moved
 /// them from `mingw64` to `ucrt64`.
 const GIT_ENVIRONMENTS: [&str; 2] = ["ucrt64", "mingw64"];
+const MSAL_RUNTIME_FILE: &str = "msalruntime.dll";
 const POWERSHELL_FLAGS: [&str; 5] = [
     "-NoProfile",
     "-NonInteractive",
@@ -182,7 +183,7 @@ fn git_dlls(root: &Path) -> [PathBuf; GIT_ENVIRONMENTS.len()] {
         root.join("Git")
             .join(environment)
             .join("bin")
-            .join("msalruntime.dll")
+            .join(MSAL_RUNTIME_FILE)
     })
 }
 
@@ -439,15 +440,13 @@ mod tests {
 
     #[test]
     fn git_dlls_try_the_newer_ucrt64_layout_first() {
-        let root = Path::new("root");
-        let library = |environment: &str| {
-            root.join("Git")
-                .join(environment)
-                .join("bin")
-                .join("msalruntime.dll")
-        };
-
-        assert_eq!(git_dlls(root), [library("ucrt64"), library("mingw64")]);
+        assert_eq!(
+            git_dlls(Path::new("root")),
+            [
+                Path::new("root/Git/ucrt64/bin/msalruntime.dll"),
+                Path::new("root/Git/mingw64/bin/msalruntime.dll"),
+            ]
+        );
     }
 
     /// A fake hub on a local port: it answers the handshake, checks the URL and
