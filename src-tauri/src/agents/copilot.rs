@@ -439,10 +439,15 @@ mod tests {
 
     #[test]
     fn git_dlls_try_the_newer_ucrt64_layout_first() {
-        let candidates = git_dlls(Path::new("root"));
+        let root = Path::new("root");
+        let library = |environment: &str| {
+            root.join("Git")
+                .join(environment)
+                .join("bin")
+                .join("msalruntime.dll")
+        };
 
-        assert!(candidates[0].to_string_lossy().contains("ucrt64"));
-        assert!(candidates[1].to_string_lossy().contains("mingw64"));
+        assert_eq!(git_dlls(root), [library("ucrt64"), library("mingw64")]);
     }
 
     /// A fake hub on a local port: it answers the handshake, checks the URL and
