@@ -6,7 +6,6 @@ import { Command, EventType, onMessage, sendMessage } from "@/lib/ipc/messaging"
 import { SIDE_PANEL_DEFAULT_WIDTH } from "@/lib/settings/prefs-bounds";
 import { sendSettingsMessage } from "@/lib/settings/settings-requests";
 import { prefs, registerSettingsAdoptionEffect } from "@/lib/settings/settings.svelte";
-import { resolvedStartMode } from "@/lib/settings/start-mode";
 import { adoptedMonospaceFace, followsSystemScheme, resolveAppearance } from "@/lib/settings/theme-mode";
 import { isCompactionEarly } from "@/lib/stores/agent/claudeCompaction.svelte";
 import { chosenTerminalScheme, loadTerminalSchemes } from "@/lib/stores/ui/terminalSchemes.svelte";
@@ -15,7 +14,7 @@ import {
   TERMINAL_PALETTE_PROPERTIES,
   terminalPaletteProperties
 } from "@/lib/terminal/theme/terminal-palette";
-import type { Prefs } from "@/lib/types/settings";
+import { type Prefs, StartMode } from "@/lib/types/settings";
 import { DiffStyle, Scheme, ThemeMode, ThemePalette } from "@/lib/types/theme";
 import type { TerminalSchemeChoice } from "@/lib/types/theme";
 import { DEFAULT_CONTEXT_HANDOFF_PERCENTAGE } from "@/lib/usage/context-level";
@@ -58,9 +57,9 @@ export const effective = {
   get diffStyle() {
     return prefs.diffStyle ?? DiffStyle.enum.unified;
   },
-  /** Where a no-project launch lands (lib/settings/start-mode resolves the default). */
+  /** Where a no-project launch lands: the homescreen unless the user chose a temp workspace. */
   get startMode() {
-    return resolvedStartMode({ startMode: prefs.startMode });
+    return prefs.startMode ?? StartMode.enum.picker;
   },
   /** The terminal font pick, as a name; "" = theme.css's stack as written. */
   get monoFontName() {
