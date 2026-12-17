@@ -230,7 +230,8 @@ fn sessions_kept_running(parameters: KeptRunningParams<'_, '_>) -> HashSet<Sessi
         .collect();
     due_lightest_first.sort_by(|(_, first), (_, second)| first.get().total_cmp(&second.get()));
     for (session, load) in due_lightest_first {
-        if load.get() > remaining {
+        let is_over_budget = load.get() > remaining;
+        if is_over_budget {
             break;
         }
 
@@ -275,7 +276,8 @@ fn level_account(inputs: AccountInputs<'_>, shed: Fraction) -> AccountPlan {
     for (session, keep, paced) in paced_sessions {
         plan.steps.extend(paced.steps);
         let is_kept = kept_running.contains(&session.id);
-        if paced.is_climbing && !is_kept {
+        let is_climbing_unkept = paced.is_climbing && !is_kept;
+        if is_climbing_unkept {
             plan.climb.push(Climb {
                 session_id: session.id.clone(),
                 keep: Some(keep),
@@ -283,7 +285,8 @@ fn level_account(inputs: AccountInputs<'_>, shed: Fraction) -> AccountPlan {
             });
         }
 
-        if paced.is_blocking_spawns && !is_kept {
+        let is_blocking_unkept = paced.is_blocking_spawns && !is_kept;
+        if is_blocking_unkept {
             plan.blocked.insert(session.id.clone());
         }
     }

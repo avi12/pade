@@ -215,12 +215,12 @@ fn a_burst_of_output_shares_one_write_and_keeps_its_order() {
 async fn burst_shares_one_write() {
     const CHUNKS: u64 = 50;
     let (sender, mut queue) = mpsc::channel(usize::try_from(CHUNKS).expect("fits"));
-    for sequence in 1..=CHUNKS {
+    for i_chunk in 1..=CHUNKS {
         let output = HostMessage::Output {
             id: "s".into(),
             owner: "main".into(),
-            data: format!("chunk {sequence} \u{e9}"),
-            sequence,
+            data: format!("chunk {i_chunk} \u{e9}"),
+            sequence: i_chunk,
         };
         sender.send(output).await.expect("queued");
     }
@@ -230,7 +230,7 @@ async fn burst_shares_one_write() {
     assert_eq!((writer.writes, writer.flushes), (1, 1));
     let mut reader = BufReader::new(writer.bytes.as_slice());
     let mut buffer = Vec::new();
-    for expected in 1..=CHUNKS {
+    for i_chunk in 1..=CHUNKS {
         let message = read_frame::<_, HostMessage>(&mut reader, &mut buffer)
             .await
             .expect("read")
@@ -240,7 +240,7 @@ async fn burst_shares_one_write() {
         };
         assert_eq!(
             (sequence, data),
-            (expected, format!("chunk {expected} \u{e9}"))
+            (i_chunk, format!("chunk {i_chunk} \u{e9}"))
         );
     }
 }

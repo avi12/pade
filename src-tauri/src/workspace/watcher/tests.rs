@@ -768,6 +768,9 @@ fn the_feeds_project_needs_only_its_git_folder_and_any_other_a_recursive_watch()
     fs::remove_dir_all(&root).expect("cleanup");
 }
 
+/// Distinct files churned to push the debounce table past its prune threshold.
+const CHURNED_FILES: usize = 5000;
+
 #[test]
 fn note_touch_debounces_and_prunes_expired_entries() {
     let start = std::time::Instant::now();
@@ -776,7 +779,7 @@ fn note_touch_debounces_and_prunes_expired_entries() {
     assert!(note_touch(&mut seen, Path::new("a"), start));
 
     let later = start + crate::workspace::watcher::SAVE_BURST_DEBOUNCE * 2;
-    for i_file in 0..5000 {
+    for i_file in 0..CHURNED_FILES {
         note_touch(&mut seen, Path::new(&format!("file-{i_file}")), start);
     }
     assert!(!note_touch(&mut seen, Path::new("a"), later));

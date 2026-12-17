@@ -223,7 +223,8 @@ impl IgnoreRules {
             // A long session churning many distinct files must not grow the
             // memo forever: past the cap it restarts, costing only fresh git
             // questions for what is touched next.
-            if cache.len() >= GIT_IGNORE_CACHE_LIMIT {
+            let is_over_limit = cache.len() >= GIT_IGNORE_CACHE_LIMIT;
+            if is_over_limit {
                 cache.clear();
             }
             for (folder, question) in unknown_folders.iter().zip(&questions) {

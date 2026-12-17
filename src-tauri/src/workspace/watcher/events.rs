@@ -185,7 +185,8 @@ pub(super) fn note_touch(seen: &mut HashMap<PathBuf, Instant>, path: &Path, now:
     if is_within_debounce {
         return true;
     }
-    if seen.len() >= LAST_SEEN_PRUNE_THRESHOLD {
+    let is_past_prune_threshold = seen.len() >= LAST_SEEN_PRUNE_THRESHOLD;
+    if is_past_prune_threshold {
         seen.retain(|_, previous| now.duration_since(*previous) < SAVE_BURST_DEBOUNCE);
     }
     seen.insert(path.to_path_buf(), now);

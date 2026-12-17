@@ -384,7 +384,9 @@ where
                 queue.try_recv().ok()
             };
         }
-        if writer.write_all(&batch).await.is_err() || writer.flush().await.is_err() {
+        let is_write_failed =
+            writer.write_all(&batch).await.is_err() || writer.flush().await.is_err();
+        if is_write_failed {
             return;
         }
     }
