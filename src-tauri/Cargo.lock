@@ -2831,7 +2831,7 @@ dependencies = [
 
 [[package]]
 name = "pade"
-version = "0.37.10"
+version = "0.37.11"
 dependencies = [
  "activity-history",
  "data-protection",
