@@ -44,7 +44,7 @@ pub fn unprotect(_sealed: &[u8]) -> Result<Vec<u8>, ProtectionError> {
 
 #[cfg(all(test, windows))]
 mod tests {
-    use crate::{protect, unprotect, ProtectionError};
+    use crate::{ProtectionError, protect, unprotect};
 
     #[test]
     fn sealed_bytes_open_again_and_hide_the_plain_ones() {

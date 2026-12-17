@@ -12,7 +12,7 @@ name = "contextmenu-handler"
 version = "0.0.1"
 description = "PADE Explorer context-menu COM handler (IExplorerCommand)"
 authors = ["Avi"]
-edition = "2021"
+edition = "2024"
 license = "Apache-2.0"
 publish = false
 

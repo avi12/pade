@@ -11,16 +11,16 @@
 //! then takes the `ProcessFailed` path, which reloads the page in a fresh
 //! process; the app's sessions live in the backend and are re-adopted.
 
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use webview2_com::Microsoft::Web::WebView2::Win32::{
-    ICoreWebView2, ICoreWebView2Controller, ICoreWebView2Environment13, ICoreWebView2FrameInfo2,
-    ICoreWebView2ProcessExtendedInfo, ICoreWebView2ProcessExtendedInfoCollection, ICoreWebView2_2,
-    ICoreWebView2_20, COREWEBVIEW2_PROCESS_KIND, COREWEBVIEW2_PROCESS_KIND_RENDERER,
+    COREWEBVIEW2_PROCESS_KIND, COREWEBVIEW2_PROCESS_KIND_RENDERER, ICoreWebView2, ICoreWebView2_2,
+    ICoreWebView2_20, ICoreWebView2Controller, ICoreWebView2Environment13, ICoreWebView2FrameInfo2,
+    ICoreWebView2ProcessExtendedInfo, ICoreWebView2ProcessExtendedInfoCollection,
 };
 use webview2_com::{ExecuteScriptCompletedHandler, GetProcessExtendedInfosCompletedHandler};
-use windows_core::{w, Interface, BOOL};
+use windows_core::{BOOL, Interface, w};
 
 /// How many pings in a row a visible page may leave unanswered before its
 /// renderer counts as hung. With the caller pinging every 10 s that is about

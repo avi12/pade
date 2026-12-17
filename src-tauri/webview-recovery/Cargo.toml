@@ -10,7 +10,7 @@ name = "webview-recovery"
 version = "0.0.1"
 description = "Safe wrapper over WebView2's ProcessFailed event for PADE's crash auto-recovery"
 authors = ["Avi"]
-edition = "2021"
+edition = "2024"
 license = "Apache-2.0"
 publish = false
 

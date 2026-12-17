@@ -28,17 +28,17 @@ use std::ptr::null_mut;
 use std::sync::atomic::{AtomicIsize, AtomicPtr, Ordering};
 
 use windows::Win32::Foundation::{
-    CLASS_E_CLASSNOTAVAILABLE, CLASS_E_NOAGGREGATION, ERROR_SUCCESS, E_FAIL, E_NOTIMPL, E_POINTER,
+    CLASS_E_CLASSNOTAVAILABLE, CLASS_E_NOAGGREGATION, E_FAIL, E_NOTIMPL, E_POINTER, ERROR_SUCCESS,
     HINSTANCE, HMODULE, S_FALSE, S_OK,
 };
 use windows::Win32::System::Com::{CoTaskMemFree, IBindCtx, IClassFactory, IClassFactory_Impl};
 use windows::Win32::System::LibraryLoader::GetModuleFileNameW;
-use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
+use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
 use windows::Win32::UI::Shell::{
-    IEnumExplorerCommand, IExplorerCommand, IExplorerCommand_Impl, IShellItem, IShellItemArray,
-    SHStrDupW, ECS_ENABLED, ECS_HIDDEN, SIGDN_FILESYSPATH,
+    ECS_ENABLED, ECS_HIDDEN, IEnumExplorerCommand, IExplorerCommand, IExplorerCommand_Impl,
+    IShellItem, IShellItemArray, SHStrDupW, SIGDN_FILESYSPATH,
 };
-use windows_core::{w, Error, IUnknown, Interface, Ref, Result, BOOL, GUID, HRESULT, PWSTR};
+use windows_core::{BOOL, Error, GUID, HRESULT, IUnknown, Interface, PWSTR, Ref, Result, w};
 use windows_implement::implement;
 
 const FALLBACK_DWORD_SIZE: u32 = 4;
@@ -269,7 +269,7 @@ impl IClassFactory_Impl for OpenInPadeFactory_Impl {
 
 /// Captures this DLL's module handle so [`current_module_path`] can locate the
 /// neighbouring `pade.exe`. Windows calls this on load/unload.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "system" fn DllMain(instance: HINSTANCE, reason: u32, _reserved: *mut c_void) -> BOOL {
     let is_process_attach = reason == DLL_PROCESS_ATTACH;
     if is_process_attach {
@@ -283,7 +283,7 @@ pub extern "system" fn DllMain(instance: HINSTANCE, reason: u32, _reserved: *mut
 /// # Safety
 /// Per the COM `DllGetClassObject` contract `class_id` / `interface_id` must point
 /// to valid [`GUID`]s and `object` to a valid `*mut *mut c_void` out-parameter.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "system" fn DllGetClassObject(
     class_id: *const GUID,
     interface_id: *const GUID,
@@ -309,12 +309,8 @@ pub unsafe extern "system" fn DllGetClassObject(
 }
 
 /// COM may unload this DLL only when no objects and no server locks remain.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "system" fn DllCanUnloadNow() -> HRESULT {
     let is_unreferenced = DLL_REFERENCES.load(Ordering::SeqCst) == 0;
-    if is_unreferenced {
-        S_OK
-    } else {
-        S_FALSE
-    }
+    if is_unreferenced { S_OK } else { S_FALSE }
 }

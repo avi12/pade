@@ -94,9 +94,9 @@ pub fn memory_used_percent() -> windows::core::Result<u8> {
 
 #[cfg(test)]
 mod tests {
+    use crate::CpuTimes;
     #[cfg(windows)]
     use crate::memory_used_percent;
-    use crate::CpuTimes;
 
     fn times(idle: u64, total: u64) -> CpuTimes {
         CpuTimes { idle, total }

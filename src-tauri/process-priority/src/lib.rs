@@ -9,7 +9,7 @@ const _: Option<&str> = option_env!("PADE_CHECKOUT");
 
 #[cfg(windows)]
 use windows::Win32::System::Threading::{
-    GetCurrentProcess, SetPriorityClass, BELOW_NORMAL_PRIORITY_CLASS,
+    BELOW_NORMAL_PRIORITY_CLASS, GetCurrentProcess, SetPriorityClass,
 };
 
 /// Lower the current process to Windows' below-normal scheduling class.

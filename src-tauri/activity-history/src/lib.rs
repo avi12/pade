@@ -69,7 +69,7 @@ pub fn local_clock(_since_epoch: Duration) -> Option<Duration> {
 mod tests {
     use std::time::Duration;
 
-    use crate::{decompress_xpress_huffman, local_clock, HistoryError};
+    use crate::{HistoryError, decompress_xpress_huffman, local_clock};
 
     const NOT_A_STREAM: &[u8] = b"not a compressed stream";
     const EXPANDED_LENGTH: usize = 64;

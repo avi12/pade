@@ -8,7 +8,7 @@ name = "system-load"
 version = "0.0.1"
 description = "Safe wrapper for the machine's memory and CPU load on Windows"
 authors = ["Avi"]
-edition = "2021"
+edition = "2024"
 license = "Apache-2.0"
 publish = false
 

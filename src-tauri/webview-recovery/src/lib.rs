@@ -18,17 +18,16 @@ const _: Option<&str> = option_env!("PADE_CHECKOUT");
 
 mod hang;
 
-pub use hang::{ping, HangWatch, PingOutcome};
+pub use hang::{HangWatch, PingOutcome, ping};
 
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use webview2_com::Microsoft::Web::WebView2::Win32::{
-    ICoreWebView2, ICoreWebView2Controller, ICoreWebView2ProcessFailedEventArgs,
-    ICoreWebView2ProcessFailedEventArgs2, COREWEBVIEW2_PROCESS_FAILED_KIND,
-    COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED,
+    COREWEBVIEW2_PROCESS_FAILED_KIND, COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED,
     COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED,
     COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_UNRESPONSIVE,
-    COREWEBVIEW2_PROCESS_FAILED_REASON,
+    COREWEBVIEW2_PROCESS_FAILED_REASON, ICoreWebView2, ICoreWebView2Controller,
+    ICoreWebView2ProcessFailedEventArgs, ICoreWebView2ProcessFailedEventArgs2,
 };
 use webview2_com::ProcessFailedEventHandler;
 use windows_core::Interface;

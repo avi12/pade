@@ -10,12 +10,12 @@ use windows::Win32::UI::Shell::SHQueryUserNotificationState;
 use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
 
 use crate::activity::{
-    flag, is_display_required, is_screen_taken, StateAnswer, FLAG_SIZE, GAME_ACTIVE_STATE,
-    PHONE_CALL_STATE,
+    FLAG_SIZE, GAME_ACTIVE_STATE, PHONE_CALL_STATE, StateAnswer, flag, is_display_required,
+    is_screen_taken,
 };
 
 #[link(name = "ntdll")]
-extern "system" {
+unsafe extern "system" {
     /// Undocumented; the signature is the one Windows' own callers use.
     fn NtQueryWnfStateData(
         state_name: *const u64,

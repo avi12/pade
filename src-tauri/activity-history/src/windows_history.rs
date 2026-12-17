@@ -1,17 +1,17 @@
 use std::time::Duration;
 
-use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::{ERROR_SUCCESS, FILETIME, SYSTEMTIME};
 use windows::Win32::Storage::Compression::{
-    CloseDecompressor, CreateDecompressor, Decompress, COMPRESS_ALGORITHM,
-    COMPRESS_ALGORITHM_XPRESS_HUFF, COMPRESS_RAW, DECOMPRESSOR_HANDLE,
+    COMPRESS_ALGORITHM, COMPRESS_ALGORITHM_XPRESS_HUFF, COMPRESS_RAW, CloseDecompressor,
+    CreateDecompressor, DECOMPRESSOR_HANDLE, Decompress,
 };
 use windows::Win32::System::Registry::{
-    RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_BINARY, RRF_SUBKEY_WOW6464KEY,
+    HKEY_LOCAL_MACHINE, RRF_RT_REG_BINARY, RRF_SUBKEY_WOW6464KEY, RegGetValueW,
 };
 use windows::Win32::System::Time::{
     FileTimeToSystemTime, SystemTimeToFileTime, SystemTimeToTzSpecificLocalTime,
 };
+use windows::core::{PCWSTR, w};
 
 use crate::HistoryError;
 
