@@ -29,46 +29,54 @@ members = [
 ]
 resolver = "2"
 
+# One home for the Windows binding versions every sibling crate shares; each crate
+# adds only the features it calls. Pinned exactly, as is every dependency here.
+[workspace.dependencies]
+windows = "=0.62.2"
+windows-core = "=0.62.2"
+windows-implement = "=0.60.2"
+webview2-com = "=0.39.1"
+
 [lib]
 name = "pade_lib"
 
 [build-dependencies]
-tauri-build = { version = "2", features = [] }
+tauri-build = { version = "=2.7.3", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+tauri = { version = "=2.12.4", features = [] }
 # The machine's memory and CPU use (see src/platform/system_load.rs): unsafe FFI in its own member.
 system-load = { path = "system-load" }
-tauri-plugin-dialog = "2"
-tauri-plugin-clipboard-manager = "2"
-tauri-plugin-global-shortcut = "2"
-tauri-plugin-opener = "2"
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-toml = "1"
-portable-pty = "0.8"
-notify = "8"
-rusqlite = { version = "0.40", features = ["bundled"] }
+tauri-plugin-dialog = "=2.8.3"
+tauri-plugin-clipboard-manager = "=2.5.0"
+tauri-plugin-global-shortcut = "=2.4.1"
+tauri-plugin-opener = "=2.7.2"
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = "=1.0.157"
+toml = "=1.1.8"
+portable-pty = "=0.8.1"
+notify = "=8.2.0"
+rusqlite = { version = "=0.40.2", features = ["bundled"] }
 # PNG encoding for clipboard-image paste. Already in the tree transitively
 # (arboard → image deps), so this adds no new supply-chain surface; the heavy
 # `image` crate stays out.
-png = "0.18"
+png = "=0.18.1"
 # Microsoft Copilot session namer: a chat over a TLS WebSocket. `tungstenite`
 # is the minimal blocking WS client; `ureq` the minimal blocking HTTPS client
 # (session_context's model catalog); `sha2` fingerprints Codex hooks; `uuid`
 # mints the chat ids; `url` builds the hub address with structured, encoded
 # query pairs (already in the tree via tungstenite). All pure-Rust, no OpenSSL.
-ureq = { version = "3", default-features = false, features = ["rustls"] }
-tungstenite = { version = "0.30", default-features = false, features = ["handshake", "rustls-tls-native-roots"] }
-sha2 = "0.11"
-uuid = { version = "1", features = ["v4"] }
-url = "2"
+ureq = { version = "=3.4.2", default-features = false, features = ["rustls"] }
+tungstenite = { version = "=0.30.0", default-features = false, features = ["handshake", "rustls-tls-native-roots"] }
+sha2 = "=0.11.1"
+uuid = { version = "=1.28.0", features = ["v4"] }
+url = "=2.5.9"
 # The PTY host's transport: a named pipe (Windows) / Unix socket between the app
 # and the long-lived host process, plus the timers that bound every wait on it.
 # Already in the tree through tauri (its async runtime); listed directly only to
 # enable `net` and `time`, whose own dependencies (mio, socket2) are in the
 # lockfile already - no new supply-chain surface.
-tokio = { version = "1", features = ["io-util", "net", "rt-multi-thread", "sync", "time"] }
+tokio = { version = "=1.53.3", features = ["io-util", "net", "rt-multi-thread", "sync", "time"] }
 
 [target."cfg(windows)".dependencies]
 # Windows process-priority FFI lives behind this safe helper because the main
