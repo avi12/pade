@@ -142,7 +142,7 @@ impl IExplorerCommand_Impl for OpenInPadeCommand_Impl {
         // SAFETY: `items` is a live IShellItemArray handed in by the shell.
         let count = unsafe { items.GetCount()? };
         for i_item in 0..count {
-            // SAFETY: `index` is below the count the array reported.
+            // SAFETY: `i_item` is below the count the array reported.
             let item: IShellItem = unsafe { items.GetItemAt(i_item)? };
             // SAFETY: `item` is live; the returned string is owned and freed below.
             let wide: PWSTR = unsafe { item.GetDisplayName(SIGDN_FILESYSPATH)? };

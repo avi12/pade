@@ -2,6 +2,7 @@
 //! for the session's lock notifications, and the unbiased interrupt time.
 
 use std::ffi::c_void;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{OnceLock, mpsc};
 use std::time::Duration;
 
@@ -40,9 +41,15 @@ type Listener = Box<dyn Fn(PresenceSignal) + Send + Sync>;
 /// The one listener: Windows' callbacks carry no closure.
 static LISTENER: OnceLock<Listener> = OnceLock::new();
 
+/// Hand a signal to the listener. It runs inside Windows' callbacks and window
+/// procedure, where a panic unwinding out would abort the whole process, so a
+/// panicking listener is caught and logged instead.
 fn tell(signal: PresenceSignal) {
-    if let Some(listener) = LISTENER.get() {
-        listener(signal);
+    let Some(listener) = LISTENER.get() else {
+        return;
+    };
+    if catch_unwind(AssertUnwindSafe(|| listener(signal))).is_err() {
+        eprintln!("[pade] presence: the listener panicked on {signal:?}");
     }
 }
 
@@ -96,17 +103,31 @@ unsafe fn activity_of(setting: *const c_void) -> Option<UserActivity> {
     UserActivity::from_value(value)
 }
 
+/// Forward the presence a power setting notification carries, as the signal
+/// `signal_of` builds from it.
+///
+/// # Safety
+///
+/// `setting` is null or the `POWERBROADCAST_SETTING` Windows passed to the
+/// callback now running.
+unsafe fn forward_presence(
+    setting: *const c_void,
+    signal_of: fn(UserActivity) -> PresenceSignal,
+) -> u32 {
+    // SAFETY: the caller's own guarantee about `setting`.
+    if let Some(activity) = unsafe { activity_of(setting) } {
+        tell(signal_of(activity));
+    }
+    ERROR_SUCCESS.0
+}
+
 unsafe extern "system" fn on_session_presence(
     _context: *const c_void,
     _kind: u32,
     setting: *const c_void,
 ) -> u32 {
     // SAFETY: this is the callback's own argument.
-    if let Some(activity) = unsafe { activity_of(setting) } {
-        tell(PresenceSignal::Activity(activity));
-    }
-
-    ERROR_SUCCESS.0
+    unsafe { forward_presence(setting, PresenceSignal::Activity) }
 }
 
 unsafe extern "system" fn on_machine_presence(
@@ -115,11 +136,7 @@ unsafe extern "system" fn on_machine_presence(
     setting: *const c_void,
 ) -> u32 {
     // SAFETY: this is the callback's own argument.
-    if let Some(activity) = unsafe { activity_of(setting) } {
-        tell(PresenceSignal::MachineActivity(activity));
-    }
-
-    ERROR_SUCCESS.0
+    unsafe { forward_presence(setting, PresenceSignal::MachineActivity) }
 }
 
 /// Registered with a callback rather than a window; Windows sends the current
