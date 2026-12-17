@@ -275,6 +275,54 @@ fn a_declared_project_requires_every_language_in_its_main_source_branch() {
     );
 }
 
+#[test]
+fn a_small_declared_support_unit_does_not_become_required() {
+    let mut profile = SourceProfile::default();
+    profile.record(source_file(
+        "project/src/app.ts",
+        ProjectKind::Web,
+        DOMINANT_BYTES,
+    ));
+    profile.record(source_file(
+        "project/tools/protocol/driver.rs",
+        ProjectKind::Rust,
+        SMALL_BYTES,
+    ));
+    let declarations = [
+        declaration("project", &[ProjectKind::Web]),
+        declaration("project/tools", &[ProjectKind::Rust]),
+    ];
+
+    assert_eq!(
+        required_project_kinds(&profile, &declarations),
+        vec![ProjectKind::Web]
+    );
+}
+
+#[test]
+fn a_declared_unit_with_a_real_share_of_the_source_stays_required() {
+    let mut profile = SourceProfile::default();
+    profile.record(source_file(
+        "project/src/app.ts",
+        ProjectKind::Web,
+        DOMINANT_BYTES,
+    ));
+    profile.record(source_file(
+        "project/native/core.rs",
+        ProjectKind::Rust,
+        DOMINANT_BYTES,
+    ));
+    let declarations = [
+        declaration("project", &[ProjectKind::Web]),
+        declaration("project/native", &[ProjectKind::Rust]),
+    ];
+
+    assert_eq!(
+        required_project_kinds(&profile, &declarations),
+        vec![ProjectKind::Web, ProjectKind::Rust]
+    );
+}
+
 fn declaration(root: &str, kinds: &[ProjectKind]) -> ProjectDeclaration {
     ProjectDeclaration {
         root: std::path::PathBuf::from(root),

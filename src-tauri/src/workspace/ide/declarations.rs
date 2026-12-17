@@ -159,6 +159,42 @@ pub(super) fn declaration_owns_file(
         })
 }
 
+/// A declared unit owning less than one part in this many of the project's
+/// source bytes is a support tool, not something the editor must cover.
+const SUPPORT_TOOL_SHARE_DENOMINATOR: u64 = 4;
+
+/// The declarations that carry real weight: each one owning at least a quarter of
+/// the project's source, so a small `tools/` crate beside a web app does not
+/// rule out the web editor. The largest unit always counts, and a project with
+/// no source yet keeps every declaration (markers are all the evidence there is).
+fn material_declarations<'a>(
+    profile: &SourceProfile,
+    declarations: &'a [ProjectDeclaration],
+) -> Vec<&'a ProjectDeclaration> {
+    let owned_bytes: Vec<u64> = declarations
+        .iter()
+        .map(|declaration| {
+            profile
+                .files
+                .iter()
+                .filter(|file| declaration_owns_file(declaration, &file.path, declarations))
+                .map(|file| file.bytes)
+                .sum()
+        })
+        .collect();
+    let total: u64 = owned_bytes.iter().sum();
+    let largest = owned_bytes.iter().copied().max().unwrap_or_default();
+    declarations
+        .iter()
+        .zip(owned_bytes)
+        .filter(|(_, owned)| {
+            let is_material = owned.saturating_mul(SUPPORT_TOOL_SHARE_DENOMINATOR) >= total;
+            is_material || *owned == largest
+        })
+        .map(|(declaration, _)| declaration)
+        .collect()
+}
+
 /// Required editor capabilities derived without framework names. Each declared
 /// project unit selects the branch that best represents its native source. A
 /// conventional `src` branch leads, then root-level source, then the branch with
@@ -173,12 +209,13 @@ pub(super) fn required_project_kinds(
         return profile.totals.keys().copied().collect();
     }
 
-    let mut required: BTreeSet<ProjectKind> = declarations
+    let material = material_declarations(profile, declarations);
+    let mut required: BTreeSet<ProjectKind> = material
         .iter()
         .flat_map(|declaration| declaration.kinds.iter().copied())
         .collect();
 
-    for declaration in declarations {
+    for declaration in material {
         let mut branches: BTreeMap<std::path::PathBuf, BranchEvidence> = BTreeMap::new();
         for file in profile
             .files
