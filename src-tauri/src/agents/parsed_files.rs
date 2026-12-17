@@ -10,6 +10,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::SystemTime;
 
+/// Most files remembered at once - past it the memory starts over, so deleted
+/// transcripts cannot pile up forever.
+const MAX_REMEMBERED_FILES: usize = 2048;
+
 /// One parse result per file, kept against the modified time it was read at.
 pub(crate) struct ParsedFiles<T>(Mutex<HashMap<PathBuf, (SystemTime, T)>>);
 
@@ -41,6 +45,9 @@ impl<T: Clone> ParsedFiles<T> {
 
         let value = parse(path);
         if let Ok(mut entries) = self.0.lock() {
+            if entries.len() >= MAX_REMEMBERED_FILES {
+                entries.clear();
+            }
             entries.insert(path.to_path_buf(), (modified, value.clone()));
         }
         value
