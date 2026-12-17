@@ -54,29 +54,22 @@
   const isSplit = $derived(effective.diffStyle === DiffStyle.enum.split);
 </script>
 
-{#if unstaged.length}
-  <section class="group">
-    <h3><span class="dot agent"></span> Unreviewed <span class="n">{formatCount(unstaged.length)}</span></h3>
-    {#each uniqueBy({ items: unstaged, key: entry => entry.path }) as entry (entry.path)}
-      <button class="row" class:selected={selected?.path === entry.path} onclick={() => open(entry)}>
-        <span class="k {entry.kind}">{entry.kind[0].toUpperCase()}</span>
-        <span class="fname">{baseName(entry.path)}</span>
-      </button>
-    {/each}
-  </section>
-{/if}
+{#snippet group({ label, dotClass, group }: { label: string; dotClass: string; group: StatusEntry[] })}
+  {#if group.length}
+    <section class="group">
+      <h3><span class="dot {dotClass}"></span> {label} <span class="n">{formatCount(group.length)}</span></h3>
+      {#each uniqueBy({ items: group, key: entry => entry.path }) as entry (entry.path)}
+        <button class="row" class:selected={selected?.path === entry.path} onclick={() => open(entry)}>
+          <span class="k {entry.kind}">{entry.kind[0].toUpperCase()}</span>
+          <span class="fname">{baseName(entry.path)}</span>
+        </button>
+      {/each}
+    </section>
+  {/if}
+{/snippet}
 
-{#if staged.length}
-  <section class="group">
-    <h3><span class="dot staged"></span> Staged <span class="n">{formatCount(staged.length)}</span></h3>
-    {#each uniqueBy({ items: staged, key: entry => entry.path }) as entry (entry.path)}
-      <button class="row" class:selected={selected?.path === entry.path} onclick={() => open(entry)}>
-        <span class="k {entry.kind}">{entry.kind[0].toUpperCase()}</span>
-        <span class="fname">{baseName(entry.path)}</span>
-      </button>
-    {/each}
-  </section>
-{/if}
+{@render group({ label: "Unreviewed", dotClass: "agent", group: unstaged })}
+{@render group({ label: "Staged", dotClass: "staged", group: staged })}
 
 {#if !entries.length}
   <p class="empty">Working tree clean</p>
