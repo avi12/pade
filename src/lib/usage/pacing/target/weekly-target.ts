@@ -8,7 +8,7 @@ import type { AccountUsage, UsageWindow } from "@/lib/types/usage";
 import { usageResetTime } from "@/lib/usage/groups/reset-time";
 import { z } from "@/lib/zod";
 
-export const MINIMUM_WEEKLY_HEADROOM_PERCENTAGE = 5;
+const MINIMUM_WEEKLY_HEADROOM_PERCENTAGE = 5;
 export const MAXIMUM_WEEKLY_TARGET_PERCENTAGE = 100 - MINIMUM_WEEKLY_HEADROOM_PERCENTAGE;
 export const MINIMUM_WEEKLY_TARGET_PERCENTAGE = 5;
 export const DEFAULT_WEEKLY_TARGET_PERCENTAGE = 90;

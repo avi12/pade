@@ -47,7 +47,7 @@ export function presenceReadingOf({ accountKey, windowKey }: { accountKey: strin
 }
 
 /** Where the user is, and what is foretold up to `until`. */
-export async function readPresence(until: number) {
+async function readPresence(until: number) {
   return await sendMessage(Command.PRESENCE_READING, { until });
 }
 

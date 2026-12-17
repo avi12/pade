@@ -6,7 +6,7 @@
 import { Command, sendMessage } from "@/lib/ipc/messaging";
 
 /** Claude's default window, and the size below which handoff is auto turned off. */
-export const FULL_CONTEXT_WINDOW_TOKENS = 1_000_000;
+const FULL_CONTEXT_WINDOW_TOKENS = 1_000_000;
 
 const claudeCompaction = $state<{ windowTokens: number | null }>({ windowTokens: null });
 
