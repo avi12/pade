@@ -34,9 +34,9 @@ describe("foldBatch", () => {
     });
     expect(
       foldBatch({
-      current: [old],
-      arrived: [first, second]
-    }).map(event => event.id)
+        current: [old],
+        arrived: [first, second]
+      }).map(event => event.id)
     ).toEqual(["second", "first", "old"]);
   });
 

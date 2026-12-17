@@ -6,23 +6,23 @@ describe("uniqueBy", () => {
   it("keeps the first item of each key, in order", () => {
     const items = [
       {
-         id: "a",
-         note: "first" 
+        id: "a",
+        note: "first"
       },
       {
-         id: "b",
-         note: "only" 
+        id: "b",
+        note: "only"
       },
       {
-         id: "a",
-         note: "repeat" 
+        id: "a",
+        note: "repeat"
       }
     ];
     expect(
       uniqueBy({
-       items,
-       key: item => item.id 
-    })
+        items,
+        key: item => item.id
+      })
     ).toEqual([items[0], items[1]]);
   });
 });

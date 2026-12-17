@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { FEED_BATCH_MS } from "@/lib/feed/watch/feed-batch";
 import { Command, EventType } from "@/lib/ipc/messaging";
 import type * as messagingModule from "@/lib/ipc/messaging";
 import { setFrontProjectSource } from "@/lib/stores/workspace/active-project/frontProject.svelte";
-import { FEED_BATCH_MS } from "@/lib/feed/watch/feed-batch";
 import { feedStore, keepFeedsOf } from "@/lib/stores/workspace/change-feed/feed.svelte";
 import { ChangeKind } from "@/lib/types/feed";
 import type { ChangeEvent } from "@/lib/types/feed";
