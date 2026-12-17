@@ -16,7 +16,7 @@
 const _: Option<&str> = option_env!("PADE_CHECKOUT");
 
 #[cfg(windows)]
-use windows::Win32::Foundation::{CloseHandle, HANDLE};
+use windows::Win32::Foundation::HANDLE;
 #[cfg(windows)]
 use windows::Win32::System::JobObjects::{
     AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT, JOB_OBJECT_LIMIT_BREAKAWAY_OK,
@@ -25,6 +25,8 @@ use windows::Win32::System::JobObjects::{
 };
 #[cfg(windows)]
 use windows::Win32::System::Threading::GetCurrentProcess;
+#[cfg(windows)]
+use windows::core::Owned;
 
 /// A job object the current process belongs to, which ends every process in it
 /// when its last handle closes. Breakaway stays allowed, so a launcher that
@@ -32,7 +34,7 @@ use windows::Win32::System::Threading::GetCurrentProcess;
 #[cfg(windows)]
 #[derive(Debug)]
 pub struct KillOnCloseJob {
-    handle: HANDLE,
+    handle: Owned<HANDLE>,
 }
 
 #[cfg(windows)]
@@ -40,16 +42,18 @@ impl KillOnCloseJob {
     /// Create the job and put the current process into it. Every child the
     /// process creates from now on is in the job too.
     pub fn adopt_current_process() -> windows::core::Result<Self> {
-        // SAFETY: both arguments may be null (default security, unnamed job);
-        // the returned handle is owned by `Self` and closed in `Drop`.
+        // SAFETY: both arguments may be null (default security, unnamed job).
         let handle = unsafe { CreateJobObjectW(None, windows::core::PCWSTR::null())? };
+        // SAFETY: `CreateJobObjectW` returned a new open handle that only `Self`
+        // holds; `Owned` closes it exactly once.
+        let handle = unsafe { Owned::new(handle) };
         let job = Self { handle };
         job.set_limits(JOB_OBJECT_LIMIT(
             JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE.0 | JOB_OBJECT_LIMIT_BREAKAWAY_OK.0,
         ))?;
         // SAFETY: `handle` is the live job created above, and the current-process
         // pseudo-handle is always valid; neither call retains the pointers.
-        unsafe { AssignProcessToJobObject(job.handle, GetCurrentProcess())? };
+        unsafe { AssignProcessToJobObject(*job.handle, GetCurrentProcess())? };
         Ok(job)
     }
 
@@ -69,20 +73,11 @@ impl KillOnCloseJob {
         // copies it and keeps nothing.
         unsafe {
             SetInformationJobObject(
-                self.handle,
+                *self.handle,
                 JobObjectExtendedLimitInformation,
                 std::ptr::from_ref(&information).cast(),
                 length,
             )
         }
-    }
-}
-
-#[cfg(windows)]
-impl Drop for KillOnCloseJob {
-    fn drop(&mut self) {
-        // SAFETY: `handle` is the job handle this value owns, closed exactly once.
-        // A failed close leaves nothing to recover: the process is ending anyway.
-        let _ = unsafe { CloseHandle(self.handle) };
     }
 }
