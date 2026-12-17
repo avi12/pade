@@ -2,8 +2,8 @@
 //! their folder's. A folder of many different icons is an icon set, not a logo.
 
 use crate::workspace::project_icon::discovery::words::{is_claim, names_only, variant_base, words};
-use crate::workspace::project_icon::files::{is_unrepresentative, Project, RelativePath};
-use crate::workspace::project_icon::image::{is_logo_shaped, ICON_EXTENSIONS};
+use crate::workspace::project_icon::files::{Project, RelativePath, is_unrepresentative};
+use crate::workspace::project_icon::image::{ICON_EXTENSIONS, is_logo_shaped};
 use crate::workspace::project_icon::sources::Candidates;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -45,8 +45,8 @@ fn folders(path: &RelativePath) -> Vec<String> {
     folders
 }
 
-fn is_one_of(folder: Option<&String>, names: &[&str]) -> bool {
-    folder.is_some_and(|folder| names.contains(&folder.as_str()))
+fn is_one_of(folder: Option<&str>, names: &[&str]) -> bool {
+    folder.is_some_and(|folder| names.contains(&folder))
 }
 
 fn is_artwork_folder(folder: &str) -> bool {
@@ -56,8 +56,8 @@ fn is_artwork_folder(folder: &str) -> bool {
 /// A picture that says it is a logo or an icon.
 fn is_claiming(path: &RelativePath) -> bool {
     let folder = folders(path).pop();
-    is_one_of(folder.as_ref(), LOGO_FOLDERS)
-        || is_one_of(folder.as_ref(), ICON_FOLDERS)
+    is_one_of(folder.as_deref(), LOGO_FOLDERS)
+        || is_one_of(folder.as_deref(), ICON_FOLDERS)
         || words(stem(path)).iter().any(|word| is_claim(word))
 }
 
@@ -103,7 +103,8 @@ fn icon_sets(pictures: &[RelativePath]) -> BTreeSet<String> {
 /// Whether the name is the project's to claim: anything in a logo folder, else
 /// only generic words and the project's own.
 fn is_own(path: &RelativePath, project: &[String]) -> bool {
-    is_one_of(folders(path).last(), LOGO_FOLDERS) || names_only(&words(stem(path)), project)
+    is_one_of(folders(path).last().map(String::as_str), LOGO_FOLDERS)
+        || names_only(&words(stem(path)), project)
 }
 
 /// How many of the folders above a picture are no place projects keep artwork.
