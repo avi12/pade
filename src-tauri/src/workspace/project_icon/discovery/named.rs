@@ -2,8 +2,8 @@
 //! their folder's. A folder of many different icons is an icon set, not a logo.
 
 use crate::workspace::project_icon::discovery::words::{is_claim, names_only, variant_base, words};
-use crate::workspace::project_icon::files::{Project, RelativePath, is_unrepresentative};
-use crate::workspace::project_icon::image::{ICON_EXTENSIONS, is_logo_shaped};
+use crate::workspace::project_icon::files::{is_unrepresentative, Project, RelativePath};
+use crate::workspace::project_icon::image::{is_logo_shaped, ICON_EXTENSIONS};
 use crate::workspace::project_icon::sources::Candidates;
 use std::collections::{BTreeMap, BTreeSet};
 

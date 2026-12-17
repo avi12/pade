@@ -45,7 +45,8 @@ impl<T: Clone> ParsedFiles<T> {
 
         let value = parse(path);
         if let Ok(mut entries) = self.0.lock() {
-            if entries.len() >= MAX_REMEMBERED_FILES {
+            let is_over_limit = entries.len() >= MAX_REMEMBERED_FILES;
+            if is_over_limit {
                 entries.clear();
             }
             entries.insert(path.to_path_buf(), (modified, value.clone()));
