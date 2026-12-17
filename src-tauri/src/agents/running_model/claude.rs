@@ -201,9 +201,7 @@ fn newest_effort_set(lines: &str) -> Option<(String, u64)> {
     })
 }
 
-pub(super) fn settings_directory() -> Option<PathBuf> {
-    crate::agents::claude_directory()
-}
+pub(super) use crate::agents::claude_directory as settings_directory;
 
 pub(super) fn is_settings_file(name: &str) -> bool {
     name == SETTINGS_FILE
