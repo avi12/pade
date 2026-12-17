@@ -15,15 +15,15 @@ use std::ffi::c_void;
 #[cfg(windows)]
 use windows::Wdk::System::Threading::{NtQueryInformationProcess, ProcessCommandLineInformation};
 #[cfg(windows)]
-use windows::Win32::Foundation::{
-    CloseHandle, HANDLE, STATUS_INFO_LENGTH_MISMATCH, UNICODE_STRING,
-};
+use windows::Win32::Foundation::{STATUS_INFO_LENGTH_MISMATCH, UNICODE_STRING};
 #[cfg(windows)]
 use windows::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
 };
 #[cfg(windows)]
 use windows::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+#[cfg(windows)]
+use windows::core::Owned;
 
 /// One running process, the process that started it and its executable.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -46,25 +46,14 @@ fn text_of(field: &[u16]) -> String {
     String::from_utf16_lossy(field.get(..end).unwrap_or(field))
 }
 
-/// A handle closed when dropped.
-#[cfg(windows)]
-struct OwnedHandle(HANDLE);
-
-#[cfg(windows)]
-impl Drop for OwnedHandle {
-    fn drop(&mut self) {
-        // SAFETY: the handle was returned open by the call that created this
-        // wrapper and is closed exactly once, here.
-        let _ = unsafe { CloseHandle(self.0) };
-    }
-}
-
 /// Every running process with its parent, from one system snapshot.
 #[cfg(windows)]
 pub fn processes() -> windows::core::Result<Vec<ProcessEntry>> {
-    // SAFETY: a process snapshot takes no process id; the handle is owned and
-    // closed by `OwnedHandle`.
-    let snapshot = OwnedHandle(unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)? });
+    // SAFETY: a process snapshot takes no process id.
+    let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)? };
+    // SAFETY: the snapshot handle was returned open and is owned only here; `Owned`
+    // closes it exactly once.
+    let snapshot = unsafe { Owned::new(snapshot) };
     let mut entry = PROCESSENTRY32W {
         dwSize: u32::try_from(size_of::<PROCESSENTRY32W>()).unwrap_or(u32::MAX),
         ..Default::default()
@@ -72,7 +61,7 @@ pub fn processes() -> windows::core::Result<Vec<ProcessEntry>> {
     let mut found = Vec::new();
     // SAFETY: `entry` is a live, correctly sized PROCESSENTRY32W for the call to
     // fill, and `snapshot` stays open for the whole walk.
-    let mut has_entry = unsafe { Process32FirstW(snapshot.0, &raw mut entry) }.is_ok();
+    let mut has_entry = unsafe { Process32FirstW(*snapshot, &raw mut entry) }.is_ok();
     while has_entry {
         found.push(ProcessEntry {
             process_id: entry.th32ProcessID,
@@ -80,7 +69,7 @@ pub fn processes() -> windows::core::Result<Vec<ProcessEntry>> {
             executable_name: text_of(&entry.szExeFile),
         });
         // SAFETY: as above.
-        has_entry = unsafe { Process32NextW(snapshot.0, &raw mut entry) }.is_ok();
+        has_entry = unsafe { Process32NextW(*snapshot, &raw mut entry) }.is_ok();
     }
     Ok(found)
 }
@@ -90,16 +79,17 @@ pub fn processes() -> windows::core::Result<Vec<ProcessEntry>> {
 #[cfg(windows)]
 #[must_use]
 pub fn command_line(process_id: u32) -> Option<String> {
-    // SAFETY: opening a process for limited queries has no preconditions; the
-    // handle is owned and closed by `OwnedHandle`.
-    let process = OwnedHandle(
-        unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process_id) }.ok()?,
-    );
+    // SAFETY: opening a process for limited queries has no preconditions.
+    let process =
+        unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process_id) }.ok()?;
+    // SAFETY: the handle was returned open and is owned only here; `Owned` closes
+    // it exactly once.
+    let process = unsafe { Owned::new(process) };
     let mut length = 0u32;
     // SAFETY: a zero-length query writes nothing but the length it needs.
     let status = unsafe {
         NtQueryInformationProcess(
-            process.0,
+            *process,
             ProcessCommandLineInformation,
             std::ptr::null_mut(),
             0,
@@ -117,7 +107,7 @@ pub fn command_line(process_id: u32) -> Option<String> {
     // SAFETY: `buffer` holds at least `length` writable bytes.
     let status = unsafe {
         NtQueryInformationProcess(
-            process.0,
+            *process,
             ProcessCommandLineInformation,
             buffer.as_mut_ptr().cast::<c_void>(),
             length,
@@ -128,10 +118,12 @@ pub fn command_line(process_id: u32) -> Option<String> {
         return None;
     }
 
-    // SAFETY: on success the buffer starts with a UNICODE_STRING whose `Buffer`
-    // points `Length` bytes of UTF-16 further into this same buffer.
+    // SAFETY: on success the buffer starts with a UNICODE_STRING; the u64 cells
+    // align it, and the buffer outlives `header`.
+    let header = unsafe { &*buffer.as_ptr().cast::<UNICODE_STRING>() };
+    // SAFETY: the kernel set `Buffer` to `Length` bytes of UTF-16 further into this
+    // same buffer, which is not touched while `text` lives.
     let text = unsafe {
-        let header = &*buffer.as_ptr().cast::<UNICODE_STRING>();
         std::slice::from_raw_parts(
             header.Buffer.0,
             usize::from(header.Length) / size_of::<u16>(),
