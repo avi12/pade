@@ -68,52 +68,54 @@ const LINKER_BADGE: FileTypeBadge = {
   icon: "link"
 };
 
+const TYPESCRIPT_BADGE: FileTypeBadge = {
+  label: "TS",
+  tone: FileTone.TYPE_SCRIPT,
+  icon: "typescript"
+};
+const JAVASCRIPT_BADGE: FileTypeBadge = {
+  label: "JS",
+  tone: FileTone.JAVA_SCRIPT,
+  icon: "javascript"
+};
+const POWERSHELL_BADGE: FileTypeBadge = {
+  label: "PS",
+  tone: FileTone.POWER_SHELL,
+  icon: "powershell"
+};
+const YAML_BADGE: FileTypeBadge = {
+  label: "YAML",
+  tone: FileTone.DATA,
+  icon: "yaml"
+};
+const XAML_BADGE: FileTypeBadge = {
+  label: "XAML",
+  tone: FileTone.XML,
+  icon: "xml"
+};
+
 // Extension → badge. The authoritative extension table; anything absent falls
 // back to a neutral chip of the extension itself. Multi-colour marks (TS, JS,
 // Python) carry brand fills in their SVG; single-colour marks (Rust, Go) and the
 // hand-drawn format glyphs (JSON, YAML, TOML, Markdown, Shell, Image) are tinted
 // by the card's `--tone`.
 export const EXTENSION_BADGES: Record<string, FileTypeBadge> = {
-  ts: {
-    label: "TS",
-    tone: FileTone.TYPE_SCRIPT,
-    icon: "typescript"
-  },
+  ts: TYPESCRIPT_BADGE,
   tsx: {
     label: "TSX",
     tone: FileTone.REACT,
     icon: "react"
   },
-  mts: {
-    label: "TS",
-    tone: FileTone.TYPE_SCRIPT,
-    icon: "typescript"
-  },
-  cts: {
-    label: "TS",
-    tone: FileTone.TYPE_SCRIPT,
-    icon: "typescript"
-  },
-  js: {
-    label: "JS",
-    tone: FileTone.JAVA_SCRIPT,
-    icon: "javascript"
-  },
+  mts: TYPESCRIPT_BADGE,
+  cts: TYPESCRIPT_BADGE,
+  js: JAVASCRIPT_BADGE,
   jsx: {
     label: "JSX",
     tone: FileTone.REACT,
     icon: "react"
   },
-  mjs: {
-    label: "JS",
-    tone: FileTone.JAVA_SCRIPT,
-    icon: "javascript"
-  },
-  cjs: {
-    label: "JS",
-    tone: FileTone.JAVA_SCRIPT,
-    icon: "javascript"
-  },
+  mjs: JAVASCRIPT_BADGE,
+  cjs: JAVASCRIPT_BADGE,
   svelte: {
     label: "SV",
     tone: FileTone.SVELTE,
@@ -279,16 +281,8 @@ export const EXTENSION_BADGES: Record<string, FileTypeBadge> = {
     tone: FileTone.PERL,
     icon: "perl"
   },
-  psm1: {
-    label: "PS",
-    tone: FileTone.POWER_SHELL,
-    icon: "powershell"
-  },
-  psd1: {
-    label: "PS",
-    tone: FileTone.POWER_SHELL,
-    icon: "powershell"
-  },
+  psm1: POWERSHELL_BADGE,
+  psd1: POWERSHELL_BADGE,
   cpp: {
     label: "C++",
     tone: FileTone.CPP,
@@ -330,31 +324,15 @@ export const EXTENSION_BADGES: Record<string, FileTypeBadge> = {
     tone: FileTone.C,
     icon: "c"
   },
-  json: {
-    label: "JSON",
-    tone: FileTone.DATA,
-    icon: "json"
-  },
-  jsonc: {
-    label: "JSON",
-    tone: FileTone.DATA,
-    icon: "json"
-  },
+  json: JSON_BADGE,
+  jsonc: JSON_BADGE,
   toml: {
     label: "TOML",
     tone: FileTone.DATA,
     icon: "toml"
   },
-  yaml: {
-    label: "YAML",
-    tone: FileTone.DATA,
-    icon: "yaml"
-  },
-  yml: {
-    label: "YAML",
-    tone: FileTone.DATA,
-    icon: "yaml"
-  },
+  yaml: YAML_BADGE,
+  yml: YAML_BADGE,
   md: {
     label: "MD",
     tone: FileTone.DOC,
@@ -375,46 +353,18 @@ export const EXTENSION_BADGES: Record<string, FileTypeBadge> = {
     tone: FileTone.DOC,
     icon: "text"
   },
-  sh: {
-    label: "SH",
-    tone: FileTone.SHELL,
-    icon: "shell"
-  },
-  bash: {
-    label: "SH",
-    tone: FileTone.SHELL,
-    icon: "shell"
-  },
+  sh: SHELL_BADGE,
+  bash: SHELL_BADGE,
   ps1: {
     label: "PS1",
     tone: FileTone.POWER_SHELL,
     icon: "powershell"
   },
-  png: {
-    label: "IMG",
-    tone: FileTone.IMAGE,
-    icon: "image"
-  },
-  jpg: {
-    label: "IMG",
-    tone: FileTone.IMAGE,
-    icon: "image"
-  },
-  jpeg: {
-    label: "IMG",
-    tone: FileTone.IMAGE,
-    icon: "image"
-  },
-  gif: {
-    label: "IMG",
-    tone: FileTone.IMAGE,
-    icon: "image"
-  },
-  webp: {
-    label: "IMG",
-    tone: FileTone.IMAGE,
-    icon: "image"
-  },
+  png: IMAGE_BADGE,
+  jpg: IMAGE_BADGE,
+  jpeg: IMAGE_BADGE,
+  gif: IMAGE_BADGE,
+  webp: IMAGE_BADGE,
   avif: IMAGE_BADGE,
   bmp: IMAGE_BADGE,
   ico: IMAGE_BADGE,
@@ -436,16 +386,8 @@ export const EXTENSION_BADGES: Record<string, FileTypeBadge> = {
   cfg: CONFIG_BADGE,
   conf: CONFIG_BADGE,
   properties: CONFIG_BADGE,
-  xaml: {
-    label: "XAML",
-    tone: FileTone.XML,
-    icon: "xml"
-  },
-  axaml: {
-    label: "XAML",
-    tone: FileTone.XML,
-    icon: "xml"
-  },
+  xaml: XAML_BADGE,
+  axaml: XAML_BADGE,
   resx: XML_BADGE,
   config: XML_BADGE,
   nuspec: XML_BADGE,
