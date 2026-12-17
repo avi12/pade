@@ -391,8 +391,8 @@ clippy `-D warnings` finding needs an idiomatic fix rather than an `#[allow]`.
 
 ## After every batch of changes
 
-1. **Run the linters, and leave zero errors.** Run `bun run lint` (oxlint and
-   eslint, stylelint, clippy at `-D warnings` plus `cargo fmt`, and the fallow
+1. **Run the linters, and leave zero errors.** Run `bun run lint` (oxlint,
+   template-lint, stylelint, clippy at `-D warnings` plus `cargo fmt`, and the fallow
    audit) and `bun run check`. Fix every error, including ones in files you didn't
    touch, before you commit or call the work done. Never silence a rule to get
    past it.
@@ -495,7 +495,7 @@ Run these before calling work done (see `package.json` for the scripts):
 
 ```powershell
 bun run check        # svelte-check type gate
-bun run lint         # oxlint + eslint, stylelint, cargo clippy -D warnings + fmt, file-size ratchet, fallow audit
+bun run lint         # oxlint + template-lint, stylelint, cargo clippy -D warnings + fmt, file-size ratchet, fallow audit
 bun run test         # vitest + cargo test
 ```
 

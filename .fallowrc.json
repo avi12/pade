@@ -13,15 +13,7 @@
     "svelte.config.js"
   ],
   "ignorePatterns": [".claude/worktrees/**", "src-tauri/target/**"],
-  "ignoreDependencies": [
-    "postcss-html",
-    "tsrs",
-    "svelte-check",
-    "lint-config",
-    "stylelint-config-ccb",
-    "typescript-eslint",
-    "globals"
-  ],
+  "ignoreDependencies": ["postcss-html", "tsrs", "svelte-check", "lint-config", "stylelint-config-ccb"],
   "ignoreExports": [
     {
       "file": "src/lib/session/SessionTabs.svelte",
