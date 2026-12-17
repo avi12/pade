@@ -5,13 +5,12 @@ import {
   controlThrottle,
   freshReports,
   isThrottling,
-  PacingMessageKind,
-  parsePacingMessage,
   planRound,
   roundLeader,
   subagentKey
 } from "@/lib/usage/pacing/engine/account-round";
-import type { SessionReport, SubagentSteps, WindowReport } from "@/lib/usage/pacing/engine/account-round";
+import { PacingMessageKind, parsePacingMessage } from "@/lib/usage/pacing/engine/account-round-messages";
+import type { SessionReport, SubagentSteps, WindowReport } from "@/lib/usage/pacing/engine/account-round-messages";
 import { holdForSaving, NO_SPAWN_SHED } from "@/lib/usage/pacing/engine/subagent-steps";
 
 const NOW = Date.UTC(2026, 10, 7, 12);
@@ -549,14 +548,14 @@ describe("planRound keeps one session running", () => {
     expect(
       climbing([
         atFloor({
-           id: "light",
-           load: 10,
-           shed: 0.5
+          id: "light",
+          load: 10,
+          shed: 0.5
         }),
         atFloor({
-           id: "heavy",
-           load: 30,
-           shed: 0.5
+          id: "heavy",
+          load: 30,
+          shed: 0.5
         })
       ])
     ).toEqual(["heavy"]);
@@ -567,14 +566,14 @@ describe("planRound keeps one session running", () => {
     expect(
       climbing([
         atFloor({
-           id: "a",
-           load: 30,
-           shed: 0.9
+          id: "a",
+          load: 30,
+          shed: 0.9
         }),
         atFloor({
-           id: "b",
-           load: 30,
-           shed: 0.9
+          id: "b",
+          load: 30,
+          shed: 0.9
         })
       ])
     ).toEqual(["a", "b"]);
@@ -604,20 +603,20 @@ describe("planRound keeps as many running as the budget pays for", () => {
     const { plan } = round({
       reports: oneWindow([
         atFloor({
-           id: "a",
-           load: 10
+          id: "a",
+          load: 10
         }),
         atFloor({
-           id: "b",
-           load: 20
+          id: "b",
+          load: 20
         }),
         atFloor({
-           id: "c",
-           load: 35
+          id: "c",
+          load: 35
         }),
         atFloor({
-           id: "d",
-           load: 40
+          id: "d",
+          load: 40
         })
       ])
     });

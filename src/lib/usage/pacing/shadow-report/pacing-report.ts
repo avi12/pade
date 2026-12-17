@@ -3,7 +3,7 @@
 // The wire shapes are the contract with src-tauri/src/pacing/facts.rs.
 
 import { PacedWindowKind } from "@/lib/types/pacing";
-import { SubagentReport } from "@/lib/usage/pacing/engine/account-round";
+import { SubagentReport } from "@/lib/usage/pacing/engine/account-round-messages";
 import { z } from "@/lib/zod";
 import { NonEmptyText } from "@/lib/zod-guard";
 

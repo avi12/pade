@@ -121,7 +121,7 @@ import type { AgentSession } from "@/lib/types/agent";
 import { PacedWindowKind, PacingStep } from "@/lib/types/pacing";
 import type { AccountUsage, UsageWindow } from "@/lib/types/usage";
 import { confidenceAt } from "@/lib/usage/pacing/engine/absence-plan";
-import type { RoundPlan } from "@/lib/usage/pacing/engine/account-round";
+import type { RoundPlan } from "@/lib/usage/pacing/engine/account-round-messages";
 import { continuedOvershoot, isNothingLeft } from "@/lib/usage/pacing/engine/continued-charge";
 import {
   costWeight,

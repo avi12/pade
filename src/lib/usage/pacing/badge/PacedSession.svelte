@@ -6,7 +6,7 @@
   import { SubagentStepKind } from "@/lib/types/pacing";
   import type { SubagentStep } from "@/lib/types/pacing";
   import { truncationTooltip } from "@/lib/ui/tooltip/truncation-tooltip";
-  import type { ThrottledSession } from "@/lib/usage/pacing/engine/account-round";
+  import type { ThrottledSession } from "@/lib/usage/pacing/engine/account-round-messages";
 
   const { session }: {
     session: ThrottledSession;
