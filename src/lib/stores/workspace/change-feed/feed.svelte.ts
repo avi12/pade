@@ -133,7 +133,7 @@ function saveFeedsOnUnload() {
 
 // Changes landed since the last fold, by root, in arrival order. They gather for
 // FEED_BATCH_MS and fold into the feed together: a burst is one update.
-const arrivedByProject = new Map<string, ChangeEvent[]>();
+const arrivedByProject = new SvelteMap<string, ChangeEvent[]>();
 let batchTimer: ReturnType<typeof setTimeout> | undefined;
 
 function foldArrived() {

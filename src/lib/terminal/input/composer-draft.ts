@@ -35,7 +35,7 @@ function printableText(text: string) {
 }
 
 function printableLength(text: string) {
-  return [...printableText(text)].length;
+  return Array.from(printableText(text)).length;
 }
 
 /** The composer's estimated length after the user sends `data`: Enter and the
@@ -88,7 +88,7 @@ export function nextDraftText({ text, data }: { text: string; data: string }) {
 
   if (BACKSPACES.has(data)) {
     return {
-      text: [...text].slice(0, -1).join(""),
+      text: Array.from(text).slice(0, -1).join(""),
       sent: ""
     };
   }

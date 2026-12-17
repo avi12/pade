@@ -2,6 +2,8 @@
 // how topic changes are told for an agent that keeps no log PADE can read
 // (session naming asks the log first), so every agent is renamed alike.
 
+import { SvelteDate, SvelteMap } from "svelte/reactivity";
+
 import type { UserPrompt } from "@/lib/ipc/domains/agent";
 import { registerSessionState, SessionStateKey } from "@/lib/session/lifecycle/session-scope";
 import { nextDraftText } from "@/lib/terminal/input/composer-draft";
@@ -14,7 +16,7 @@ interface Typed {
   prompts: UserPrompt[];
 }
 
-const sessions = new Map<string, Typed>();
+const sessions = new SvelteMap<string, Typed>();
 
 registerSessionState({
   key: SessionStateKey.enum.typedPrompts,
@@ -41,7 +43,7 @@ export function noteTypedInput({ id, data }: { id: string; data: string }) {
     typed.prompts = [
       ...typed.prompts,
       {
-        askedAt: new Date().toISOString(),
+        askedAt: new SvelteDate().toISOString(),
         text: sent
       }
     ].slice(-MAXIMUM_TYPED_PROMPTS);
