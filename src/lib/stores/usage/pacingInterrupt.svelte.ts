@@ -5,7 +5,7 @@
 // line typed, asking it to stop them. The ones ended are named in the request
 // that resumes the session (session-control/resume-request).
 
-import { SvelteMap, SvelteSet } from "svelte/reactivity";
+import { SvelteMap } from "svelte/reactivity";
 
 import { interruptKeys } from "@/lib/agent/interrupt-keys";
 import type { KeyPress } from "@/lib/agent/interrupt-keys";
@@ -30,8 +30,6 @@ const PRESS_GAP_MS = 600;
 
 /** Each session's sub agents pacing ended, until its resume names them. */
 const endedByPacing = new SvelteMap<string, readonly StoppedSubagent[]>();
-/** The held sessions whose turn has subagents running in it. */
-const heldInTurn = new SvelteSet<string>();
 
 async function press({ id, keyPress }: { id: string; keyPress: KeyPress }) {
   for (let i = 0; i < keyPress.presses; i++) {
@@ -84,41 +82,32 @@ export async function hasRunningSubagents({
   return running.length > 0;
 }
 
-/** Whether subagents run in the session's turn itself, which its screen doesn't
- *  count - remembered for the pause's note, since held ones write no more. */
-export async function hasForegroundSubagents(session: AgentSession) {
-  const isForeground =
-    backgroundAgentCount(session.id) === 0 &&
-    (await hasRunningSubagents({
-      session,
-      hasBackgroundAgents: false
-    }));
-  if (isForeground) {
-    heldInTurn.add(session.id);
-  } else {
-    heldInTurn.delete(session.id);
-  }
-
-  return isForeground;
+/** Whether the session's own subagents wrote to their transcripts lately. The
+ *  screen's "← N agents" can't tell: Claude Code counts the background sessions
+ *  of every project there. */
+export async function hasOwnSubagents(session: AgentSession) {
+  return hasRunningSubagents({
+    session,
+    hasBackgroundAgents: false
+  });
 }
 
-/** Whether a held session has subagents waiting with it, in the background or
- *  in its turn (reactive). */
-export function hasHeldSubagents(id: string) {
-  return backgroundAgentCount(id) > 0 || heldInTurn.has(id);
+/** Whether subagents run in the session's turn itself, which its screen doesn't
+ *  count. */
+export async function hasForegroundSubagents(session: AgentSession) {
+  return backgroundAgentCount(session.id) === 0 && (await hasOwnSubagents(session));
 }
 
 /** Drop what a session's pause ended: it was resumed, or it is gone. */
 export function forgetEndedSubagents(id: string) {
   endedByPacing.delete(id);
-  heldInTurn.delete(id);
 }
 
 /** The sub agents pacing ended since the session was last picked up, for the
  *  request that resumes it - each handed out once. */
 export function takeStoppedSubagents(id: string) {
   const subagents = endedByPacing.get(id);
-  forgetEndedSubagents(id);
+  endedByPacing.delete(id);
   return {
     subagents: subagents ?? [],
     hasStoppedSubagents: subagents !== undefined

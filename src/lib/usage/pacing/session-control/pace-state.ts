@@ -35,6 +35,9 @@ const PaceState = z.object({
    *  `restUntil`, so the session stays "working" while blocked inside one and
    *  nothing is stopped or continued. */
   isHeld: z.boolean().default(false),
+  /** The session had subagents running when it was paused. Noted then, since
+   *  held ones write nothing that would show them later. */
+  hasSubagents: z.boolean().default(false),
   /** Pacing ended the main turn, so it is owed a carry-on afterwards. */
   isInterrupted: z.boolean().default(false),
   /** A rest planned while an absence was foretold: once none is, the user

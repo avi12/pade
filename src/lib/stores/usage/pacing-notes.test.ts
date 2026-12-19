@@ -60,9 +60,9 @@ describe("pacingNote", () => {
         state: {
           ...paused,
           restUntil,
-          isHeld: true
+          isHeld: true,
+          hasSubagents
         },
-        hasSubagents,
         now: NOW
       })
     ).toBe(`Claude is paused until ${clock.format(restUntil)} to slow its session usage (72%). ${outlook}`);

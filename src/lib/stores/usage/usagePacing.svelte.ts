@@ -84,7 +84,7 @@ import type { ControlTarget } from "@/lib/stores/usage/pacingControl.svelte";
 import {
   forgetEndedSubagents,
   hasForegroundSubagents,
-  hasHeldSubagents,
+  hasOwnSubagents,
   hasRunningSubagents,
   interruptSession,
   interruptTurn,
@@ -513,6 +513,7 @@ export function createUsagePacing(host: PacingHost) {
         restUntil,
         restMs: restUntil === null ? null : restUntil - now,
         isHeld: isHoldable,
+        hasSubagents: await hasOwnSubagents(session),
         isInterrupted: false,
         isAbsenceRest:
           restUntil !== null &&
@@ -1958,7 +1959,6 @@ export function createUsagePacing(host: PacingHost) {
           note: pacingNote({
             agent: session.agent.label,
             state,
-            hasSubagents: hasHeldSubagents(session.id),
             now: Date.now()
           })
         });
