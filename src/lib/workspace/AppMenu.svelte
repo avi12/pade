@@ -35,6 +35,7 @@
     onsavetemp: (target: {
       name: string;
       root: string;
+      isMerge: boolean;
     }) => Promise<void>;
     /** Add an existing folder as a project root - the no-roots save path.
      *  Persisted by the parent into shared settings. */

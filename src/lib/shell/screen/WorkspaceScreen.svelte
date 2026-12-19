@@ -151,9 +151,10 @@
         {isTemp}
         label={projectLabel}
         {onmerge}
-        onsavetemp={async ({ name, root }) => await saveTempWorkspace({
+        onsavetemp={async ({ name, root, isMerge }) => await saveTempWorkspace({
           name,
           root,
+          isMerge,
           host: {
             project,
             sessionIds: windowSessions.projectSessions.map(session => session.id),

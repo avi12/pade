@@ -52,6 +52,12 @@ export const AddRootOutcome = z.discriminatedUnion("status", [
 
 export type AddRootOutcome = z.infer<typeof AddRootOutcome>;
 
+/** What saving a temp workspace does when its target folder already exists:
+ *  `refuse` fails, `merge` folds the temp's files and agent memories into it. */
+export const ExistingFolder = z.enum(["refuse", "merge"]);
+
+export type ExistingFolder = z.infer<typeof ExistingFolder>;
+
 /** The result of saving a temp workspace by copy-migration: the new project dir
  *  the temp's files were copied into, and the dependency-install command to run
  *  there (`null` when there is nothing to reinstall). */

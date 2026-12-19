@@ -4,7 +4,7 @@
   import type { AddRootOutcome } from "@/lib/types/workspace";
   import { nameError, parseInput, ProjectName } from "@/lib/validate";
   import TempBadge from "@/lib/workspace/display/TempBadge.svelte";
-  import { isNameTakenIn, prefillableName, probeSaveTargets } from "@/lib/workspace/save/save-workspace-form";
+  import { isFolderIn, isNameTakenIn, prefillableName, probeSaveTargets } from "@/lib/workspace/save/save-workspace-form";
   import type { SaveProbe } from "@/lib/workspace/save/save-workspace-form";
   import SaveDestinations from "@/lib/workspace/save/SaveDestinations.svelte";
   import { open as openDialog } from "@tauri-apps/plugin-dialog";
@@ -25,6 +25,8 @@
     onsavetemp: (target: {
       name: string;
       root: string;
+      /** The folder exists and the user agreed to merge into it. */
+      isMerge: boolean;
     }) => Promise<void>;
     /** Add an existing folder as a project root - the no-roots save path. */
     onaddroot: (path: string) => Promise<AddRootOutcome>;
@@ -93,16 +95,28 @@
     });
   }
 
-  function canSaveInto(root: string) {
-    return canSave && !isTakenIn(root);
+  function isMergeableIn(root: string) {
+    return isFolderIn({
+      probes: saveProbes,
+      root,
+      name: savableName
+    });
   }
+
+  // A taken name that is a folder is open too - it asks before merging.
+  function canSaveInto(root: string) {
+    return canSave && (!isTakenIn(root) || isMergeableIn(root));
+  }
+
+  // The root whose merge the user is being asked to confirm.
+  let mergeRoot = $state<string | null>(null);
 
   // The live field issue, then the last failed save - either, both or none.
   const issues = $derived([saveNameIssue, saveFailure].filter(issue => Boolean(issue)));
 
   // Rename into `root`; the menu closes on success (the window relocates under
   // the saved path). A failure stays visible inside the card.
-  async function saveTempInto(root: string) {
+  async function saveTempInto({ root, isMerge = false }: { root: string; isMerge?: boolean }) {
     if (!savableName || !canSave) {
       return;
     }
@@ -112,7 +126,8 @@
     try {
       await onsavetemp({
         name: savableName,
-        root
+        root,
+        isMerge
       });
       onsaved();
     } catch (error) {
@@ -129,7 +144,26 @@
       return;
     }
 
-    await saveTempInto(root);
+    if (isTakenIn(root)) {
+      mergeRoot = root;
+      return;
+    }
+
+    await saveTempInto({ root });
+  }
+
+  async function confirmMerge() {
+    const root = mergeRoot;
+    mergeRoot = null;
+
+    if (root === null || !canSaveInto(root)) {
+      return;
+    }
+
+    await saveTempInto({
+      root,
+      isMerge: true
+    });
   }
 
   // The no-roots path: pick an existing folder as the first root, then save
@@ -154,7 +188,7 @@
       return;
     }
 
-    await saveTempInto(picked);
+    await saveTempInto({ root: picked });
   }
 </script>
 
@@ -197,9 +231,23 @@
     {#each issues as issue, i (i)}
       <output class="save-issue">{issue}</output>
     {/each}
+    {#if mergeRoot !== null}
+      <div class="save-merge">
+        <p class="save-merge-text">
+          <strong>{savableName}</strong> already has files. Merge adds this workspace's files beside them (nothing is
+          overwritten), moves every agent's memory of it under that project, and continues this conversation there,
+          so it shows in /resume
+        </p>
+        <div class="save-merge-actions">
+          <button class="save-merge-confirm" onclick={confirmMerge} type="button">Merge</button>
+          <button class="save-merge-cancel" onclick={() => (mergeRoot = null)} type="button">Cancel</button>
+        </div>
+      </div>
+    {/if}
     <SaveDestinations
       {canSaveInto}
       isCreateEnabled={canSave}
+      {isMergeableIn}
       isNameTakenIn={isTakenIn}
       oncreateroot={createRootAndSave}
       onsaveinto={saveIntoListedRoot}
@@ -276,6 +324,41 @@
       inline-size: 100%;
       font-family: var(--font-monospace);
       font-weight: 600;
+    }
+
+    .save-merge {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 8px;
+      border: 1px solid var(--outline);
+      border-radius: var(--radius-small);
+      background: var(--surface-2);
+
+      .save-merge-text {
+        margin: 0;
+        font-size: 0.6563rem;
+        line-height: 1.4;
+      }
+
+      .save-merge-actions {
+        display: flex;
+        gap: 6px;
+        justify-content: flex-end;
+      }
+
+      button {
+        padding-block: 3px;
+        padding-inline: 10px;
+        border: 1px solid var(--outline);
+        border-radius: var(--radius-full);
+        background: var(--surface-1);
+        color: var(--on-surface);
+        font: inherit;
+        font-weight: 600;
+        font-size: 0.6875rem;
+        cursor: pointer;
+      }
     }
 
     .save-issue {

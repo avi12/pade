@@ -13,7 +13,7 @@ use crate::workspace::store::load;
 use crate::workspace::store::update_settings;
 use crate::workspace::store::Settings;
 use crate::workspace::temp::require_ade_owned;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::path::Path;
 use tauri::AppHandle;
 
@@ -80,12 +80,25 @@ pub(crate) struct SaveMigration {
     install: Option<String>,
 }
 
+/// What saving does when the chosen folder already exists.
+#[derive(Deserialize, Default, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum ExistingFolder {
+    /// Fail: the name is taken.
+    #[default]
+    Refuse,
+    /// Fold the temp's files and agent memories into the folder as it stands.
+    Merge,
+}
+
 /// Recursively copy `from` into `to`, skipping any directory whose name is a
 /// re-downloadable dependency directory (`node_modules`, `.venv`, …) - those are
 /// large and machine-specific, and get reinstalled afterwards. Everything else
 /// (`.git`, sources, build output) is copied verbatim, tree structure preserved.
-/// Symlinks are copied as plain files (via `std::fs::copy`, which follows the
-/// link) so a symlinked directory can never send this into an infinite loop.
+/// A file `to` already has is never overwritten, so a merge keeps the project's
+/// own version. Symlinks are copied as plain files (via `std::fs::copy`, which
+/// follows the link) so a symlinked directory can never send this into an
+/// infinite loop.
 pub(super) fn copy_tree_skipping_dependencies(from: &Path, to: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(to)?;
     for entry in std::fs::read_dir(from)? {
@@ -106,6 +119,9 @@ pub(super) fn copy_tree_skipping_dependencies(from: &Path, to: &Path) -> std::io
             continue;
         }
 
+        if target.exists() {
+            continue;
+        }
         std::fs::copy(&source, &target)?;
     }
     Ok(())
@@ -118,11 +134,15 @@ pub(super) fn copy_tree_skipping_dependencies(from: &Path, to: &Path) -> std::io
 /// directories; the returned `install` command restores them in a task pane. The
 /// destination becomes a plain real project (not marked owned/temp); the temp is
 /// left in place for the frontend to delete separately after it opens the copy.
+/// A destination that already exists is refused unless `on_existing` is
+/// `merge`, which folds the temp into it: its files are added beside the
+/// project's own, and every agent's memory of the temp joins the project's.
 #[tauri::command]
 pub(crate) async fn workspace_save_migrate(
     from: PathText,
     new_name: FolderName,
     root: Option<PathText>,
+    on_existing: Option<ExistingFolder>,
 ) -> Result<SaveMigration, String> {
     off_worker(move || {
         let from = String::from(from);
@@ -131,8 +151,15 @@ pub(crate) async fn workspace_save_migrate(
         let root = resolve_save_root(&settings, root.map(String::from))?;
         let destination = new_name.path_in(Path::new(&root));
         let destination_string = destination.to_string_lossy().into_owned();
-        if Path::new(&destination_string).exists() {
-            return Err("a project with that name already exists there".into());
+        let existing = Path::new(&destination_string);
+        if existing.exists() {
+            let is_merge = on_existing == Some(ExistingFolder::Merge);
+            if !is_merge {
+                return Err("a project with that name already exists there".into());
+            }
+            if !existing.is_dir() {
+                return Err("that name is a file, not a folder".into());
+            }
         }
 
         copy_tree_skipping_dependencies(Path::new(&from), &destination)

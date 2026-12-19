@@ -431,6 +431,30 @@ fn copy_skips_dependency_directories_and_keeps_the_rest() {
 }
 
 #[test]
+fn copy_into_an_existing_project_adds_files_and_keeps_the_projects_own() {
+    let base = std::env::temp_dir().join(format!("pade-migrate-merge-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    let from = base.join("temp-source");
+    let to = base.join("saved");
+    std::fs::create_dir_all(from.join("src")).expect("create temp src");
+    std::fs::write(from.join("src").join("main.rs"), "from temp").expect("write temp source");
+    std::fs::write(from.join("notes.md"), "from temp").expect("write temp notes");
+    std::fs::create_dir_all(to.join("src")).expect("create project src");
+    std::fs::write(to.join("src").join("main.rs"), "the project's own").expect("write own source");
+
+    copy_tree_skipping_dependencies(&from, &to).expect("merge copy");
+
+    assert_eq!(
+        std::fs::read_to_string(to.join("src").join("main.rs")).expect("read source"),
+        "the project's own",
+        "a file the project has was overwritten"
+    );
+    assert!(to.join("notes.md").is_file(), "a new file was not added");
+
+    std::fs::remove_dir_all(&base).expect("clean merge fixture");
+}
+
+#[test]
 fn copy_of_an_empty_workspace_creates_the_destination_and_copies_nothing() {
     // Saving a workspace the user never prompted in is the same code path, not
     // a special case: an empty source copies nothing but still yields a valid

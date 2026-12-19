@@ -221,8 +221,10 @@ fn ends_with_newline(file: &mut std::fs::File) -> std::io::Result<bool> {
     Ok(last[0] == b'\n')
 }
 
-/// Move `from` to `to`; when `to` already exists (the name was used before),
-/// move in each entry it doesn't have yet, so no history is lost or overwritten.
+/// Move `from` to `to`; when `to` already exists (the name was used before, or a
+/// temp workspace is saved into a project that has history), move in each entry
+/// it doesn't have yet - folders on both sides are merged the same way - so no
+/// history is lost or overwritten.
 fn move_into(from: &Path, to: &Path) {
     if !to.exists() {
         if let Err(error) = std::fs::rename(from, to) {
@@ -239,6 +241,11 @@ fn move_into(from: &Path, to: &Path) {
     };
     for entry in entries.flatten() {
         let target = to.join(entry.file_name());
+        let is_folder_on_both_sides = target.is_dir() && entry.path().is_dir();
+        if is_folder_on_both_sides {
+            move_into(&entry.path(), &target);
+            continue;
+        }
         if target.exists() {
             eprintln!(
                 "refs: kept {} - {} exists",

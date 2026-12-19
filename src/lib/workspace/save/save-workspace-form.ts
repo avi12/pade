@@ -16,6 +16,8 @@ export interface SaveProbe {
   name: string;
   root: string;
   exists: boolean;
+  /** What exists is a folder - the only kind a save can merge into. */
+  isFolder: boolean;
 }
 
 /** The workspace's label as a ready project name, or null when it is not a
@@ -49,7 +51,8 @@ export async function probeSaveTargets({ name, roots }: { name: string; roots: r
         return {
           name,
           root,
-          exists: probe.isDir || probe.isFile
+          exists: probe.isDir || probe.isFile,
+          isFolder: probe.isDir
         } satisfies SaveProbe;
       } catch {
         // An unreachable probe leaves the plain save path - the backend
@@ -57,7 +60,8 @@ export async function probeSaveTargets({ name, roots }: { name: string; roots: r
         return {
           name,
           root,
-          exists: false
+          exists: false,
+          isFolder: false
         } satisfies SaveProbe;
       }
     })
@@ -75,4 +79,17 @@ export function isNameTakenIn({
   name: string | null;
 }) {
   return probes.some(probe => probe.root === root && probe.name === name && probe.exists);
+}
+
+/** Whether `name` in `root` is a folder the temp workspace can be merged into. */
+export function isFolderIn({
+  probes,
+  root,
+  name
+}: {
+  probes: readonly SaveProbe[];
+  root: string;
+  name: string | null;
+}) {
+  return probes.some(probe => probe.root === root && probe.name === name && probe.isFolder);
 }

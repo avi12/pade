@@ -5,12 +5,14 @@
   // The save card's destinations: one Save row per saved root, or - with no
   // roots yet - a single row that picks a folder to become the first root and
   // saves into it. The card owns every gate; a row only asks it.
-  const { roots, isCreateEnabled, isNameTakenIn, canSaveInto, oncreateroot, onsaveinto }: {
+  const { roots, isCreateEnabled, isNameTakenIn, isMergeableIn, canSaveInto, oncreateroot, onsaveinto }: {
     roots: string[];
     /** The no-roots row can save - a valid name and nothing in flight. */
     isCreateEnabled: boolean;
     /** The typed name already exists in this root. */
     isNameTakenIn: (root: string) => boolean;
+    /** The taken name is a folder, so saving can merge into it. */
+    isMergeableIn: (root: string) => boolean;
     /** This root's Save is open - its button's enabled state. */
     canSaveInto: (root: string) => boolean;
     /** Pick a folder as the first root, then save into it. */
@@ -18,7 +20,11 @@
     onsaveinto: (root: string) => void;
   } = $props();
 
-  function saveGoLabel(isTaken: boolean) {
+  function saveGoLabel({ isTaken, isMergeable }: { isTaken: boolean; isMergeable: boolean }) {
+    if (isMergeable) {
+      return "Merge into it →";
+    }
+
     if (isTaken) {
       return "Name taken";
     }
@@ -46,14 +52,14 @@
         {@const isTaken = isNameTakenIn(root)}
         <button
           class="save-root"
-          class:save-root-collides={isTaken}
+          class:save-root-collides={isTaken && !isMergeableIn(root)}
           disabled={!canSaveInto(root)}
           onclick={() => onsaveinto(root)}
           type="button"
         >
           <span class="save-root-icon" aria-hidden="true"><Icon name="folder" size={15} /></span>
           <span class="save-root-path">{root}</span>
-          <span class="save-go">{saveGoLabel(isTaken)}</span>
+          <span class="save-go">{saveGoLabel({ isTaken, isMergeable: isMergeableIn(root) })}</span>
         </button>
       {/each}
     </div>

@@ -24,6 +24,10 @@ vi.mock("@/lib/ipc/messaging", async importOriginal => {
         return migration;
       }
 
+      if (command === messaging.Command.AGENT_RESUME_ARGS) {
+        return ["resume", "thread-1"];
+      }
+
       throw new Error(`unexpected command ${command}`);
     })
   };
@@ -76,8 +80,16 @@ function host(continuing: AgentSession | undefined) {
       return "HANDOFF.md";
     }),
     reroot: vi.fn((path: string) => calls.push(`reroot ${path}`)),
-    launch: vi.fn(({ initialPrompt }: { initialPrompt?: string }) => {
+    launch: vi.fn(({ initialPrompt, conversationId, args }: {
+      initialPrompt?: string;
+      conversationId?: string;
+      args?: string[];
+    }) => {
       calls.push(`launch ${initialPrompt ?? ""}`.trim());
+
+      if (conversationId) {
+        calls.push(`resume ${conversationId} ${args?.join(" ")}`);
+      }
     }),
     closeSessions: vi.fn(async (ids: readonly string[]) => {
       calls.push(`close ${ids.join(",")}`);
@@ -104,6 +116,26 @@ describe("saveTempWorkspace", () => {
       })}`,
       `reroot ${migration.path}`,
       "launch continue from HANDOFF.md",
+      "close a,b",
+      `delete ${TEMP}`
+    ]);
+  });
+
+  it("merging skips the handoff and resumes the same conversation in the project", async () => {
+    await saveTempWorkspace({
+      name: "poll",
+      isMerge: true,
+      host: host(SESSION)
+    });
+    expect(calls).toEqual([
+      `copy ${JSON.stringify({
+        from: TEMP,
+        newName: "poll",
+        onExisting: "merge"
+      })}`,
+      `reroot ${migration.path}`,
+      "launch",
+      "resume conversation-a resume thread-1",
       "close a,b",
       `delete ${TEMP}`
     ]);

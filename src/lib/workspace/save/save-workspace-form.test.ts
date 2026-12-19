@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type * as messagingModule from "@/lib/ipc/messaging";
-import { isNameTakenIn, prefillableName, probeSaveTargets } from "@/lib/workspace/save/save-workspace-form";
+import { isFolderIn, isNameTakenIn, prefillableName, probeSaveTargets } from "@/lib/workspace/save/save-workspace-form";
 
 const mocks = vi.hoisted(() => ({ sendMessage: vi.fn() }));
 
@@ -42,12 +42,14 @@ describe("probeSaveTargets", () => {
       {
         name: "poll-board",
         root: ROOT,
-        exists: true
+        exists: true,
+        isFolder: true
       },
       {
         name: "poll-board",
         root: OTHER_ROOT,
-        exists: false
+        exists: false,
+        isFolder: false
       }
     ]);
   });
@@ -63,7 +65,8 @@ describe("probeSaveTargets", () => {
       {
         name: "poll-board",
         root: ROOT,
-        exists: false
+        exists: false,
+        isFolder: false
       }
     ]);
   });
@@ -74,7 +77,8 @@ describe("isNameTakenIn", () => {
     {
       name: "poll-board",
       root: ROOT,
-      exists: true
+      exists: true,
+      isFolder: true
     }
   ];
 
@@ -101,6 +105,43 @@ describe("isNameTakenIn", () => {
         probes,
         root: OTHER_ROOT,
         name: "poll-board"
+      })
+    ).toBe(false);
+  });
+});
+
+describe("isFolderIn", () => {
+  const probes = [
+    {
+      name: "poll-board",
+      root: ROOT,
+      exists: true,
+      isFolder: true
+    },
+    {
+      name: "notes",
+      root: ROOT,
+      exists: true,
+      isFolder: false
+    }
+  ];
+
+  it("accepts a name that is a folder", () => {
+    expect(
+      isFolderIn({
+        probes,
+        root: ROOT,
+        name: "poll-board"
+      })
+    ).toBe(true);
+  });
+
+  it("refuses a name that is a file", () => {
+    expect(
+      isFolderIn({
+        probes,
+        root: ROOT,
+        name: "notes"
       })
     ).toBe(false);
   });
