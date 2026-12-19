@@ -323,8 +323,8 @@
       onopen={projectFlow.newChat}
       onopenthrowaway={projectFlow.startInTempWorkspace}
       onrenamefolder={relocator.renameFolder}
-      onreroot={path => windowSessions.enter(path)}
       onresumeconversation={chatActions.resumeConversation}
+      onsavecopy={relocator.saveCopy}
       onselectchat={chatActions.selectChat}
       onshowpicker={screen.switchToPicker}
       onstopchat={chatActions.stopChat}

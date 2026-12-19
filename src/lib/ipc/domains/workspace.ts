@@ -77,7 +77,9 @@ export interface WorkspaceCommandProtocol {
   [WORKSPACE_COMMANDS.WORKSPACE_RENAME_FOLDER]: (data: Omit<WorkspaceRename, "root">) => string;
   /** Save a temp workspace by copying its files into a fresh saved project;
    *  answers the new dir plus the dependency-install command to run there. */
-  [WORKSPACE_COMMANDS.WORKSPACE_SAVE_MIGRATE]: (data: WorkspaceRename & { onExisting?: ExistingFolder }) => SaveMigration;
+  [WORKSPACE_COMMANDS.WORKSPACE_SAVE_MIGRATE]: (
+    data: WorkspaceRename & { onExisting?: ExistingFolder }
+  ) => SaveMigration;
   /** Set a friendly display label (no disk rename). An `auto` name never
    *  replaces an existing label; a `manual` one always does. */
   [WORKSPACE_COMMANDS.WORKSPACE_SET_LABEL]: (data: { path: string; name: string; source: LabelSource }) => Settings;

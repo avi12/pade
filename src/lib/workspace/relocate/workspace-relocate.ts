@@ -236,6 +236,27 @@ export function createRelocator(host: RelocateHost) {
     });
   }
 
+  /** Save a workspace by copying it to its new folder: the same interrupt,
+   *  rewire and resume as a move - every session under it (and the sub agents it
+   *  runs) is stopped first, each agent's memory follows the copy, and each live
+   *  session's own conversation carries on there, told to continue when it was
+   *  mid-turn. The source folder stays for the caller to remove. */
+  async function saveCopy(target: Parameters<CommandProtocolMap[typeof Command.WORKSPACE_SAVE_MIGRATE]>[0]) {
+    let install: string | null = null;
+    const path = await relocate({
+      from: target.from,
+      async run() {
+        const migration = await sendMessage(Command.WORKSPACE_SAVE_MIGRATE, target);
+        install = migration.install;
+        return migration.path;
+      }
+    });
+    return {
+      path,
+      install
+    };
+  }
+
   /** Rename a workspace's folder where it stands - any project, not only a
    *  temp one. */
   function renameFolder(target: Parameters<CommandProtocolMap[typeof Command.WORKSPACE_RENAME_FOLDER]>[0]) {
@@ -287,6 +308,7 @@ export function createRelocator(host: RelocateHost) {
     move,
     rename,
     renameFolder,
+    saveCopy,
     remove,
     removeDirectory
   };

@@ -20,6 +20,7 @@
   import SendSelectionButton from "@/lib/terminal/input/SendSelectionButton.svelte";
   import type { Agent, AgentSession } from "@/lib/types/agent";
   import type { DragHint } from "@/lib/ui/drag/reorder/reorder-types";
+  import type { Relocator } from "@/lib/workspace/relocate/workspace-relocate";
   import { saveTempWorkspace } from "@/lib/workspace/save/save-temp-workspace";
   import SidePanel from "@/panels/SidePanel.svelte";
   import SidePanelResizer from "@/panels/SidePanelResizer.svelte";
@@ -56,7 +57,7 @@
     onopen,
     onopenthrowaway,
     onrenamefolder,
-    onreroot,
+    onsavecopy,
     onswitch,
     onshowpicker,
     onselectchat,
@@ -93,7 +94,7 @@
     onopenthrowaway: SidebarProps["onopenthrowaway"];
     onrenamefolder: SidebarProps["onrenamefolder"];
     /** The saved temp workspace now lives at `path` - the window follows it. */
-    onreroot: (path: string) => void;
+    onsavecopy: Relocator["saveCopy"];
     onswitch: NonNullable<SidebarProps["onswitch"]>;
     /** Show the project picker with this window's sessions still running. */
     onshowpicker: () => void;
@@ -157,12 +158,7 @@
           isMerge,
           host: {
             project,
-            sessionIds: windowSessions.projectSessions.map(session => session.id),
-            continuing: windowSessions.activeSession ?? windowSessions.projectSessions[0],
-            writeHandoffDoc: automation.writeHandoffDoc,
-            reroot: onreroot,
-            launch: windowSessions.launch,
-            closeSessions: windowSessions.closeSessions
+            saveCopy: onsavecopy
           }
         })}
         onterminaleditor={editor =>
