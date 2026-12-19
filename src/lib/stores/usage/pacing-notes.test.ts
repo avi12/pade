@@ -43,7 +43,16 @@ describe("pacingNote", () => {
     ).toBe(`Claude is resting until ${clock.format(restUntil)} to slow its session usage (72%)`);
   });
 
-  it("says a held agent is paused and carries on by itself", () => {
+  it.each([
+    {
+      hasSubagents: false,
+      outlook: "It carries on by itself"
+    },
+    {
+      hasSubagents: true,
+      outlook: "Its subagents are held and use nothing; it carries on by itself"
+    }
+  ])("mentions a held agent's subagents only when it has some: $hasSubagents", ({ hasSubagents, outlook }) => {
     const restUntil = NOW + 15 * MINUTE_MS;
     expect(
       pacingNote({
@@ -53,11 +62,10 @@ describe("pacingNote", () => {
           restUntil,
           isHeld: true
         },
+        hasSubagents,
         now: NOW
       })
-    ).toBe(
-      `Claude is paused until ${clock.format(restUntil)} to slow its session usage (72%). Its subagents are held and use nothing; it carries on by itself`
-    );
+    ).toBe(`Claude is paused until ${clock.format(restUntil)} to slow its session usage (72%). ${outlook}`);
   });
 
   it("names only the earliest rest end while the agent still finishes its step, which can outlast the rest", () => {

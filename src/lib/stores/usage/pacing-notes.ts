@@ -75,11 +75,13 @@ export function continueTime(state: Pick<PaceState, "phase" | "readyAt" | "restU
 export function pacingNote({
   agent,
   state,
+  hasSubagents = false,
   now
 }: {
   agent: string;
   state: Pick<PaceState, "phase" | "windowKind" | "utilization" | "pausedAt" | "readyAt" | "restUntil" | "restMs"> &
     Partial<Pick<PaceState, "isHeld" | "continueAt">>;
+  hasSubagents?: boolean;
   now: number;
 }) {
   const usage = `${windowName(state.windowKind)} usage (${formatPercent(state.utilization)})`;
@@ -88,7 +90,10 @@ export function pacingNote({
       time: state.restUntil ?? state.continueAt ?? state.readyAt,
       now
     });
-    return `${agent} is paused until ${until} to slow its ${usage}. Its subagents are held and use nothing; it carries on by itself`;
+    const outlook = hasSubagents
+      ? "Its subagents are held and use nothing; it carries on by itself"
+      : "It carries on by itself";
+    return `${agent} is paused until ${until} to slow its ${usage}. ${outlook}`;
   }
 
   if (state.restUntil !== null) {
