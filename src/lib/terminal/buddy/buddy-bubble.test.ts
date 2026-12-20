@@ -40,7 +40,7 @@ const FRAMED = [
   "transcript            │ _Files aren't up_   │ ",
   "transcript            │ _yet. I'm watching_ │ ",
   "transcript            │ _the build._        │ ",
-  "a long line over the corner ──────────────╯ ",
+  "transcript            ╰───────────────────╯ ",
   "                                  /)_(\\     "
 ];
 const UNFRAMED = [
@@ -52,6 +52,7 @@ const UNFRAMED = [
   "                                  /)_(\\     "
 ];
 const PAINTED_OVER = UNFRAMED.with(3, "a long line painted over the bubb_I'm_");
+const BROKEN_EDGE = "a long line over the corner ──────────────╯ ";
 const GONE = UNFRAMED.map(() => "transcript                                  ");
 
 describe("createBubbleReader", () => {
@@ -60,10 +61,21 @@ describe("createBubbleReader", () => {
     expect(read(gridOf(FRAMED))).toBeNull();
   });
 
-  it("leaves an unframed bubble alone while every word is there", () => {
+  it("redraws a bubble whose frame is painted over, words intact", () => {
+    const whole = {
+      row: 0,
+      column: 22,
+      columns: 21,
+      lines: LINES
+    };
+    expect(createBubbleReader()(gridOf(FRAMED.with(4, BROKEN_EDGE)))).toEqual(whole);
+    expect(createBubbleReader()(gridOf(FRAMED.with(0, BROKEN_EDGE.replace("╯", "╮"))))).toEqual(whole);
+  });
+
+  it("gives a bubble its frame back once Claude drops it", () => {
     const read = createBubbleReader();
     read(gridOf(FRAMED));
-    expect(read(gridOf(UNFRAMED))).toBeNull();
+    expect(read(gridOf(UNFRAMED))?.lines).toEqual(LINES);
   });
 
   it("redraws the remembered speech over a bubble painted over by the transcript", () => {

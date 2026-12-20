@@ -1,8 +1,8 @@
 // Reading the speech bubble of Claude Code's `/buddy` pet off the terminal grid.
 // Claude first draws what the pet says in a full frame, then redraws it without
-// one, and by then transcript text may be painted over it. The speech is stored
-// nowhere else, so the framed drawing is remembered, and a bubble that can no
-// longer be read is handed back with the remembered lines to draw in its place.
+// one, and transcript text may be painted over either. The speech is stored nowhere
+// else, so it is remembered while every line can be read, and a bubble whose words
+// or frame are no longer whole is handed back to be drawn again in its place.
 //
 // Coupled to what Claude draws: rounded frame, italic speech, hugging the pane's
 // right edge. When that changes nothing matches, and nothing is drawn.
@@ -12,7 +12,7 @@ const FRAME_TOP_RIGHT = "╮";
 const FRAME_BOTTOM_LEFT = "╰";
 const FRAME_BOTTOM_RIGHT = "╯";
 const FRAME_SIDE = "│";
-const FRAME_TOP = "─";
+const FRAME_EDGE = "─";
 
 /** How many blank columns Claude may leave between the frame and the pane's edge. */
 const MAXIMUM_TRAILING_COLUMNS = 4;
@@ -62,6 +62,11 @@ interface SpeechRow extends BubbleEdges {
   readonly row: number;
 }
 
+interface FrameEdge extends SpeechRow {
+  readonly startCorner: string;
+  readonly endCorner: string;
+}
+
 function withoutWhitespace(text: string) {
   return text.replaceAll(WHITESPACE_RUN, "");
 }
@@ -80,113 +85,152 @@ function speechOn({ grid, row, startColumn, endColumn }: SpeechRow) {
   return speech.trimEnd();
 }
 
-/** The frame whose top edge is on `row`, when that edge is whole. */
-function frameTopOn({ grid, row }: { grid: BubbleGrid; row: number }) {
-  const lastColumn = grid.columns - 1;
-  for (let endColumn = lastColumn; endColumn >= lastColumn - MAXIMUM_TRAILING_COLUMNS; endColumn -= 1) {
-    const isCorner =
-      grid.cellAt({
-        row,
-        column: endColumn
-      }).text === FRAME_TOP_RIGHT;
-    if (!isCorner) {
-      continue;
+/** Whether a frame's top or bottom edge is unbroken from corner to corner. */
+function isEdgeWhole({ grid, row, startColumn, endColumn, startCorner, endCorner }: FrameEdge) {
+  for (let column = startColumn; column <= endColumn; column += 1) {
+    const { text } = grid.cellAt({
+      row,
+      column
+    });
+    const isCornerInPlace =
+      (column === startColumn && text === startCorner) || (column === endColumn && text === endCorner);
+    const isPartOfEdge = isCornerInPlace || text === FRAME_EDGE;
+    if (!isPartOfEdge) {
+      return false;
     }
-
-    let startColumn = endColumn - 1;
-    while (
-      startColumn > 0 &&
-      grid.cellAt({
-        row,
-        column: startColumn
-      }).text === FRAME_TOP
-    ) {
-      startColumn -= 1;
-    }
-
-    const isWhole =
-      grid.cellAt({
-        row,
-        column: startColumn
-      }).text === FRAME_TOP_LEFT;
-    return isWhole
-      ? {
-          startColumn,
-          endColumn
-        }
-      : null;
   }
 
-  return null;
+  return true;
 }
 
-/** The lines of a frame opened on `topRow`, or null when any of them is damaged. */
-function framedLines({ grid, topRow, edges }: { grid: BubbleGrid; topRow: number; edges: BubbleEdges }) {
+/** Whether the row still shows one corner of that edge - enough to know the frame
+ *  ends here, however much of the rest is painted over. */
+function hasCorner({ grid, row, startColumn, endColumn, startCorner, endCorner }: FrameEdge) {
+  return (
+    grid.cellAt({
+      row,
+      column: startColumn
+    }).text === startCorner ||
+    grid.cellAt({
+      row,
+      column: endColumn
+    }).text === endCorner
+  );
+}
+
+/** The frame whose last line of speech is on `bottomRow`, closed at `endColumn` -
+ *  null unless every one of its lines can be read. */
+function framedAt({ grid, bottomRow, endColumn }: { grid: BubbleGrid; bottomRow: number; endColumn: number }) {
+  let startColumn = endColumn - 1;
+  while (
+    startColumn >= 0 &&
+    grid.cellAt({
+      row: bottomRow,
+      column: startColumn
+    }).text !== FRAME_SIDE
+  ) {
+    startColumn -= 1;
+  }
+
+  if (startColumn < 0) {
+    return null;
+  }
+
   const lines: string[] = [];
-  for (let row = topRow + 1; row < grid.rows; row += 1) {
-    const start = grid.cellAt({
+  let row = bottomRow;
+  while (
+    row >= 0 &&
+    grid.cellAt({
       row,
-      column: edges.startColumn
-    }).text;
-    const end = grid.cellAt({
+      column: startColumn
+    }).text === FRAME_SIDE &&
+    grid.cellAt({
       row,
-      column: edges.endColumn
-    }).text;
-    const isBottom = start === FRAME_BOTTOM_LEFT || end === FRAME_BOTTOM_RIGHT;
-    if (isBottom) {
-      return lines.length > 0 ? lines : null;
-    }
-
-    const isWholeLine = start === FRAME_SIDE && end === FRAME_SIDE;
-    if (!isWholeLine) {
-      return null;
-    }
-
+      column: endColumn
+    }).text === FRAME_SIDE
+  ) {
     const speech = speechOn({
       grid,
       row,
-      ...edges
+      startColumn,
+      endColumn
     });
     if (!speech) {
       return null;
     }
 
-    lines.push(speech);
+    lines.unshift(speech);
+    row -= 1;
   }
 
-  return null;
+  const top = {
+    grid,
+    row,
+    startColumn,
+    endColumn,
+    startCorner: FRAME_TOP_LEFT,
+    endCorner: FRAME_TOP_RIGHT
+  };
+  const bottom = {
+    grid,
+    row: bottomRow + 1,
+    startColumn,
+    endColumn,
+    startCorner: FRAME_BOTTOM_LEFT,
+    endCorner: FRAME_BOTTOM_RIGHT
+  };
+  const hasEveryLine = hasCorner(top) && hasCorner(bottom);
+  if (!hasEveryLine) {
+    return null;
+  }
+
+  const columns = endColumn - startColumn + 1;
+  const placed: PlacedBubble = {
+    row,
+    column: startColumn,
+    columns,
+    lines
+  };
+  const remembered: RememberedBubble = {
+    lines,
+    speech: withoutWhitespace(lines.join("")),
+    columnsFromEnd: grid.columns - startColumn,
+    columns
+  };
+  return {
+    placed,
+    remembered,
+    isWhole: isEdgeWhole(top) && isEdgeWhole(bottom)
+  };
 }
 
 function findFramed(grid: BubbleGrid) {
-  for (let topRow = grid.rows - 1; topRow >= 0; topRow -= 1) {
-    const edges = frameTopOn({
-      grid,
-      row: topRow
-    });
-    if (!edges) {
-      continue;
-    }
-
-    const lines = framedLines({
-      grid,
-      topRow,
-      edges
-    });
-    if (lines) {
-      return {
-        lines,
-        speech: withoutWhitespace(lines.join("")),
-        columnsFromEnd: grid.columns - edges.startColumn,
-        columns: edges.endColumn - edges.startColumn + 1
-      };
+  const lastColumn = grid.columns - 1;
+  for (let row = grid.rows - 2; row > 0; row -= 1) {
+    for (let endColumn = lastColumn; endColumn >= lastColumn - MAXIMUM_TRAILING_COLUMNS; endColumn -= 1) {
+      const isFrameSide =
+        grid.cellAt({
+          row,
+          column: endColumn
+        }).text === FRAME_SIDE;
+      const framed =
+        isFrameSide &&
+        framedAt({
+          grid,
+          bottomRow: row,
+          endColumn
+        });
+      if (framed) {
+        return framed;
+      }
     }
   }
 
   return null;
 }
 
-/** The remembered bubble where it stands now, when its speech can't be read there. */
-function findUnreadable({ grid, remembered }: { grid: BubbleGrid; remembered: RememberedBubble }) {
+/** The remembered bubble where it stands now, its frame gone or its words painted over. */
+function findDamaged({ grid, remembered }: { grid: BubbleGrid; remembered: RememberedBubble }) {
   const startColumn = grid.columns - remembered.columnsFromEnd;
   if (startColumn < 0) {
     return null;
@@ -245,15 +289,6 @@ function findUnreadable({ grid, remembered }: { grid: BubbleGrid; remembered: Re
     lastRow += 1;
   }
 
-  let visibleSpeech = "";
-  for (let row = firstRow; row <= lastRow; row += 1) {
-    visibleSpeech += readRow(row).speech;
-  }
-
-  if (visibleSpeech === remembered.speech) {
-    return null;
-  }
-
   const isFrameBelow =
     lastRow < grid.rows - 1 &&
     grid.cellAt({
@@ -270,22 +305,22 @@ function findUnreadable({ grid, remembered }: { grid: BubbleGrid; remembered: Re
 }
 
 /** Follows one terminal's bubble: feed it every new screen, and it answers with
- *  the bubble to draw, or null while there is none or it reads fine as it is. */
+ *  the bubble to draw, or null while there is none or Claude's own is whole. */
 export function createBubbleReader() {
   let remembered: RememberedBubble | null = null;
 
   return (grid: BubbleGrid) => {
     const framed = findFramed(grid);
     if (framed) {
-      remembered = framed;
-      return null;
+      remembered = framed.remembered;
+      return framed.isWhole ? null : framed.placed;
     }
 
     if (!remembered) {
       return null;
     }
 
-    return findUnreadable({
+    return findDamaged({
       grid,
       remembered
     });

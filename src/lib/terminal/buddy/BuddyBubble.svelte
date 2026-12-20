@@ -1,5 +1,5 @@
 <!--
-  Redraws the `/buddy` pet's speech bubble when the transcript is painted over it.
+  Redraws the `/buddy` pet's speech bubble when Claude's own is painted over or has lost its frame.
   `lib/terminal/buddy/buddy-bubble` decides when that is and what the bubble said;
   this component only feeds it the screen and draws the answer. A pure overlay: the
   terminal's buffer, selection and clicks are untouched.
@@ -35,11 +35,13 @@
     }
 
     const readBubble = createBubbleReader();
-    const parsed = attached.onWriteParsed(() => {
-      const buffer = attached.buffer.active;
-      bubble = readBubble({
-        rows: attached.rows,
-        columns: attached.cols,
+    function readScreen(grid: Terminal) {
+      const buffer = grid.buffer.active;
+      // Kept in a constant: reading `bubble` back would make the effect depend on it,
+      // and every change would start a new reader that remembers nothing.
+      const placed = readBubble({
+        rows: grid.rows,
+        columns: grid.cols,
         cellAt({ row, column }) {
           const cell = buffer.getLine(buffer.viewportY + row)?.getCell(column);
           return {
@@ -48,16 +50,21 @@
           };
         }
       });
-      const size = attached.dimensions?.css.cell;
-      if (!bubble || !size) {
+      bubble = placed;
+      const size = grid.dimensions?.css.cell;
+      if (!placed || !size) {
         return;
       }
 
       cellWidth = size.width;
       cellHeight = size.height;
-      fontFamily = attached.options.fontFamily;
-      fontSize = attached.options.fontSize;
-    });
+      fontFamily = grid.options.fontFamily;
+      fontSize = grid.options.fontSize;
+    }
+
+    // Read what is already up at once: a quiet session may not paint again for long.
+    readScreen(attached);
+    const parsed = attached.onWriteParsed(() => readScreen(attached));
     return () => {
       parsed.dispose();
       bubble = null;
