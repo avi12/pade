@@ -20,8 +20,10 @@ const MAXIMUM_TRAILING_COLUMNS = 4;
 const TEXT_INSET_COLUMNS = 2;
 /** The rows the frame adds above and below the speech. */
 const FRAME_ROWS = 2;
-/** Less than this matches the remembered speech by chance, once its bar is gone. */
-const MINIMUM_FRAGMENT_LENGTH = 3;
+/** How far left of the old frame the bar can stand: unframed speech wraps wider. */
+const MAXIMUM_BAR_SHIFT = 4;
+/** How much of a row's end must match, when the transcript took its start. */
+const FRAGMENT_LENGTH = 4;
 const WHITESPACE_RUN = /\s+/g;
 
 export interface BubbleCell {
@@ -229,6 +231,36 @@ function findFramed(grid: BubbleGrid) {
   return null;
 }
 
+/** The column of the bar that still has some of the remembered speech after it. */
+function barColumnOn({ grid, row, startColumn, endColumn, remembered }: SpeechRow & { remembered: RememberedBubble }) {
+  const lastBarColumn = endColumn - TEXT_INSET_COLUMNS;
+  for (let column = Math.max(0, startColumn - MAXIMUM_BAR_SHIFT); column <= lastBarColumn; column += 1) {
+    const isBar =
+      grid.cellAt({
+        row,
+        column
+      }).text === FRAME_SIDE;
+    if (!isBar) {
+      continue;
+    }
+
+    const speech = withoutWhitespace(
+      speechOn({
+        grid,
+        row,
+        startColumn: column,
+        endColumn
+      })
+    );
+    const isRemembered = speech.length > 0 && remembered.speech.includes(speech);
+    if (isRemembered) {
+      return column;
+    }
+  }
+
+  return null;
+}
+
 /** The remembered bubble where it stands now, its frame gone or its words painted over. */
 function findDamaged({ grid, remembered }: { grid: BubbleGrid; remembered: RememberedBubble }) {
   const startColumn = grid.columns - remembered.columnsFromEnd;
@@ -236,56 +268,47 @@ function findDamaged({ grid, remembered }: { grid: BubbleGrid; remembered: Remem
     return null;
   }
 
-  const edges = {
-    startColumn,
-    endColumn: startColumn + remembered.columns - 1
-  };
-
-  function hasBarOn(row: number) {
-    return (
-      grid.cellAt({
-        row,
-        column: startColumn
-      }).text === FRAME_SIDE
-    );
-  }
-
-  function readRow(row: number) {
-    const speech = withoutWhitespace(
-      speechOn({
-        grid,
-        row,
-        ...edges
-      })
-    );
-    const hasBar = hasBarOn(row);
-    const isRemembered = speech.length > 0 && remembered.speech.includes(speech);
-    return {
-      speech,
-      isAnchor: hasBar && isRemembered,
-      isPart: (hasBar && speech.length > 0) || (isRemembered && speech.length >= MINIMUM_FRAGMENT_LENGTH)
-    };
-  }
-
+  const endColumn = startColumn + remembered.columns - 1;
   // Only a row that kept both its bar and its words proves the bubble is still up.
-  // The bar is one cell, so it is checked before the row is read: this runs on
-  // every screen the agent paints.
   let iAnchor = grid.rows - 1;
-  while (iAnchor >= 0 && !(hasBarOn(iAnchor) && readRow(iAnchor).isAnchor)) {
+  let barColumn: number | null = null;
+  while (iAnchor >= 0) {
+    barColumn = barColumnOn({
+      grid,
+      row: iAnchor,
+      startColumn,
+      endColumn,
+      remembered
+    });
+
+    if (barColumn !== null) {
+      break;
+    }
+
     iAnchor -= 1;
   }
 
-  if (iAnchor < 0) {
+  if (barColumn === null) {
     return null;
   }
 
-  let firstRow = iAnchor;
-  while (firstRow > 0 && readRow(firstRow - 1).isPart) {
-    firstRow -= 1;
-  }
-
+  // The words under the anchor may have lost their bar, and share the row with
+  // transcript text in italics too - so only the end of the row has to match.
   let lastRow = iAnchor;
-  while (lastRow < grid.rows - 1 && readRow(lastRow + 1).isPart) {
+  while (lastRow < grid.rows - 1) {
+    const ending = withoutWhitespace(
+      speechOn({
+        grid,
+        row: lastRow + 1,
+        startColumn: barColumn,
+        endColumn
+      })
+    ).slice(-FRAGMENT_LENGTH);
+    const isSpeech = ending.length === FRAGMENT_LENGTH && remembered.speech.includes(ending);
+    if (!isSpeech) {
+      break;
+    }
+
     lastRow += 1;
   }
 
@@ -293,15 +316,17 @@ function findDamaged({ grid, remembered }: { grid: BubbleGrid; remembered: Remem
     lastRow < grid.rows - 1 &&
     grid.cellAt({
       row: lastRow + 1,
-      column: edges.endColumn
+      column: endColumn
     }).text === FRAME_BOTTOM_RIGHT;
   const bottomRow = isFrameBelow ? lastRow + 1 : lastRow;
-  return {
+  const column = Math.min(barColumn, startColumn);
+  const placed: PlacedBubble = {
     row: Math.max(0, bottomRow + 1 - remembered.lines.length - FRAME_ROWS),
-    column: startColumn,
-    columns: remembered.columns,
+    column,
+    columns: endColumn - column + 1,
     lines: remembered.lines
   };
+  return placed;
 }
 
 /** Follows one terminal's bubble: feed it every new screen, and it answers with

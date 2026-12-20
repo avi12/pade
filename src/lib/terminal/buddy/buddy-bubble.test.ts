@@ -78,6 +78,24 @@ describe("createBubbleReader", () => {
     expect(read(gridOf(UNFRAMED))?.lines).toEqual(LINES);
   });
 
+  it("follows the speech when Claude wraps it wider and its bar moves, as after a resize", () => {
+    const read = createBubbleReader();
+    read(gridOf(FRAMED));
+    const rewrapped = [
+      ...UNFRAMED.slice(0, 2),
+      "a long line painted over the bubb_n't up yet._",
+      "transcript          │ _I'm watching the_      ",
+      "a transcript line in _italics here the build._",
+      "                                  /)_(\\     "
+    ];
+    expect(read(gridOf(rewrapped))).toEqual({
+      row: 0,
+      column: 20,
+      columns: 23,
+      lines: LINES
+    });
+  });
+
   it("redraws the remembered speech over a bubble painted over by the transcript", () => {
     const read = createBubbleReader();
     read(gridOf(FRAMED));
