@@ -2,13 +2,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   clearSessionSnapshot,
+  liveSessionOf,
   pruneToLive,
   readSessionSnapshot,
   saveSessionSnapshot,
-  type SessionSnapshot
+  type SessionSnapshot,
+  snapshotSessionOf
 } from "@/lib/session/lifecycle/session-restore";
 import { forgetSession } from "@/lib/session/lifecycle/session-scope";
-import { clearPendingPrompt, pendingPrompt, setPendingPrompt } from "@/lib/stores/session/pendingPrompts.svelte";
+import {
+  clearPendingPrompt,
+  isPendingPromptTyped,
+  markPendingPromptTyped,
+  pendingPrompt,
+  setPendingPrompt
+} from "@/lib/stores/session/pendingPrompts.svelte";
 import { sessionLabel, setSessionLabel } from "@/lib/stores/session/sessionLabels.svelte";
 import type { AgentSession } from "@/lib/types/agent";
 
@@ -103,6 +111,25 @@ describe("save / read round trip", () => {
         })
     ).not.toBeNull();
     expect(pendingPrompt("a")).toBe("build me a thing");
+  });
+
+  it("remembers that a pending first prompt was already typed into the agent", () => {
+    setPendingPrompt({
+      id: "a",
+      prompt: "build me a thing"
+    });
+    markPendingPromptTyped("a");
+    const saved = snapshotSessionOf(session({ id: "a" }));
+    clearPendingPrompt("a");
+    expect(isPendingPromptTyped("a")).toBe(false);
+
+    liveSessionOf({
+      saved,
+      fallbackProject: "C:\\repos\\pade"
+    });
+    expect(pendingPrompt("a")).toBe("build me a thing");
+    expect(isPendingPromptTyped("a")).toBe(true);
+    clearPendingPrompt("a");
   });
 
   it("leaves out a first prompt already delivered", () => {

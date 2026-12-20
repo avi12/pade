@@ -15,7 +15,12 @@ import { observeContextScreen } from "@/lib/stores/agent/context.svelte";
 import { observeGoalScreen } from "@/lib/stores/agent/sessionGoals.svelte";
 import { isModelSwitchApplying, whenModelSwitchApplied } from "@/lib/stores/model/modelSwitch.svelte";
 import { noteComposerInput } from "@/lib/stores/session/composerDrafts.svelte";
-import { clearPendingPrompt, pendingPrompt } from "@/lib/stores/session/pendingPrompts.svelte";
+import {
+  clearPendingPrompt,
+  isPendingPromptTyped,
+  markPendingPromptTyped,
+  pendingPrompt
+} from "@/lib/stores/session/pendingPrompts.svelte";
 import { resetNaming } from "@/lib/stores/session/sessionNaming.svelte";
 import { noteTypedInput } from "@/lib/stores/session/typedPrompts.svelte";
 import { showToast } from "@/lib/stores/ui/toast.svelte";
@@ -111,6 +116,8 @@ export function createTerminalSession({
   // the agent has accepted that gate and settled at its REPL.
   const delivery = createInitialPromptDelivery({
     prompt: () => pendingPrompt(session().id),
+    isTyped: () => isPendingPromptTyped(session().id),
+    markTyped: () => markPendingPromptTyped(session().id),
     write: writeToPty,
     isWorking: () => activity.status === SessionStatus.enum.working,
     settle: () => clearPendingPrompt(session().id)

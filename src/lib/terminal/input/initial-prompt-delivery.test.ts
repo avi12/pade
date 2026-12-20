@@ -10,18 +10,25 @@ const REPL = [' ❯  Try "write a test for <filepath>"', " ⏵⏵ bypass permiss
 
 function deliveryFor({
   prompt = PROMPT,
-  isWorking = false
+  isWorking = false,
+  isTyped = false
 }: {
   prompt?: string;
   isWorking?: boolean;
+  isTyped?: boolean;
 } = {}) {
   const written: string[] = [];
   const state = {
     isWorking,
+    isTyped,
     isSettled: false
   };
   const delivery = createInitialPromptDelivery({
-    prompt: () => prompt,
+    prompt: () => (state.isSettled ? undefined : prompt),
+    isTyped: () => state.isTyped,
+    markTyped() {
+      state.isTyped = true;
+    },
     async write(data) {
       written.push(data);
     },
@@ -113,6 +120,31 @@ describe("createInitialPromptDelivery", () => {
 
     await vi.advanceTimersByTimeAsync(2_000);
     expect(written).toEqual([pastedText(PROMPT), ENTER, ENTER]);
+  });
+
+  it("never types a prompt again when the pane before it did and the agent is running it", async () => {
+    const { delivery, written, state } = deliveryFor({
+      isTyped: true,
+      isWorking: true
+    });
+    delivery.watchOutput("✻ Baking…");
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(state.isSettled).toBe(true);
+
+    // The long first turn ends and the agent falls quiet.
+    state.isWorking = false;
+    await delivery.deliverIfReady();
+    expect(written).toEqual([]);
+  });
+
+  it("submits a prompt the pane before it left unsent in the composer", async () => {
+    const { delivery, written } = deliveryFor({ isTyped: true });
+    delivery.watchOutput(PROMPT);
+    await delivery.deliverIfReady();
+    expect(written).toEqual([]);
+
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(written).toEqual([ENTER]);
   });
 
   it("does nothing for a session without a first prompt", async () => {

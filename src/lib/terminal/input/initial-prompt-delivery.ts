@@ -42,12 +42,18 @@ const PROMPT_MAXIMUM_ATTEMPTS = 8;
 
 export function createInitialPromptDelivery({
   prompt,
+  isTyped,
+  markTyped,
   write,
   isWorking,
   settle
 }: {
   /** The session's first prompt, while it still waits to be delivered. */
   prompt: () => string | undefined;
+  /** The prompt was typed into the agent, by this pane or the one before it. */
+  isTyped: () => boolean;
+  /** The prompt is about to be typed into the agent. */
+  markTyped: () => void;
   write: (data: string) => Promise<void>;
   /** The session is busy right now (not settled at its prompt). */
   isWorking: () => boolean;
@@ -79,6 +85,27 @@ export function createInitialPromptDelivery({
 
   function isPending() {
     return Boolean(prompt()) && !isDelivered;
+  }
+
+  // Still `working` at the verdict means the agent took the prompt up and is
+  // running it - delivery is done, so latch it (this is what stops a handoff
+  // successor, whose first turn scrolls the echo out of `recentOutput`, from being
+  // re-prompted). Back at `ready` means it wasn't submitted - the Enter was
+  // swallowed, or the TUI wasn't reading yet - so try again (a separate Enter when
+  // the paste already landed, else a fresh paste).
+  function verifySubmission() {
+    isAwaitingVerify = true;
+    clearTimeout(verifyTimer);
+    verifyTimer = setTimeout(() => {
+      isAwaitingVerify = false;
+
+      if (isWorking()) {
+        finishDelivery();
+        return;
+      }
+
+      void deliverIfReady();
+    }, SUBMIT_VERIFY_MS);
   }
 
   // Once the agent has settled quiet - done booting, past the trust gate - paste
@@ -131,28 +158,13 @@ export function createInitialPromptDelivery({
       // SEPARATE Enter. A one-shot paste+CR rides a single burst and the TUI's
       // post-paste guard eats the CR; the settle is what makes the Enter land on
       // this first attempt instead of leaning on the retry/verify to recover.
+      markTyped();
       await write(pastedText(text));
       await afterDelay(PROMPT_SUBMIT_SETTLE_MS);
       await write(ENTER);
     }
 
-    // Verify shortly. Still `working` at the verdict means the agent took the prompt
-    // up and is running it - delivery is done, so latch it (this is what stops a
-    // handoff successor, whose first turn scrolls the echo out of `recentOutput`,
-    // from being re-prompted). Back at `ready` means it wasn't submitted - the
-    // bundled Enter was swallowed, or the TUI wasn't reading yet - so try again
-    // (a separate Enter when the paste already landed, else a fresh paste).
-    clearTimeout(verifyTimer);
-    verifyTimer = setTimeout(() => {
-      isAwaitingVerify = false;
-
-      if (isWorking()) {
-        finishDelivery();
-        return;
-      }
-
-      void deliverIfReady();
-    }, SUBMIT_VERIFY_MS);
+    verifySubmission();
   }
 
   return {
@@ -167,6 +179,14 @@ export function createInitialPromptDelivery({
 
       recentOutput = (recentOutput + data).slice(-RECENT_OUTPUT_CAP);
       isTrustGateAwaitingRepaint = false;
+
+      // The pane before this one (another window, or this one before a reload)
+      // typed the prompt and went away before its verdict. Reach that verdict
+      // here, or a long first turn ends with the prompt typed a second time.
+      const isVerdictInherited = isTyped() && attempts === 0 && !isAwaitingVerify;
+      if (isVerdictInherited) {
+        verifySubmission();
+      }
     },
     /** Answer the first-run trust gate from the rendered screen: step its
      *  selection onto "Yes, I trust this folder", then confirm - so the prompt
