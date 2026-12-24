@@ -1,7 +1,7 @@
 use crate::agents::{ID_CODEX, ID_OPENCODE};
 use crate::pacing::units::Percentage;
 use crate::usage::claude::{humanize_key, response, ClaudeProfile, CliVersion};
-use crate::usage::muse::muse_failure;
+use crate::usage::muse::MUSE_USAGE;
 use crate::usage::readings::{
     AccountReading, AccountUsage, BillingAccount, CreditBalance, CreditsState, NoReadingReason,
     RequestFailure, UsageWindow, UsageWindowKind,
@@ -245,19 +245,19 @@ fn muse_without_an_allowance_has_no_usage_source() {
 #[test]
 fn what_muse_usage_prints_on_failure_says_why() {
     assert_eq!(
-        muse_failure("muse: not logged in: run `muse login` first"),
+        MUSE_USAGE.failure("muse: not logged in: run `muse login` first"),
         NoReadingReason::SignedOut
     );
     assert_eq!(
-        muse_failure("Your saved login is no longer valid. Log in again"),
+        MUSE_USAGE.failure("Your saved login is no longer valid. Log in again"),
         NoReadingReason::SignInExpired
     );
     assert_eq!(
-        muse_failure("No subscription allowance (payment_subscription_required)"),
+        MUSE_USAGE.failure("No subscription allowance (payment_subscription_required)"),
         NoReadingReason::NoSource
     );
     assert_eq!(
-        muse_failure("muse: usage refresh rate-limited; retry in 40s"),
+        MUSE_USAGE.failure("muse: usage refresh rate-limited; retry in 40s"),
         NoReadingReason::Unreachable
     );
 }

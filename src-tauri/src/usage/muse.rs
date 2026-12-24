@@ -2,9 +2,9 @@
 
 use crate::agents::ID_MUSE;
 use crate::pacing::units::Percentage;
+use crate::usage::cli::CliUsage;
 use crate::usage::plan_label;
 use crate::usage::readings::{AccountUsage, BillingAccount, NoReadingReason, UsageWindow};
-use crate::usage::sign_in::parse_usage_body;
 use crate::usage::window_time::{
     humanize_window_seconds, unix_seconds_to_iso8601, window_kind_for_duration,
     FIVE_HOUR_WINDOW_SECONDS, SECONDS_PER_MINUTE, WEEKLY_WINDOW_SECONDS,
@@ -25,11 +25,6 @@ use std::time::Duration;
 // key.
 // ---------------------------------------------------------------------------
 
-/// The subcommand that prints Muse's allowance as one JSON object.
-const MUSE_USAGE_ARGUMENTS: [&str; 2] = ["usage", "--json"];
-/// How long `muse usage` may take - one network refresh at most - before PADE
-/// gives up on it and kills it.
-const MUSE_USAGE_TIMEOUT: Duration = Duration::from_secs(15);
 const MUSE_PLAN: &str = "Muse";
 const MUSE_USAGE_SOURCE: &str = "cli:muse usage";
 /// The allowance's two windows: the 5-hour block and the rolling week.
@@ -37,16 +32,21 @@ const MUSE_SESSION_KEY: &str = "window";
 const MUSE_WEEKLY_KEY: &str = "weekly";
 const MILLISECONDS_PER_SECOND: i64 = 1_000;
 
-/// What `muse usage` prints when it can't answer, and what each means. Matched
-/// case-insensitively against whatever it printed.
-const MUSE_FAILURES: [(&str, NoReadingReason); 5] = [
-    ("not logged in", NoReadingReason::SignedOut),
-    ("no meta-account login", NoReadingReason::SignedOut),
-    ("no longer valid", NoReadingReason::SignInExpired),
-    ("credential_rejected", NoReadingReason::SignInExpired),
-    // Pay-as-you-go, or no subscription: there is no allowance to read.
-    ("no subscription allowance", NoReadingReason::NoSource),
-];
+/// How `muse usage --json` is run, and what it prints when it can't answer.
+/// One network refresh at most, so 15 seconds is plenty.
+pub(super) const MUSE_USAGE: CliUsage = CliUsage {
+    agent_id: ID_MUSE,
+    arguments: &["usage", "--json"],
+    timeout: Duration::from_secs(15),
+    failures: &[
+        ("not logged in", NoReadingReason::SignedOut),
+        ("no meta-account login", NoReadingReason::SignedOut),
+        ("no longer valid", NoReadingReason::SignInExpired),
+        ("credential_rejected", NoReadingReason::SignInExpired),
+        // Pay-as-you-go, or no subscription: there is no allowance to read.
+        ("no subscription allowance", NoReadingReason::NoSource),
+    ],
+};
 
 /// What `muse usage --json` prints.
 #[derive(Deserialize, Default)]
@@ -76,26 +76,7 @@ struct MuseWindow {
 }
 
 pub(super) fn fetch_muse_account_usage() -> Result<AccountUsage, NoReadingReason> {
-    let executable = crate::agents::program(ID_MUSE).ok_or(NoReadingReason::NoSource)?;
-    let mut command = crate::util::command(executable);
-    command.args(MUSE_USAGE_ARGUMENTS);
-    let run = crate::util::capture_within(command, MUSE_USAGE_TIMEOUT)
-        .ok_or(NoReadingReason::Unreachable)?;
-    if !run.is_success {
-        return Err(muse_failure(&format!("{}\n{}", run.stdout, run.stderr)));
-    }
-    muse_account_usage(&parse_usage_body(&run.stdout)?)
-}
-
-/// Why `muse usage` failed, from what it printed. Anything unrecognized (a
-/// refresh that was rate-limited or failed, no usage data yet in a new window)
-/// is transient.
-pub(super) fn muse_failure(output: &str) -> NoReadingReason {
-    let output = output.to_lowercase();
-    MUSE_FAILURES
-        .iter()
-        .find(|(marker, _)| output.contains(marker))
-        .map_or(NoReadingReason::Unreachable, |(_, reason)| *reason)
+    muse_account_usage(&MUSE_USAGE.fetch()?)
 }
 
 /// The account a `muse usage --json` object describes: `allowance.window` (the

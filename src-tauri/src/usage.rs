@@ -21,6 +21,7 @@
 
 mod antigravity;
 mod claude;
+mod cli;
 mod codex;
 mod copilot;
 mod cursor;

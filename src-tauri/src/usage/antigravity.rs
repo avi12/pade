@@ -2,10 +2,10 @@
 
 use crate::agents::ID_ANTIGRAVITY;
 use crate::pacing::units::Percentage;
+use crate::usage::cli::CliUsage;
 use crate::usage::readings::{
     AccountUsage, BillingAccount, NoReadingReason, UsageWindow, UsageWindowKind,
 };
-use crate::usage::sign_in::parse_usage_body;
 use crate::usage::window_time::{
     humanize_window_seconds, window_kind_for_duration, FIVE_HOUR_WINDOW_SECONDS,
     WEEKLY_WINDOW_SECONDS,
@@ -22,11 +22,18 @@ use std::time::Duration;
 // underneath it, so the CLI keeps owning the login and its refresh.
 // ---------------------------------------------------------------------------
 
-/// The subcommand that prints the account quota as one JSON object.
-const ANTIGRAVITY_USAGE_ARGUMENTS: [&str; 2] = ["usage", "--json"];
-/// How long `agy usage` may take - one network refresh at most - before PADE
-/// gives up on it and kills it.
-const ANTIGRAVITY_USAGE_TIMEOUT: Duration = Duration::from_secs(15);
+/// How `agy usage --json` is run, and what it prints when it can't answer:
+/// anything but a missing login is transient. One network refresh at most, so
+/// 15 seconds is plenty.
+const ANTIGRAVITY_USAGE: CliUsage = CliUsage {
+    agent_id: ID_ANTIGRAVITY,
+    arguments: &["usage", "--json"],
+    timeout: Duration::from_secs(15),
+    failures: &[
+        ("not logged in", NoReadingReason::SignedOut),
+        ("sign in", NoReadingReason::SignedOut),
+    ],
+};
 const ANTIGRAVITY_USAGE_SOURCE: &str = "cli:agy usage";
 /// The `window` values a bucket names.
 const WEEKLY_BUCKET: &str = "weekly";
@@ -73,31 +80,7 @@ struct AntigravityBucket {
 }
 
 pub(super) fn fetch_antigravity_account_usage() -> Result<AccountUsage, NoReadingReason> {
-    let executable = crate::agents::command_for_id(ID_ANTIGRAVITY)
-        .and_then(crate::agents::program)
-        .ok_or(NoReadingReason::NoSource)?;
-    let mut command = crate::util::command(executable);
-    command.args(ANTIGRAVITY_USAGE_ARGUMENTS);
-    let run = crate::util::capture_within(command, ANTIGRAVITY_USAGE_TIMEOUT)
-        .ok_or(NoReadingReason::Unreachable)?;
-    if !run.is_success {
-        return Err(antigravity_failure(&format!(
-            "{}\n{}",
-            run.stdout, run.stderr
-        )));
-    }
-    antigravity_account_usage(&parse_usage_body(&run.stdout)?)
-}
-
-/// Why `agy usage` failed, from what it printed. Anything but a missing login
-/// is transient.
-fn antigravity_failure(output: &str) -> NoReadingReason {
-    let output = output.to_lowercase();
-    let is_signed_out = output.contains("not logged in") || output.contains("sign in");
-    if is_signed_out {
-        return NoReadingReason::SignedOut;
-    }
-    NoReadingReason::Unreachable
+    antigravity_account_usage(&ANTIGRAVITY_USAGE.fetch()?)
 }
 
 /// The account a `agy usage --json` object describes: one weekly and one 5-hour
