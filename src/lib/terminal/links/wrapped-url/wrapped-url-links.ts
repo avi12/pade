@@ -1,5 +1,4 @@
-// A clickable-URL link provider for xterm that rejoins a URL a program split
-// across rows.
+// Finds URLs a program split across rows, and the cells each one occupies.
 //
 // xterm's own @xterm/addon-web-links only rejoins rows the TERMINAL soft-wrapped
 // - rows whose `isWrapped` flag is set. Claude Code is an Ink/React TUI: on
@@ -10,7 +9,7 @@
 // physical edge (a right margin). The addon then sees two independent rows and
 // detects only the first row's portion, so clicking opens a truncated link.
 //
-// This provider reconstructs the logical line segment by segment instead: it
+// This module reconstructs the logical line segment by segment instead: it
 // grows the run of rows the clicked row belongs to, joins each row's glyphs from
 // its first to its last visible column - stripping every row's leading indent
 // and trailing margin so the URL reconnects across the boundary with no spurious
