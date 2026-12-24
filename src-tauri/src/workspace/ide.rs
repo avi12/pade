@@ -1,6 +1,6 @@
 //! External IDE integration - open the current project in the editor of choice.
 //!
-//! ADE is agentic-first, but you still reach for a full IDE sometimes. It
+//! PADE is agentic-first, but you still reach for a full IDE sometimes. It
 //! detects installed editors (by their CLI launcher) and opens the active
 //! project directory in the one you pick.
 

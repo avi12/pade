@@ -74,7 +74,7 @@ pub(super) fn moved_keys<'a>(
 }
 
 /// Move `from` into `dest_dir` (keeping its folder name). The result is a normal
-/// directory - no longer "temp" - but stays ADE-owned so it's still deletable.
+/// directory - no longer "temp" - but stays PADE-owned so it's still deletable.
 #[tauri::command]
 pub(crate) async fn workspace_move(
     app: AppHandle,

@@ -1,6 +1,6 @@
-//! Agent config respect - surface (read-only for MVP) the config files the CLI
-//! already uses, without shadowing them. Everything stays on disk; the ADE just
-//! shows what's there. Editing writes back to the same files (planned).
+//! Surfaces the agent config files a project already has (instructions,
+//! settings, MCP server lists) so the Config panel can list and read them.
+//! Read-only: everything stays on disk where the agent CLIs expect it.
 
 use crate::util::off_worker;
 use std::path::{Path, PathBuf};
@@ -27,7 +27,7 @@ enum ConfigKind {
 /// The JSON key Claude, Copilot and Cursor all nest their MCP servers under.
 const MCP_SERVERS_JSON_KEY: &str = "mcpServers";
 
-/// A config file the ADE can surface: (relative path, kind, agents it applies
+/// A config file PADE can surface: (relative path, kind, agents it applies
 /// to). An empty agent list means it applies to every agent.
 struct ConfigDefinition {
     relative_path: &'static str,
@@ -73,7 +73,7 @@ pub(crate) enum McpFormat {
     TomlTables { key: &'static str },
 }
 
-/// Config files/dirs the ADE knows how to surface, in display order. Only the
+/// Config files/dirs PADE knows how to surface, in display order. Only the
 /// files relevant to the active agent are shown - e.g. CLAUDE.md for Claude
 /// Code, AGENTS.md for agents that follow that convention.
 const KNOWN_CONFIG_FILES: &[ConfigDefinition] = &[
@@ -145,7 +145,7 @@ const KNOWN_CONFIG_FILES: &[ConfigDefinition] = &[
     },
 ];
 
-/// One MCP-server config file the ADE surfaces: its repo-relative path and the
+/// One MCP-server config file PADE surfaces: its repo-relative path and the
 /// agents whose servers it declares. The single source of truth for "which file
 /// holds a project's MCP servers" - the watcher reads this to know what to watch
 /// for added/removed servers (`mcp.rs`).

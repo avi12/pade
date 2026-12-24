@@ -73,7 +73,7 @@ pub(super) fn forget_directory(settings: &mut Settings, path: &str) {
     settings.workspace_last_used.remove(path);
 }
 
-/// Delete an ADE-owned workspace directory and forget it.
+/// Delete a PADE-owned workspace directory and forget it.
 #[tauri::command]
 pub(crate) async fn workspace_delete(path: PathText) -> Result<Settings, String> {
     off_worker(move || {
@@ -120,7 +120,7 @@ pub(super) fn is_deletable_project(settings: &Settings, path: &str, target: &Pat
 
 /// Delete ANY project directory from disk and forget it - the switcher's and
 /// the home page's "Delete directory" action. Unlike `workspace_delete` this
-/// is not gated to ADE-owned workspaces, so it can remove a real project the
+/// is not gated to PADE-owned workspaces, so it can remove a real project the
 /// user points at; it is gated to projects a PADE surface shows (see
 /// [`is_deletable_project`]), the UI raises an explicit, path-naming
 /// confirmation before calling it, and the caller (the relocator) kills the

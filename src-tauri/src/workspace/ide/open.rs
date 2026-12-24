@@ -93,14 +93,14 @@ pub(super) fn open_arguments(
 }
 
 /// Spawn a GUI-IDE launcher with prepared arguments, **detached** so the editor
-/// outlives ADE (requirement: closing ADE must not kill the IDE - see
+/// outlives PADE (requirement: closing PADE must not kill the IDE - see
 /// [`crate::util::spawn_detached`] for the job/console reasoning). On Windows the
 /// JetBrains/VS Code launchers are `.cmd` shims, so go through `cmd /C` to
 /// resolve them the way a terminal would; an added editor's command is an
 /// absolute executable path, so spawn it directly. Both paths go through the one
-/// detached-spawn helper (DRY) so the editor breaks out of ADE's job either way.
+/// detached-spawn helper (DRY) so the editor breaks out of PADE's job either way.
 /// (Console editors - Neovim/Vim/Helix - never reach here; they run inside a
-/// PADE terminal tab and are meant to stay tied to ADE.)
+/// PADE terminal tab and are meant to stay tied to PADE.)
 pub(super) fn spawn_launcher(command: &str, arguments: &[String]) -> Result<(), String> {
     let is_path = command.contains('/') || command.contains('\\');
     let is_windows_command = cfg!(windows) && !is_path;

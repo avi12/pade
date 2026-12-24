@@ -50,7 +50,7 @@ pub(super) fn apply_label(
     }
 }
 
-/// Set a friendly display label for an ADE-owned workspace. Non-destructive: the
+/// Set a friendly display label for a PADE-owned workspace. Non-destructive: the
 /// directory keeps its `temp-<stamp>` name on disk (the live agent holds it as
 /// cwd, which the OS locks against rename); only the shown name changes. The
 /// auto-name check-and-set happens under the settings lock, so an auto-name that

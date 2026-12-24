@@ -15,7 +15,7 @@ use crate::workspace::store::WORKSPACES_DIRECTORY;
 use std::path::Path;
 use std::path::PathBuf;
 
-/// A path directly under the config `.../workspaces/temp-*` is one ADE created,
+/// A path directly under the config `.../workspaces/temp-*` is one PADE created,
 /// even if predating the `owned_workspaces` list.
 pub(super) fn is_temp_workspace(path: &str) -> bool {
     has_temp_workspace_name(path)
@@ -46,7 +46,7 @@ pub(super) fn is_temp_workspace_in(path: &str, canonical_workspaces: &Path) -> b
             .is_ok_and(|target| target.parent() == Some(canonical_workspaces))
 }
 
-/// May ADE rename/move/delete this path? Only its own workspaces - never a real
+/// May PADE rename/move/delete this path? Only its own workspaces - never a real
 /// project the user owns.
 pub(super) fn is_ade_owned(settings: &Settings, path: &str) -> bool {
     settings
@@ -56,7 +56,7 @@ pub(super) fn is_ade_owned(settings: &Settings, path: &str) -> bool {
         || is_temp_workspace(path)
 }
 
-/// Refuse an operation on a workspace ADE did not create, naming the refused
+/// Refuse an operation on a workspace PADE did not create, naming the refused
 /// operation in the message the UI shows (e.g. `"moved"`).
 pub(super) fn require_ade_owned(
     settings: &Settings,
@@ -69,7 +69,7 @@ pub(super) fn require_ade_owned(
     Err(format!("only ADE-created workspaces can be {refused}"))
 }
 
-/// Public ownership check for the naming module: is this an ADE-owned workspace
+/// Public ownership check for the naming module: is this a PADE-owned workspace
 /// (so it's safe to scan and label)?
 pub(crate) fn is_owned(path: &str) -> bool {
     is_ade_owned(&load(), path)
@@ -170,7 +170,7 @@ pub(crate) async fn workspace_temp() -> Result<String, String> {
         std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
         let path = directory.to_string_lossy().into_owned();
 
-        // Mark it ADE-owned so it can later be renamed/moved/deleted.
+        // Mark it PADE-owned so it can later be renamed/moved/deleted.
         update_settings(|settings| {
             if !settings.owned_workspaces.contains(&path) {
                 settings.owned_workspaces.push(path.clone());

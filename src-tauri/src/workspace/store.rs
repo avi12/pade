@@ -90,7 +90,7 @@ pub(crate) struct AddedEditor {
     pub path: String,
 }
 
-/// The preferences ADE's own Rust code reads. Every other, frontend-owned
+/// The preferences PADE's own Rust code reads. Every other, frontend-owned
 /// preference (theme, fonts, `uiScale`, diff style, start mode, auto-name /
 /// auto-handoff, …) is defined once in the TS zod `Prefs` schema and round-trips
 /// verbatim through `passthrough` - so a new UI-only pref never means editing
@@ -149,7 +149,7 @@ pub(crate) struct Settings {
     /// and survive falling out of the recent history. Keyed by absolute path.
     #[serde(default)]
     pub pinned_projects: Vec<String>,
-    /// Paths ADE created (temp workspaces, and where they were moved to). Only
+    /// Paths PADE created (temp workspaces, and where they were moved to). Only
     /// these may be renamed/moved/deleted - never a real project the user owns.
     #[serde(default)]
     pub owned_workspaces: Vec<String>,
