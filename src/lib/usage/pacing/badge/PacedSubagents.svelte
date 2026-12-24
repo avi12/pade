@@ -6,7 +6,7 @@
 
   import { throttledSessions } from "@/lib/stores/usage/pacingControl.svelte";
   import PacedSession from "@/lib/usage/pacing/badge/PacedSession.svelte";
-  import { isThrottling } from "@/lib/usage/pacing/engine/round/account-round";
+  import { isThrottling } from "@/lib/usage/pacing/engine/round/throttle";
 
   const sessions = $derived(throttledSessions().filter(session => isThrottling(session)));
 </script>

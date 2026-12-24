@@ -19,13 +19,7 @@ import { SvelteMap } from "svelte/reactivity";
 import { windowLabel } from "@/lib/ipc/platform";
 import { NO_THROTTLE, setThrottlePart, showThrottles } from "@/lib/stores/usage/pacingControl.svelte";
 import type { ControlTarget } from "@/lib/stores/usage/pacingControl.svelte";
-import {
-  controlThrottle,
-  freshReports,
-  planRound,
-  reportLifetime,
-  roundLeader
-} from "@/lib/usage/pacing/engine/round/account-round";
+import { planRound } from "@/lib/usage/pacing/engine/round/account-round";
 import {
   PACING_CHANNEL,
   PacingMessageKind,
@@ -33,6 +27,8 @@ import {
   SubagentSteps
 } from "@/lib/usage/pacing/engine/round/account-round-messages";
 import type { PacingMessage, RoundPlan, WindowReport } from "@/lib/usage/pacing/engine/round/account-round-messages";
+import { freshReports, reportLifetime, roundLeader } from "@/lib/usage/pacing/engine/round/leader";
+import { controlThrottle } from "@/lib/usage/pacing/engine/round/throttle";
 import { readStoredJson, writeStoredJson } from "@/lib/util/data/stored-json";
 
 const SUBAGENT_STEPS_STORAGE_KEY = "pade.usage-pacing-subagents";
