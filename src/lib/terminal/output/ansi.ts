@@ -3,30 +3,26 @@
 // and cursor-move codes interleaved with them), and - for panes that want to
 // *render* the colour instead of hide it - parsing SGR sequences into styled
 // segments. Both share the one matcher below, so they always agree on what an
-// escape sequence is. Built from strings (the ESC/BEL bytes written as unicode
-// escapes) so no raw control character ever sits in the source.
+// escape sequence is. Built from the named ESC/BEL constants so no raw control
+// character ever sits in the source.
 
+import { BELL, ESCAPE } from "@/lib/terminal/input/terminal-sequences";
 import { ANSI_COLOR_TOKENS } from "@/lib/terminal/theme/terminal-theme";
 
 const ANSI_ESCAPE = new RegExp(
   // OSC: ESC ] … terminated by BEL or ST (ESC \).
-  "\\u001b\\][^\\u0007\\u001b]*(?:\\u0007|\\u001b\\\\)" +
+  `${ESCAPE}\\][^${BELL}${ESCAPE}]*(?:${BELL}|${ESCAPE}\\\\)` +
     // Two-byte escapes: ESC then a single @–Z byte.
-    "|\\u001b[@-Z]" +
+    `|${ESCAPE}[@-Z]` +
     // CSI: ESC [ params intermediates final (SGR colours, cursor moves…).
-    "|\\u001b\\[[0-9;?]*[ -/]*[@-~]",
+    `|${ESCAPE}\\[[0-9;?]*[ -/]*[@-~]`,
   "g"
 );
 
 // A CSI that sets graphics (SGR): ESC [ <numeric params> m. Stricter than the CSI
 // branch above - no `?` private-mode marker, no intermediates - so only a real
 // colour/weight sequence is interpreted; every other CSI (cursor moves, etc.) is
-// consumed and skipped. Built as a string (like the matcher above) so no raw
-// control byte sits in the source.
-const ESCAPE_CODE = 27;
-
-const ESCAPE = String.fromCharCode(ESCAPE_CODE);
-
+// consumed and skipped.
 const CSI_SGR = new RegExp(`^${ESCAPE}\\[([0-9;]*)m$`);
 
 // Cursor Forward (CUF): ESC [ <count> C. Claude's Ink renderer skips over a cell

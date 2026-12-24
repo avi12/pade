@@ -18,6 +18,7 @@ import { SvelteMap } from "svelte/reactivity";
 
 import { registerSessionState, SessionStateKey } from "@/lib/session/lifecycle/session-scope";
 import { createSettleWaiters } from "@/lib/stores/session/settle-waiters";
+import { BELL, ESCAPE } from "@/lib/terminal/input/terminal-sequences";
 
 /** What an agent's own terminal title says about its work. */
 export const AgentActivity = {
@@ -33,12 +34,8 @@ const IDLE_TITLE_GLYPH = "✳";
 const GLYPH_SEPARATOR = " ";
 
 // A window-title escape: OSC 0 (icon + title) or OSC 2 (title), terminated by
-// BEL or ST (ESC \). Built from strings, like lib/terminal/output/ansi, so no raw control byte
+// BEL or ST (ESC \). Built from the named ESC/BEL constants, so no raw control byte
 // sits in the source.
-const ESCAPE_CODE = 27;
-const BELL_CODE = 7;
-const ESCAPE = String.fromCharCode(ESCAPE_CODE);
-const BELL = String.fromCharCode(BELL_CODE);
 const TITLE_SEQUENCE_RE = new RegExp(`${ESCAPE}\\][02];([^${BELL}${ESCAPE}]*)(?:${BELL}|${ESCAPE}\\\\)`, "g");
 const SEQUENCE_START = "]";
 const STRING_TERMINATOR = "\\";

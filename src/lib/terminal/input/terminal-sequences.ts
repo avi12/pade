@@ -4,6 +4,9 @@
 /** The Esc key, alone - how an agent TUI is told to interrupt its running turn. */
 export const ESCAPE = "\x1b";
 
+/** The bell byte, one of the two terminators of an operating-system command. */
+export const BELL = "\x07";
+
 export const CONTROL_SEQUENCE_INTRODUCER = `${ESCAPE}[`;
 
 const ALTERNATE_SCREEN_PRIVATE_MODE = "?1049";
