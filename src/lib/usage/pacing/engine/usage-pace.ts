@@ -48,7 +48,7 @@
 // an agent past a spent window don't change any of this: going over costs real
 // money, which is exactly what pacing is there to save.
 
-import { PacedWindowKind } from "@/lib/types/pacing";
+import { PACED_WINDOW_MS, PacedWindowKind } from "@/lib/types/pacing";
 import type { AccountUsage, UsageWindow, UsageWindowKind } from "@/lib/types/usage";
 import { usageResetTime } from "@/lib/usage/groups/reset-time";
 import {
@@ -89,14 +89,7 @@ const DAILY_READING_SPACING_MS = 60 * 60_000;
 /** …and a daily rate needs this much time behind it, or it says more about
  *  the last hour than the day. */
 const MINIMUM_DAILY_SPAN_MS = 6 * 60 * 60_000;
-/** How long a weekly window runs, start to reset. */
-const WEEKLY_WINDOW_MS = 7 * DAILY_SPAN_MS;
-/** How long a session window runs, start to reset. */
-const SESSION_WINDOW_MS = 5 * 60 * 60_000;
-const WINDOW_MS: Record<PacedWindowKind, number> = {
-  [PacedWindowKind.enum.session]: SESSION_WINDOW_MS,
-  [PacedWindowKind.enum.weekly]: WEEKLY_WINDOW_MS
-};
+const WEEKLY_WINDOW_MS = PACED_WINDOW_MS[PacedWindowKind.enum.weekly];
 /** How much of each window pacing spreads to its reset when a window states no
  *  budget of its own: the weekly one keeps the default headroom spare. */
 const PACED_BUDGET_PERCENTAGE: Record<PacedWindowKind, number> = {
@@ -379,7 +372,7 @@ function isWithinAwayShare({ paced, window }: { paced: PacedWindow; window: Usag
     return false;
   }
 
-  const length = WINDOW_MS[paced.kind];
+  const length = PACED_WINDOW_MS[paced.kind];
   const elapsed = Math.min(window.awayUntil, paced.resetAt) - (paced.resetAt - length);
   return window.utilization < (elapsed / length) * paced.budget;
 }
@@ -389,7 +382,7 @@ function isWithinAwayShare({ paced, window }: { paced: PacedWindow; window: Usag
 function isFinalStretch({ paced, rate, now }: { paced: PacedWindow; rate: number; now: number }) {
   const left = paced.resetAt - now;
   return (
-    left <= PAYOUT_SHARE * WINDOW_MS[paced.kind] ||
+    left <= PAYOUT_SHARE * PACED_WINDOW_MS[paced.kind] ||
     isHeadroomReleased({
       budget: paced.budget,
       rate,
@@ -406,7 +399,7 @@ function isRationedBudget({ kind, budget }: Pick<PacedWindow, "kind" | "budget">
 /** What a window lets its account spend at `at`, in percent per millisecond,
  *  with `used` spent by then at a pace of `rate` (see the top of this file). */
 function maySpendAt({ paced, used, rate, at }: { paced: PacedWindow; used: number; rate: number; at: number }) {
-  const length = WINDOW_MS[paced.kind];
+  const length = PACED_WINDOW_MS[paced.kind];
   const { budget } = paced;
   const left = paced.resetAt - at;
   const landing = leftToSpend({ utilization: used }) / left;

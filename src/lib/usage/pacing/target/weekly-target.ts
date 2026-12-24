@@ -4,6 +4,7 @@
 // (and one past even that rations what is left); the target takes over at that
 // limit's next reset.
 
+import { PACED_WINDOW_MS, PacedWindowKind } from "@/lib/types/pacing";
 import type { AccountUsage, UsageWindow } from "@/lib/types/usage";
 import { usageResetTime } from "@/lib/usage/groups/reset-time";
 import { z } from "@/lib/zod";
@@ -12,7 +13,6 @@ const MINIMUM_WEEKLY_HEADROOM_PERCENTAGE = 5;
 export const MAXIMUM_WEEKLY_TARGET_PERCENTAGE = 100 - MINIMUM_WEEKLY_HEADROOM_PERCENTAGE;
 export const MINIMUM_WEEKLY_TARGET_PERCENTAGE = 5;
 export const DEFAULT_WEEKLY_TARGET_PERCENTAGE = 90;
-const WEEK_MS = 7 * 24 * 60 * 60_000;
 /** A vendor re-stamps a reset a little differently on each read. */
 const RESET_JITTER_MS = 60_000;
 /** A week past even the smallest headroom may spend all that is left. */
@@ -54,7 +54,7 @@ function limitName({ agent, window }: { agent: string; window: UsageWindow }) {
  *  target was chosen, and past it, is waited out. */
 function decisionFor({ target, window }: { target: WeeklyTarget; window: UsageWindow }) {
   const resetAt = usageResetTime(window.resetsAt);
-  const isRunningAtChoice = resetAt - WEEK_MS < target.chosenAt;
+  const isRunningAtChoice = resetAt - PACED_WINDOW_MS[PacedWindowKind.enum.weekly] < target.chosenAt;
   const isPastTarget = window.utilization > target.percentage;
   const isPastSmallestHeadroom = window.utilization > MAXIMUM_WEEKLY_TARGET_PERCENTAGE;
   const isHeld = isRunningAtChoice && isPastTarget;

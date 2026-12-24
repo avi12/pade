@@ -12,6 +12,18 @@ export const PacedWindowKind = UsageWindowKind.extract(["session", "weekly"]);
 
 export type PacedWindowKind = z.infer<typeof PacedWindowKind>;
 
+const HOUR_MS = 60 * 60_000;
+const DAY_HOURS = 24;
+const WEEK_DAYS = 7;
+/** How many hours a session window runs, start to reset. */
+export const SESSION_WINDOW_HOURS = 5;
+/** How long each paced window runs, start to reset: the one home of both
+ *  lengths, read by the pacing engine, the weekly target and the meter. */
+export const PACED_WINDOW_MS: Record<PacedWindowKind, number> = {
+  [PacedWindowKind.enum.session]: SESSION_WINDOW_HOURS * HOUR_MS,
+  [PacedWindowKind.enum.weekly]: WEEK_DAYS * DAY_HOURS * HOUR_MS
+};
+
 /** One running subagent's pacing step, as the agent's hook reads it
  *  (agents/running_model/pacing_control): held before each tool call, or told
  *  to finish now. */

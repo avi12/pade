@@ -12,14 +12,13 @@
 //   * "what is left" allows for readings being whole percents;
 //   * once a week has reset, nothing measured in the old one speaks for the new.
 
-import { PacedWindowKind } from "@/lib/types/pacing";
+import { PACED_WINDOW_MS, PacedWindowKind } from "@/lib/types/pacing";
 import type { UsageWindow } from "@/lib/types/usage";
 import { usageResetTime } from "@/lib/usage/groups/reset-time";
 import type { UsageSample } from "@/lib/usage/pacing/engine/usage-pace";
 import { DEFAULT_WEEKLY_TARGET_PERCENTAGE } from "@/lib/usage/pacing/target/weekly-target";
 
 const FULL_PERCENTAGE = 100;
-const WEEK_MS = 7 * 24 * 60 * 60_000;
 
 /** A window's usage is read in whole percents. */
 export const UTILIZATION_STEP = 1;
@@ -94,7 +93,7 @@ export function isHeadroomReleased({ budget, rate, left }: { budget: number; rat
 /** Whether something noted at `at` is from `window`'s current run - always for a
  *  window other than the weekly one. */
 export function isSinceWeekStarted({ at, window }: { at: number; window: UsageWindow }) {
-  return window.kind !== PacedWindowKind.enum.weekly || !(at < usageResetTime(window.resetsAt) - WEEK_MS);
+  return window.kind !== PacedWindowKind.enum.weekly || !(at < usageResetTime(window.resetsAt) - PACED_WINDOW_MS[PacedWindowKind.enum.weekly]);
 }
 
 /** The readings that speak for `window` now: a weekly one's own week only. */

@@ -12,6 +12,7 @@
 import { agentIconName } from "@/lib/agent/agent-icon";
 import { EDITOR_AGENT_ID_PREFIX, SHELL_AGENT_ID } from "@/lib/types/agent";
 import type { Agent, AgentSession } from "@/lib/types/agent";
+import { SESSION_WINDOW_HOURS } from "@/lib/types/pacing";
 import { CreditsState, UsageWindowKind } from "@/lib/types/usage";
 import type { AccountUsage, CreditBalance, NoReading, UsageWindow } from "@/lib/types/usage";
 import { worstLimit } from "@/lib/usage/groups/limit-ranking";
@@ -101,7 +102,7 @@ function windowPresentation(window: UsageWindow) {
   if (window.kind === UsageWindowKind.enum.session) {
     return {
       label: "Session",
-      sub: "5-hour window",
+      sub: `${SESSION_WINDOW_HOURS}-hour window`,
       kindShort: "S"
     };
   }
