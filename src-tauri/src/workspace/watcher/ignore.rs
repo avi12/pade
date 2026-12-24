@@ -1,5 +1,6 @@
 //! Which paths the Change Feed ignores: static directories, gitignore and git check-ignore.
 
+use crate::util::BUILD_OUTPUT_DIRECTORIES;
 use crate::vcs::git_in;
 use crate::workspace::gitignore::NestedRules;
 use crate::workspace::gitignore::GITIGNORE_FILE_NAME;
@@ -19,19 +20,20 @@ use tauri::Emitter;
 /// authoritative spelling of the `.git` name.
 pub(super) const GIT_DIRECTORY_NAME: &str = ".git";
 
+/// Tool-state folders the watcher treats as noise on top of the shared
+/// [`BUILD_OUTPUT_DIRECTORIES`] catalog: git's own folder and the `.ade` folder
+/// PADE kept its state in before it was renamed.
+const TOOL_STATE_DIRECTORIES: &[&str] = &[GIT_DIRECTORY_NAME, ".ade"];
+
 /// Folders that hold dependencies, build output or tool state. Their names only
 /// decide anything where there is no git to ask; in a repo they merely say which
 /// ignored changes are too noisy to keep (see [`IgnoreRules::drops`]).
-pub(super) const NOISY_DIRECTORIES: &[&str] = &[
-    GIT_DIRECTORY_NAME,
-    "node_modules",
-    "target",
-    "dist",
-    "build",
-    ".svelte-kit",
-    ".ade",
-    ".vite",
-];
+fn noisy_directories() -> impl Iterator<Item = &'static str> {
+    BUILD_OUTPUT_DIRECTORIES
+        .iter()
+        .chain(TOOL_STATE_DIRECTORIES)
+        .copied()
+}
 
 /// Whether `path` is git's own bookkeeping, never a change of the project's.
 pub(super) fn is_git_metadata(path: &Path) -> bool {
@@ -62,7 +64,7 @@ pub(super) fn is_under_static_ignore_directory(path: &Path, directories: &HashSe
 /// brittle hand-rolled parse. A folder that is not a git repo has none of those
 /// tools, so it falls back to a set of directory names inferred from the manifest
 /// files at the root (see [`manifest_ignore_directories`]) unioned with the
-/// [`NOISY_DIRECTORIES`] baseline - plus the rules of its own `.gitignore` files,
+/// [`noisy_directories`] baseline - plus the rules of its own `.gitignore` files,
 /// nested ones included (a scaffolded project knows what it will generate before
 /// its `git init` runs).
 ///
@@ -122,7 +124,7 @@ impl IgnoreRules {
     /// file is a change like any other.
     pub(super) fn drops(&self, path: &Path) -> bool {
         let is_in_noisy_folder =
-            path_component_matches(path, |name| NOISY_DIRECTORIES.contains(&name));
+            path_component_matches(path, |name| noisy_directories().any(|noisy| noisy == name));
         is_git_metadata(path) || (is_in_noisy_folder && self.excludes(path))
     }
 
@@ -316,15 +318,12 @@ pub(super) fn manifest_ignore_directories(file_name: &str) -> &'static [&'static
     }
 }
 
-/// The set of directory names to exclude in static mode: the [`NOISY_DIRECTORIES`]
+/// The set of directory names to exclude in static mode: the [`noisy_directories`]
 /// baseline unioned with the ignore directories implied by every manifest file
 /// sitting directly in `root`. One cheap one-level directory scan, run once per
 /// armed root.
 pub(super) fn static_ignore_directories(root: &Path) -> HashSet<String> {
-    let mut directories: HashSet<String> = NOISY_DIRECTORIES
-        .iter()
-        .map(|&name| name.to_string())
-        .collect();
+    let mut directories: HashSet<String> = noisy_directories().map(str::to_string).collect();
     let Ok(entries) = std::fs::read_dir(root) else {
         return directories;
     };

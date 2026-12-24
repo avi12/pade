@@ -35,7 +35,9 @@ pub(crate) use self::ipc::{
     owner_access, OwnerAccess, MAXIMUM_PATH_BYTES, MAXIMUM_SESSION_ID_BYTES,
 };
 pub(crate) use self::paths::{comparable_path, same_path};
-pub(crate) use self::paths::{home_directory, is_noise_directory, pade_data_directory};
+pub(crate) use self::paths::{
+    home_directory, is_noise_directory, pade_data_directory, BUILD_OUTPUT_DIRECTORIES,
+};
 pub(crate) use self::project_encoding::encode_project;
 pub(crate) use self::time::{
     days_since_epoch, duration_from_milliseconds, milliseconds_since_unix_epoch, now_milliseconds,

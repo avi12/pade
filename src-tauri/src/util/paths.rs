@@ -2,13 +2,13 @@
 
 use std::path::{Path, PathBuf};
 
-/// Directories no project walk is ever interested in: dependency trees and
-/// build output. One home for the list, because two walks read it - the
-/// autonamer's file census (`naming.rs`) and the task-manifest scan
-/// (`tasks.rs`) - and a directory worth skipping in one is worth skipping in
-/// the other. Hidden directories are skipped separately by each walk, so `.git`
-/// and friends need no entry here.
-const SKIPPED_DIRECTORIES: &[&str] = &[
+/// Dependency trees and build output: the one catalog every project walk,
+/// the language census's git `--exclude` list, workspace-member discovery and
+/// the Change Feed's ignore policy read, because a directory worth skipping in
+/// one is worth skipping in all. Walks skip hidden directories by their dot as
+/// well; the dot-named build outputs are listed for the readers that match
+/// names exactly (git's exclude list, the watcher).
+pub(crate) const BUILD_OUTPUT_DIRECTORIES: &[&str] = &[
     "node_modules",
     "target",
     "dist",
@@ -17,7 +17,6 @@ const SKIPPED_DIRECTORIES: &[&str] = &[
     "obj",
     "out",
     "vendor",
-    ".git",
     ".svelte-kit",
     ".vite",
 ];
@@ -25,7 +24,7 @@ const SKIPPED_DIRECTORIES: &[&str] = &[
 /// Whether a directory name is one a project walk skips: build output, a
 /// dependency tree, or any hidden directory.
 pub(crate) fn is_noise_directory(name: &str) -> bool {
-    name.starts_with('.') || SKIPPED_DIRECTORIES.contains(&name)
+    name.starts_with('.') || BUILD_OUTPUT_DIRECTORIES.contains(&name)
 }
 
 /// A directory's identity for de-duping (see [`comparable_path`]).

@@ -1,5 +1,6 @@
 //! Project declarations: which kinds a project proves it is, from its manifests and where its source lives.
 
+use crate::util::is_noise_directory;
 use crate::workspace::ide::census::is_directory_entry;
 use crate::workspace::ide::census::SourceFileEvidence;
 use crate::workspace::ide::census::SourceProfile;
@@ -21,12 +22,6 @@ pub(super) fn has_extension(directory: &std::path::Path, extension: &str) -> boo
     })
 }
 
-/// Directories that never signal a project kind of their own: dependency and
-/// build output, plus anything hidden. Skipped when probing markers a level
-/// down, so `node_modules` or `vendor` can't smuggle in a false kind.
-pub(super) const IGNORED_PROBE_DIRECTORIES: &[&str] =
-    &["node_modules", "target", "vendor", "dist", "build", "out"];
-
 /// The project root plus its direct child directories - everywhere a kind
 /// marker may live. A hybrid app or a small monorepo keeps each side's manifest
 /// in its own folder (`src-tauri/Cargo.toml`, `backend/go.mod`), and a root-only
@@ -42,9 +37,7 @@ pub(super) fn probe_roots(cwd: &std::path::Path) -> Vec<std::path::PathBuf> {
         .filter(|path| {
             path.file_name()
                 .and_then(|name| name.to_str())
-                .is_some_and(|name| {
-                    !name.starts_with('.') && !IGNORED_PROBE_DIRECTORIES.contains(&name)
-                })
+                .is_some_and(|name| !is_noise_directory(name))
         });
     std::iter::once(cwd.to_path_buf()).chain(children).collect()
 }

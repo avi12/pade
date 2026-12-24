@@ -1,8 +1,8 @@
 //! The source census: counts a project's tracked and untracked source by language, skipping generated and vendored files.
 
+use crate::util::BUILD_OUTPUT_DIRECTORIES;
 use crate::util::{joined, map_concurrently};
 use crate::vcs::git_in;
-use crate::workspace::ide::declarations::IGNORED_PROBE_DIRECTORIES;
 use crate::workspace::ide::editor_registry::ProjectKind;
 use crate::workspace::ide::project_registry::language_named;
 use crate::workspace::ide::project_registry::language_of_extension;
@@ -227,7 +227,7 @@ pub(crate) fn git_file_listing(cwd: &std::path::Path, arguments: &[&str]) -> Opt
 /// Git cannot combine `--others` with `--recurse-submodules`, so untracked
 /// files inside a submodule wait until they are tracked.
 pub(super) fn untracked_file_listing(cwd: &std::path::Path) -> Vec<String> {
-    let excluded_directories: Vec<String> = IGNORED_PROBE_DIRECTORIES
+    let excluded_directories: Vec<String> = BUILD_OUTPUT_DIRECTORIES
         .iter()
         .map(|directory| format!("--exclude={directory}/"))
         .collect();
@@ -361,7 +361,7 @@ pub(super) fn census_walk(
             continue;
         }
         if is_directory_entry(&entry) {
-            if !IGNORED_PROBE_DIRECTORIES.contains(&name) {
+            if !BUILD_OUTPUT_DIRECTORIES.contains(&name) {
                 census_walk(&path, depth + 1, files_left, profile);
             }
             continue;

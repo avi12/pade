@@ -25,8 +25,8 @@ mod tests;
 mod toml_text;
 
 use crate::util::lenient::Lenient;
-use crate::util::off_worker;
 use crate::util::validated::PathText;
+use crate::util::{is_noise_directory, off_worker};
 use patterns::{collect_patterns, glob_match, MemberPatterns};
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -54,10 +54,6 @@ pub(crate) const MANIFESTS: &[(&str, Ecosystem)] = &[
     ("go.mod", Ecosystem::Golang),
     ("pyproject.toml", Ecosystem::Python),
 ];
-
-/// Directories never worth walking (build output, deps, vendored code);
-/// dot-directories (`.git`, `.venv`, …) are pruned separately.
-const PRUNED_DIRECTORIES: &[&str] = &["node_modules", "target", "dist", "build", "vendor"];
 
 /// What marks a directory as its own checkout - a directory in a normal clone,
 /// a FILE in a worktree or submodule (it points at the real git dir). The walk
@@ -189,7 +185,7 @@ fn census(root: &Path) -> BTreeMap<String, Found> {
             let name = file_name.to_string_lossy();
             is_repository = is_repository || name == GIT_MARKER;
             if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
-                let is_noise = name.starts_with('.') || PRUNED_DIRECTORIES.contains(&name.as_ref());
+                let is_noise = is_noise_directory(&name);
                 if !is_noise {
                     stack.push(entry.path());
                 }
