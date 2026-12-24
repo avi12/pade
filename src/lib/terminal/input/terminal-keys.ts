@@ -8,9 +8,8 @@ import { readClipboardText, writeClipboardText } from "@/lib/ipc/platform";
 import { showToast } from "@/lib/stores/ui/toast.svelte";
 import { isFindShortcut } from "@/lib/terminal/find/terminal-find";
 import { isPromptNewlineShortcut, pathsAsPromptText, PROMPT_NEWLINE } from "@/lib/terminal/input/terminal-input";
-import { accumulateWheelNotches } from "@/lib/terminal/input/terminal-scroll";
+import { accumulateWheelNotches, wheelScrollsTerminalDocument } from "@/lib/terminal/input/terminal-scroll";
 import { ENTER, ERASE_WORD, ESCAPE, PAGE_DOWN, PAGE_UP } from "@/lib/terminal/input/terminal-sequences";
-import { wheelScrollsTerminalDocument } from "@/lib/terminal/output/terminal-output";
 import { Key } from "@/lib/ui/keyboard/keys";
 
 // The terminal's own clipboard chords (Ctrl+C with a selection, Ctrl+V),

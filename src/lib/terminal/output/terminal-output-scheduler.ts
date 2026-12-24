@@ -5,7 +5,7 @@
 // own document, output is held back until the gesture goes quiet (or a
 // deadline passes), so the scroll position is not fought over.
 
-import { terminalFlushMode, TerminalFlushMode } from "@/lib/terminal/output/terminal-output";
+import { terminalFlushMode, TerminalFlushMode } from "@/lib/terminal/output/flush-policy";
 
 const BACKGROUND_TERMINAL_FLUSH_MS = 250;
 const SCROLL_OUTPUT_QUIET_MS = 120;
