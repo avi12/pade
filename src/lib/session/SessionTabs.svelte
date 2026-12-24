@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ADD_SLOT, packTabs } from "@/lib/session/tab-fit";
+  import { ADD_BUTTON_WIDTH, ADD_SLOT, DOT_BUTTON_WIDTH, MORE_BUTTON_WIDTH, packTabs, TAB_GAP } from "@/lib/session/tab-fit";
   import AddSessionMenu from "@/lib/session/tabs/AddSessionMenu.svelte";
   import OverflowSessionMenu from "@/lib/session/tabs/OverflowSessionMenu.svelte";
   import SessionDot from "@/lib/session/tabs/SessionDot.svelte";
@@ -207,7 +207,14 @@
   />
 {/snippet}
 
-<nav class="tabs" aria-label="Agent sessions">
+<nav
+  style:--tab-gap="{TAB_GAP}px"
+  style:--dot-button-size="{DOT_BUTTON_WIDTH}px"
+  style:--more-button-width="{MORE_BUTTON_WIDTH}px"
+  style:--add-button-size="{ADD_BUTTON_WIDTH}px"
+  class="tabs"
+  aria-label="Agent sessions"
+>
   <div bind:this={elStrip} class="tab-strip" class:drop-target={popPaneActive} data-tab-strip>
     <span class="popout-hint" aria-hidden="true">Drop here - new tab</span>
     {#each visibleSessions as session (session.id)}
@@ -280,7 +287,7 @@
     position: relative;
     display: flex;
     flex: 1 1 0;
-    gap: 6px;
+    gap: var(--tab-gap);
     align-items: center;
     min-inline-size: 0;
 
@@ -288,7 +295,7 @@
     .tab-strip {
       display: flex;
       flex: 1;
-      gap: 6px;
+      gap: var(--tab-gap);
       align-items: center;
       min-inline-size: 0;
       border-radius: 8px;
@@ -329,7 +336,7 @@
       inset-block-start: 0;
       inset-inline-start: 0;
       display: flex;
-      gap: 6px;
+      gap: var(--tab-gap);
       visibility: hidden;
       pointer-events: none;
     }
@@ -339,8 +346,8 @@
       display: inline-grid;
       flex: none;
       place-items: center;
-      block-size: 22px;
-      inline-size: 22px;
+      block-size: var(--dot-button-size);
+      inline-size: var(--dot-button-size);
       border: none;
       border-radius: var(--radius-full);
       background: var(--surface-2);

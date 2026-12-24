@@ -78,7 +78,9 @@
       display: inline-flex;
       flex: none;
       align-items: center;
+      justify-content: center;
       block-size: 22px;
+      min-inline-size: var(--more-button-width);
       padding-inline: 9px;
       border: none;
       border-radius: var(--radius-full);

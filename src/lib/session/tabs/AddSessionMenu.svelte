@@ -67,8 +67,8 @@
     display: grid;
     flex: none;
     place-items: center;
-    block-size: 30px;
-    inline-size: 30px;
+    block-size: var(--add-button-size);
+    inline-size: var(--add-button-size);
     border: none;
     border-radius: var(--radius-full);
     background: var(--surface-2);

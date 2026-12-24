@@ -4,12 +4,13 @@
 // the caller (measured from an off-layout mirror row), so packing never feeds
 // back into the layout it packs against.
 
-/** Pixels between tab items - must mirror the tab strip's CSS flex gap. */
+/** Pixels between tab items. These sizes are the one source: SessionTabs hands
+ *  them to its CSS as custom properties, so packing and layout cannot drift. */
 export const TAB_GAP = 6;
 
-const DOT_BUTTON_WIDTH = 22;
-const MORE_BUTTON_WIDTH = 34;
-const ADD_BUTTON_WIDTH = 30;
+export const DOT_BUTTON_WIDTH = 22;
+export const MORE_BUTTON_WIDTH = 34;
+export const ADD_BUTTON_WIDTH = 30;
 
 /** A collapsed status-dot button plus its gap. */
 export const DOT_SLOT = DOT_BUTTON_WIDTH + TAB_GAP;
