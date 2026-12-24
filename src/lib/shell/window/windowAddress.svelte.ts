@@ -60,7 +60,7 @@ export function syncWindowAddress({
     const query = windowQueryFor(project());
     if (location.search !== query) {
       history.replaceState(null, "", query);
-      void armRecoveryAtAddress();
+      armRecoveryAtAddress();
     }
   });
 
@@ -76,7 +76,7 @@ export function syncWindowAddress({
       return;
     }
 
-    void registerProject(project());
+    registerProject(project());
   });
 
   async function registerProject(path: string) {
@@ -95,6 +95,11 @@ export function syncWindowAddress({
       path: project(),
       labels: settings.labels
     });
-    void setWindowTitle(hasNamedProject ? `PADE - ${workspace}` : "PADE");
+    titleWindow(hasNamedProject ? `PADE - ${workspace}` : "PADE");
   });
+
+  // Best-effort: a window closing mid-retitle keeps whatever title it had.
+  async function titleWindow(title: string) {
+    await Promise.allSettled([setWindowTitle(title)]);
+  }
 }

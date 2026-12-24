@@ -206,7 +206,7 @@ export function attachWheelForwarding({
 
     if (notches !== 0) {
       const scrollKey = notches < 0 ? PAGE_UP : PAGE_DOWN;
-      void write(scrollKey.repeat(Math.abs(notches)));
+      write(scrollKey.repeat(Math.abs(notches)));
     }
   }
 

@@ -155,7 +155,7 @@ export function createSessionAutomation({
     for (const id of failedMcpReloads()) {
       const session = windowSessions.sessions.find(candidate => candidate.id === id);
       if (session) {
-        void recoverFailedMcpReload(session);
+        recoverFailedMcpReload(session);
       } else {
         dropMcpReload(id);
       }
@@ -264,7 +264,7 @@ export function createSessionAutomation({
   }
   onMount(refreshClaudeCompaction);
   onMount(() => {
-    void subscribeToMcpChanges();
+    subscribeToMcpChanges();
     return () => unlistenMcp?.();
   });
 

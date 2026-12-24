@@ -104,7 +104,7 @@ export function createInitialPromptDelivery({
         return;
       }
 
-      void deliverIfReady();
+      deliverIfReady();
     }, SUBMIT_VERIFY_MS);
   }
 

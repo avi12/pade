@@ -151,7 +151,7 @@ export function createTerminalSession({
       }
 
       const rows = viewportRows(terminal);
-      void delivery.answerTrustGate(rows);
+      delivery.answerTrustGate(rows);
       observeAgentScreen({
         id: session().id,
         text: rows.join("\n")
@@ -283,8 +283,8 @@ export function createTerminalSession({
 
       if (data === ENTER) {
         dismissApiError(session().id);
-        void takeOverPacing(session().id);
-        void noteSessionPrompt(session());
+        takeOverPacing(session().id);
+        noteSessionPrompt(session());
       }
 
       activity.noteInput(data);
@@ -300,7 +300,7 @@ export function createTerminalSession({
         resetNaming(session().id);
       }
 
-      void writeTyped(data);
+      writeTyped(data);
     });
     // Keys the user pressed, which the terminal's own replies in `onData` are not.
     grid.onKey(async () => await noteSessionTyping(session()));
@@ -324,7 +324,7 @@ export function createTerminalSession({
     });
     grid.buffer.onBufferChange(() => {
       if (fit.syncScreen(grid)) {
-        void colorScheme.reportToSubscribedAgent();
+        colorScheme.reportToSubscribedAgent();
       }
     });
     grid.onResize(({ cols: columns, rows }) =>

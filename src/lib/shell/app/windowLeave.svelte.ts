@@ -62,7 +62,7 @@ export function createWindowLeave({
     });
   }
   onMount(() => {
-    void interceptWindowClose();
+    interceptWindowClose();
     return () => unlistenCloseRequested?.();
   });
 
