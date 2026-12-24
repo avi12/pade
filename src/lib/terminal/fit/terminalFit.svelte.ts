@@ -12,7 +12,7 @@ import { gridForPane, squeezeToFit } from "@/lib/terminal/fit/pane-grid";
 import type { GridSize } from "@/lib/terminal/fit/pane-grid";
 
 // The two screens a terminal has, and the only thing that decides how a resize must
-// behave. ADE runs Claude Code fullscreen, on the ALTERNATE one (see agents.rs), but
+// behave. PADE runs Claude Code fullscreen, on the ALTERNATE one (see agents.rs), but
 // nothing here may assume either: a plain shell, an agent with no fullscreen mode, and
 // Claude Code itself put back with `/tui default` all live on the NORMAL screen - and
 // every rule below is the opposite there.

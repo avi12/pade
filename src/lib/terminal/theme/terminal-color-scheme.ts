@@ -2,7 +2,7 @@
 // 2031. xterm paints its new palette immediately, but changing `options.theme`
 // does not emit this application-facing status report by itself.
 
-import { AgentId } from "@/lib/agent/agent-icon";
+import { AgentId } from "@/lib/agent/agent-id";
 import { CONTROL_SEQUENCE_INTRODUCER } from "@/lib/terminal/input/terminal-sequences";
 import { Scheme } from "@/lib/types/theme";
 
@@ -18,7 +18,7 @@ const COLOR_SCHEME_ENABLE = `${CONTROL_SEQUENCE_INTRODUCER}${COLOR_SCHEME_NOTIFI
 // them as subscribed even when the handshake was trimmed out of the replayed
 // history. (The report only carries the scheme; opencode's own light/dark
 // *detection* is spawn-themed instead - see agents.rs - because its mode
-// probe is answered by ConPTY, not by ADE.)
+// probe is answered by ConPTY, not by PADE.)
 const SCHEME_SUBSCRIBED_AGENTS = new Set<string>([AgentId.CLAUDE, AgentId.OPENCODE]);
 
 /** Report the current terminal color preference to a TUI that opted into DECSET

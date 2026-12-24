@@ -2,11 +2,10 @@
 // across rows.
 //
 // xterm's own @xterm/addon-web-links only rejoins rows the TERMINAL soft-wrapped
-// - rows whose `isWrapped` flag is set. ADE runs Claude Code with
-// CLAUDE_CODE_NO_FLICKER=1, which keeps it on the NORMAL screen (~99 columns
-// wide). Claude is an Ink/React TUI: it computes its own layout and self-wraps a
-// long URL at its content width, so the continuation row is (a) NOT flagged
-// `isWrapped`, and (b) usually INDENTED under Claude's text block - it begins at
+// - rows whose `isWrapped` flag is set. Claude Code is an Ink/React TUI: on
+// either screen (PADE runs it fullscreen, on the alternate one) it computes its
+// own layout and self-wraps a long URL at its own content width, so the
+// continuation row is (a) NOT flagged `isWrapped`, and (b) usually INDENTED under Claude's text block - it begins at
 // a column well past 0, and the row above may even stop a column shy of the
 // physical edge (a right margin). The addon then sees two independent rows and
 // detects only the first row's portion, so clicking opens a truncated link.
