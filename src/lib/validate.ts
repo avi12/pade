@@ -4,7 +4,7 @@
 // logic or the backend. One authoritative home for the input schemas (DRY).
 
 import { MAXIMUM_HEADROOM_PERCENTAGE, MINIMUM_HEADROOM_PERCENTAGE } from "@/lib/settings/prefs-bounds";
-import { MAXIMUM_HANDOFF_PERCENTAGE, MINIMUM_HANDOFF_PERCENTAGE } from "@/lib/usage/context-level";
+import { MAXIMUM_HANDOFF_PERCENTAGE, MINIMUM_HANDOFF_PERCENTAGE } from "@/lib/agent/context-level";
 import { z } from "@/lib/zod";
 import { createCheck, NonEmptyText } from "@/lib/zod-guard";
 

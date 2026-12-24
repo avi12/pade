@@ -3,7 +3,7 @@
   import { isCompactionEarly } from "@/lib/stores/agent/claudeCompaction.svelte";
   import Checkbox from "@/lib/ui/controls/Checkbox.svelte";
   import PercentSlider from "@/lib/ui/controls/PercentSlider.svelte";
-  import { MAXIMUM_HANDOFF_PERCENTAGE, MINIMUM_HANDOFF_PERCENTAGE } from "@/lib/usage/context-level";
+  import { MAXIMUM_HANDOFF_PERCENTAGE, MINIMUM_HANDOFF_PERCENTAGE } from "@/lib/agent/context-level";
   import { HandoffPercent, parseInput } from "@/lib/validate";
 
   // The context fill that hands a session off to a fresh agent, over the one

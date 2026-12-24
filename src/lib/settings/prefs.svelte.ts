@@ -17,7 +17,7 @@ import {
 import { type Prefs, StartMode } from "@/lib/types/settings";
 import { DiffStyle, Scheme, ThemeMode, ThemePalette } from "@/lib/types/theme";
 import type { TerminalSchemeChoice } from "@/lib/types/theme";
-import { DEFAULT_CONTEXT_HANDOFF_PERCENTAGE } from "@/lib/usage/context-level";
+import { DEFAULT_CONTEXT_HANDOFF_PERCENTAGE } from "@/lib/agent/context-level";
 
 export {
   SIDE_PANEL_DEFAULT_WIDTH,
