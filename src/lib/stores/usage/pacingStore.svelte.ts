@@ -7,7 +7,7 @@ import { forgetEndedSubagents } from "@/lib/stores/usage/pacingInterrupt.svelte"
 import { forgetLoads, noteRestEnded } from "@/lib/stores/usage/pacingLoads.svelte";
 import type { PacedWindowKind } from "@/lib/types/pacing";
 import type { AccountUsage, UsageWindow } from "@/lib/types/usage";
-import { burnRate, RATE_HISTORY_MS, withDailyReading } from "@/lib/usage/pacing/engine/usage-pace";
+import { burnRate, withBurnReading, withDailyReading } from "@/lib/usage/pacing/engine/usage-pace";
 import type { PaceForecast, UsageSample } from "@/lib/usage/pacing/engine/usage-pace";
 import { samplesOfWeek } from "@/lib/usage/pacing/engine/week-reset";
 import { PacedSessions } from "@/lib/usage/pacing/session-control/pace-state";
@@ -220,7 +220,13 @@ export function recordSamples({
       utilization: window.utilization,
       resetsAt: window.resetsAt
     };
-    samples.set(key, [...(samples.get(key) ?? []).filter(sample => sample.at >= now - RATE_HISTORY_MS), reading]);
+    samples.set(
+      key,
+      withBurnReading({
+        samples: samples.get(key) ?? [],
+        reading
+      })
+    );
     dailyReadings.set(
       key,
       withDailyReading({

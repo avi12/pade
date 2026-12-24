@@ -72,8 +72,9 @@ const FULL_PERCENTAGE = 100;
 const MAXIMUM_SAMPLE_GAP_MS = 5 * 60_000;
 /** A burn rate needs at least this much working time behind it… */
 export const MINIMUM_RATE_SPAN_MS = 10 * 60_000;
-/** …and only this much recent working time counts toward it - long enough to
- *  hold two of a window's whole-percent ticks at a slow, paced burn. */
+/** …and only this much recent working time counts toward it (breaks between
+ *  are skipped, not counted) - long enough to hold two of a window's
+ *  whole-percent ticks at a slow, paced burn. */
 export const RATE_HISTORY_MS = 3 * 60 * 60_000;
 /** This much working time without a single tick says the burn is slower than
  *  the readings can show; less says nothing yet - a whole percent can take
@@ -232,6 +233,32 @@ export function burnRate(samples: readonly UsageSample[]) {
   const sinceFirstTick = span - firstTickAt;
   const ceiling = sinceFirstTick > 0 ? (spentAfterFirstTick + UTILIZATION_STEP) / sinceFirstTick : estimate;
   return Math.min(estimate, ceiling);
+}
+
+/** A window's burn readings with a new one added, back to `RATE_HISTORY_MS` of
+ *  working time and no further than a day. Breaks don't count against the
+ *  history, as they don't count toward the rate: a wall-clock cut kept work
+ *  broken by breaks from ever adding up to the flat stretch that measures a
+ *  slow burn, so a stepped-down session never had the room to step back up. */
+export function withBurnReading({ samples, reading }: { samples: readonly UsageSample[]; reading: UsageSample }) {
+  const kept = [reading];
+  let working = 0;
+  let laterAt = reading.at;
+  for (let i = samples.length - 1; i >= 0; i -= 1) {
+    const sample = samples[i];
+    const isPastHistory = working >= RATE_HISTORY_MS || sample.at < reading.at - DAILY_SPAN_MS;
+    if (isPastHistory) {
+      break;
+    }
+
+    const gap = laterAt - sample.at;
+    const isWorkingStretch = gap > 0 && gap <= MAXIMUM_SAMPLE_GAP_MS;
+    working += isWorkingStretch ? gap : 0;
+    laterAt = sample.at;
+    kept.push(sample);
+  }
+
+  return kept.toReversed();
 }
 
 /** A window's daily readings with a new one added: one an hour over the last

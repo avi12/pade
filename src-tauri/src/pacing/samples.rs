@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::pacing::facts::AccountKey;
 use crate::pacing::units::{BurnRate, EpochMilliseconds};
-use crate::pacing::usage_pace::{burn_rate, UsageSample, RATE_HISTORY_MS};
+use crate::pacing::usage_pace::{burn_rate, push_burn_reading, UsageSample};
 use crate::pacing::week_reset::samples_of_week;
 use crate::usage::UsageWindow;
 
@@ -38,7 +38,7 @@ pub struct RecordParams<'a> {
 
 impl SampleBook {
     /// Take one reading of every window of an account, forgetting the readings
-    /// older than the burn rate's history.
+    /// past the burn rate's history (`push_burn_reading`).
     pub fn record(&mut self, parameters: RecordParams<'_>) {
         let RecordParams {
             account_key,
@@ -48,12 +48,14 @@ impl SampleBook {
         let account = self.histories.entry(account_key.clone()).or_default();
         for window in windows {
             let history = account.entry(window.key.clone()).or_default();
-            history.retain(|sample| sample.time >= now - RATE_HISTORY_MS);
-            history.push(UsageSample {
-                time: now,
-                utilization: window.utilization,
-                resets_at: window.resets_at.clone(),
-            });
+            push_burn_reading(
+                history,
+                UsageSample {
+                    time: now,
+                    utilization: window.utilization,
+                    resets_at: window.resets_at.clone(),
+                },
+            );
         }
     }
 
@@ -96,6 +98,7 @@ mod tests {
     use crate::pacing::samples::*;
     use crate::pacing::test_support::{account, session_window, NOW};
     use crate::pacing::units::SpanMilliseconds;
+    use crate::pacing::usage_pace::RATE_HISTORY_MS;
 
     const WINDOW_HOURS: f64 = 3.0;
     const FEW_READINGS: u32 = 5;
@@ -137,10 +140,25 @@ mod tests {
     }
 
     #[test]
-    fn readings_older_than_the_history_are_forgotten() {
+    fn a_break_keeps_the_readings_before_it() {
         let account_key = key("anthropic");
         let (mut book, window) = worked_book(&account_key, SOME_READINGS, 1.0);
         let later = NOW + RATE_HISTORY_MS + SpanMilliseconds::from_hours(1.0);
+        book.record(RecordParams {
+            account_key: &account_key,
+            windows: std::slice::from_ref(&window),
+            now: later,
+        });
+        let history = &book.histories[&account_key][&window.key];
+        // The worked readings (one a minute, both ends) and the new one.
+        assert_eq!(history.len(), usize::try_from(SOME_READINGS).unwrap() + 2);
+    }
+
+    #[test]
+    fn readings_over_a_day_old_are_forgotten() {
+        let account_key = key("anthropic");
+        let (mut book, window) = worked_book(&account_key, SOME_READINGS, 1.0);
+        let later = NOW + SpanMilliseconds::from_days(2.0);
         book.record(RecordParams {
             account_key: &account_key,
             windows: std::slice::from_ref(&window),

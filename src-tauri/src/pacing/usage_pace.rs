@@ -36,8 +36,8 @@ pub use forecast::{
     is_forecast_over_pace, pace_forecasts, PaceForecast, PaceForecasts, PaceForecastsParams,
 };
 pub use rate::{
-    burn_rate, projected_rate, ProjectedRateParams, UsageSample, MINIMUM_RATE_SPAN_MS,
-    RATE_HISTORY_MS,
+    burn_rate, projected_rate, push_burn_reading, ProjectedRateParams, UsageSample,
+    MINIMUM_RATE_SPAN_MS, RATE_HISTORY_MS,
 };
 pub use rhythm::{
     is_out_of_room, is_short_of_stretch, slow_rest_until, work_rhythm, SlowRestParams, WorkRhythm,
