@@ -23,6 +23,8 @@
   const BODY_SELECTOR = ".body";
   const PRIMARY_BUTTON = 0;
 
+  let elResizer = $state<HTMLDivElement>();
+
   // Adopt a width persisted in prefs (e.g. loaded at boot, or reset) - but never
   // while a drag is live, so the pointer stays in charge of the frame.
   $effect(() => {
@@ -41,9 +43,10 @@
   }
 
   // Clamp a proposed width to [min, 60% of the body] - the same ceiling the CSS
-  // clamp enforces, so keyboard and pointer agree.
+  // clamp enforces, so keyboard and pointer agree. The body is this resizer's
+  // own layout grid, never the first `.body` elsewhere in the document.
   function clampWidth(proposed: number) {
-    const elBody = document.querySelector<HTMLElement>(BODY_SELECTOR);
+    const elBody = elResizer?.closest<HTMLElement>(BODY_SELECTOR);
     const ceiling = elBody ? Math.round(elBody.getBoundingClientRect().width * SIDE_PANEL_MAXIMUM_FRACTION) : proposed;
     return Math.max(SIDE_PANEL_MINIMUM_WIDTH, Math.min(ceiling, Math.round(proposed)));
   }
@@ -69,6 +72,7 @@
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div
+  bind:this={elResizer}
   style:--side-panel-width="{width}px"
   class="panel-resize"
   aria-label="Resize side panel (double-click to reset)"
