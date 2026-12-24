@@ -67,11 +67,12 @@ pub fn run() {
             let handle = app.handle();
             workspace::init(handle);
             terminal::pty::init(handle);
-            platform::window_handoff::init(handle);
+            platform::window::handoff::init(handle);
             terminal::runner::init(handle);
             workspace::watcher::init(handle);
             agents::running_model::init(handle);
             agents::transcripts::conversation_watch::init(handle);
+            agents::registry::detection::init(handle);
             agents::buddy::init(handle);
             update::init(handle);
             pacing::init(handle);
@@ -94,7 +95,8 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            agents::agents_detect,
+            agents::registry::detection::agents_detect,
+            agents::registry::detection::agents_redetect,
             platform::clipboard::clipboard_image_save,
             platform::system_load::system_load,
             platform::contextmenu::context_menu_register,
@@ -133,8 +135,8 @@ pub fn run() {
             platform::window::order::window_reorder,
             platform::window::order::window_focus_label,
             platform::window::theme::window_theme,
-            platform::window_handoff::window_hand_off,
-            platform::window_handoff::window_take_handoffs,
+            platform::window::handoff::window_hand_off,
+            platform::window::handoff::window_take_handoffs,
             terminal::pty::pty_spawn,
             terminal::pty::pty_write,
             terminal::pty::pty_resize,

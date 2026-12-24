@@ -4,12 +4,14 @@
 //! confinement, a commit's git object); this module only turns those bytes into
 //! the one wire shape both views render.
 
+pub(crate) mod media;
+
 use crate::util::off_worker;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use crate::platform::media::{preview_clip, ClipError, PREVIEW_CLIP_MIME};
+use crate::platform::preview::media::{preview_clip, ClipError, PREVIEW_CLIP_MIME};
 use crate::util::base64_encode;
 
 /// Largest file the Change Feed will snapshot for a baseline or read for a live
@@ -95,7 +97,7 @@ pub(crate) enum FeedVideo {
 }
 
 /// The video preview of the file at `source`: its opening seconds transcoded by
-/// ffmpeg (see [`crate::platform::media`]) on a blocking thread, so a slow video
+/// ffmpeg (see [`media`]) on a blocking thread, so a slow video
 /// never stalls the async runtime. `None` when ffmpeg couldn't read it.
 pub(crate) async fn video_preview(source: PathBuf) -> Result<Option<FeedVideo>, String> {
     let clip = off_worker(move || Ok(preview_clip(&source))).await?;

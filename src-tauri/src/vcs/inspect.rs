@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::Serialize;
 
-use crate::platform::media::is_video;
+use crate::platform::preview::media::is_video;
 use crate::platform::preview::{
     image_mime_type, preview_text, video_preview, FeedImage, FeedVideo, MAXIMUM_IMAGE_BYTES,
     MAXIMUM_PREVIEW_BYTES,

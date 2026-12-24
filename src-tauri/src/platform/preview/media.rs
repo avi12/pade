@@ -158,7 +158,7 @@ pub(crate) fn preview_clip(source: &Path) -> Result<Vec<u8>, ClipError> {
 
 #[cfg(test)]
 mod tests {
-    use crate::platform::media::{is_video, preview_clip, transcode_arguments, ClipError};
+    use crate::platform::preview::media::{is_video, preview_clip, transcode_arguments, ClipError};
     use std::path::Path;
 
     const BRAND_BOX_START: usize = 4;

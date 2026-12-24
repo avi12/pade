@@ -201,7 +201,7 @@ pub(crate) async fn feed_image(
 }
 
 /// The video preview for `path`: its opening seconds transcoded by ffmpeg into a
-/// small MP4 (see [`crate::platform::media`]). `None` when `path` is not a video, was not
+/// small MP4 (see [`crate::platform::preview::media`]). `None` when `path` is not a video, was not
 /// surfaced by this window's watch this session, is gone, or ffmpeg couldn't
 /// read it. Gated and root-confined exactly like [`feed_image`].
 #[tauri::command]
@@ -216,7 +216,7 @@ pub(crate) async fn feed_video(
     let source = off_worker(move || {
         let file: &Path = path.as_ref();
         let is_not_surfaceable =
-            !crate::platform::media::is_video(file) || !was_surfaced(&watch, file)?;
+            !crate::platform::preview::media::is_video(file) || !was_surfaced(&watch, file)?;
         if is_not_surfaceable {
             return Ok(None);
         }

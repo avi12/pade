@@ -8,15 +8,16 @@
 //! window's sizing/decorations so they feel identical.
 
 pub(crate) mod foreground;
+pub(crate) mod handoff;
 pub(crate) mod label;
 pub(crate) mod order;
 #[cfg(test)]
 mod tests;
 pub(crate) mod theme;
 
+use self::handoff::{session_ids, HandoffPayload};
 use self::order::order_key;
 use self::theme::surface_for;
-use crate::platform::window_handoff::{session_ids, HandoffPayload};
 use crate::util::validated::{Identifier, OptionalText, PathText};
 use crate::util::{comparable_path, same_path};
 use serde::Deserialize;
@@ -177,7 +178,7 @@ pub(crate) fn on_destroyed(window: &Window) {
     crate::platform::recovery::disarm(window.label());
     if !crate::platform::recovery::is_recreate_pending() {
         crate::terminal::pty::kill_owned(window.app_handle(), window.label());
-        crate::platform::window_handoff::forget(window.app_handle(), window.label());
+        handoff::forget(window.app_handle(), window.label());
     }
     broadcast_windows_changed(window.app_handle());
 }
@@ -280,7 +281,7 @@ enum LaunchMode<'path> {
     Dashboard,
     Open(&'path str),
     /// A project window that boots from the sessions handed to it
-    /// (`window_handoff`) instead of entering the project fresh.
+    /// (`handoff`) instead of entering the project fresh.
     Handoff(&'path str),
 }
 
@@ -350,7 +351,7 @@ impl<'path> LaunchMode<'path> {
 /// thread, leaving the event loop free to finish the job.
 ///
 /// A `handoff` window also takes the calling window's `sessions` and the
-/// `payload` describing them (`window_handoff`), parked before the window is
+/// `payload` describing them (`handoff`), parked before the window is
 /// built so its boot always finds them - and handed back if the build fails.
 #[tauri::command]
 pub(crate) async fn window_create(
@@ -370,7 +371,7 @@ pub(crate) async fn window_create(
     let handed_sessions = session_ids(sessions.unwrap_or_default());
     let is_handoff = matches!(launch, LaunchMode::Handoff(_));
     if is_handoff {
-        crate::platform::window_handoff::hand_off(
+        handoff::hand_off(
             &app,
             window.label(),
             &label,
@@ -396,13 +397,7 @@ pub(crate) async fn window_create(
         .build();
     if let Err(error) = built {
         if is_handoff {
-            crate::platform::window_handoff::undo_hand_off(
-                &app,
-                window.label(),
-                &label,
-                &handed_sessions,
-            )
-            .await;
+            handoff::undo_hand_off(&app, window.label(), &label, &handed_sessions).await;
         }
         return Err(error.to_string());
     }
