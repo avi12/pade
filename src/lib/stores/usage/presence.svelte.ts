@@ -6,6 +6,7 @@ import { SvelteMap } from "svelte/reactivity";
 import { Command, sendMessage } from "@/lib/ipc/messaging";
 import { prefs } from "@/lib/settings/settings.svelte";
 import type { PresenceReading } from "@/lib/types/presence";
+import { UsageWindowKind } from "@/lib/types/usage";
 import type { AccountUsage } from "@/lib/types/usage";
 import { usageResetTime } from "@/lib/usage/groups/reset-time";
 import { expectedReturn } from "@/lib/usage/pacing/engine/absence-plan";
@@ -79,7 +80,7 @@ export async function refreshPresence({ agent, account }: { agent: string; accou
   });
   for (const window of account.windows) {
     const until = usageResetTime(window.resetsAt);
-    const isUnforecast = window.kind !== "weekly" || !Number.isFinite(until);
+    const isUnforecast = window.kind !== UsageWindowKind.enum.weekly || !Number.isFinite(until);
     if (isUnforecast) {
       continue;
     }
