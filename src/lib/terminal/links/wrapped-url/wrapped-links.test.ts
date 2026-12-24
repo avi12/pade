@@ -1,8 +1,8 @@
 import type { ILink, ILinkProvider } from "@xterm/xterm";
 import { describe, expect, it } from "vitest";
 
-import { computeLinks } from "@/lib/terminal/links/wrapped-url/wrapped-url-links";
 import { registerWrappedLinkProvider } from "@/lib/terminal/links/wrapped-url/wrapped-link-provider";
+import { computeLinks } from "@/lib/terminal/links/wrapped-url/wrapped-url-links";
 
 // The `computeLinks`-shaped bits a registration mock needs so it structurally
 // satisfies the exported parameter without a type assertion.
