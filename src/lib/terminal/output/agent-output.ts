@@ -1,10 +1,12 @@
-// Hand an agent's PTY output to every store that reads meaning out of it.
+// Hand an agent's PTY output - live chunks, replayed history and sampled
+// screens - to every store that reads meaning out of it.
 
-import { observeAgentActivity } from "@/lib/stores/agent/agentActivity.svelte";
+import { observeAgentActivity, observeTurnOnScreen } from "@/lib/stores/agent/agentActivity.svelte";
 import { observeApiError } from "@/lib/stores/agent/apiErrorRetry.svelte";
 import { observeContext, observeContextScreen } from "@/lib/stores/agent/context.svelte";
 import { observeMcpReload } from "@/lib/stores/agent/mcpReload.svelte";
-import { observeUsageLimit } from "@/lib/stores/usage/usageResume.svelte";
+import { observeGoalScreen } from "@/lib/stores/agent/sessionGoals.svelte";
+import { observeUsageLimit, observeUsageLimitScreen } from "@/lib/stores/usage/usageResume.svelte";
 
 /** One live chunk of the session's output. */
 export function observeAgentOutput({
@@ -75,5 +77,26 @@ export function observeReplayedOutput({ id, data }: { id: string; data: string }
   observeAgentActivity({
     id,
     chunk: data
+  });
+}
+
+/** One sample of the rendered screen - the visible rows joined by newlines -
+ *  for the stores that read what a fullscreen agent shows rather than streams. */
+export function observeAgentScreen({ id, text }: { id: string; text: string }) {
+  observeContextScreen({
+    id,
+    text
+  });
+  observeGoalScreen({
+    id,
+    text
+  });
+  observeUsageLimitScreen({
+    id,
+    text
+  });
+  observeTurnOnScreen({
+    id,
+    text
   });
 }

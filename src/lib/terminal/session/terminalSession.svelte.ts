@@ -9,10 +9,7 @@ import type { Terminal } from "@xterm/xterm";
 import { Command, EventType, onMessage, sendMessage } from "@/lib/ipc/messaging";
 import { isConversationReset } from "@/lib/session/naming/conversation-reset";
 import { appearance } from "@/lib/settings/prefs.svelte";
-import { observeTurnOnScreen } from "@/lib/stores/agent/agentActivity.svelte";
 import { dismissApiError } from "@/lib/stores/agent/apiErrorRetry.svelte";
-import { observeContextScreen } from "@/lib/stores/agent/context.svelte";
-import { observeGoalScreen } from "@/lib/stores/agent/sessionGoals.svelte";
 import { isModelSwitchApplying, whenModelSwitchApplied } from "@/lib/stores/model/modelSwitch.svelte";
 import { noteComposerInput } from "@/lib/stores/session/composerDrafts.svelte";
 import {
@@ -26,7 +23,6 @@ import { noteTypedInput } from "@/lib/stores/session/typedPrompts.svelte";
 import { showToast } from "@/lib/stores/ui/toast.svelte";
 import { noteSessionPrompt, noteSessionTyping } from "@/lib/stores/usage/continuedRuns.svelte";
 import { takeOverPacing } from "@/lib/stores/usage/pacing-controller";
-import { observeUsageLimitScreen } from "@/lib/stores/usage/usageResume.svelte";
 import { createSessionActivity } from "@/lib/terminal/activity/sessionActivity.svelte";
 import { createTerminalFit, Screen } from "@/lib/terminal/fit/terminalFit.svelte";
 import { listenForFileDrops } from "@/lib/terminal/input/file-drop";
@@ -34,7 +30,7 @@ import { createInitialPromptDelivery } from "@/lib/terminal/input/initial-prompt
 import { pathsAsPromptText } from "@/lib/terminal/input/terminal-input";
 import { attachKeyOverrides, attachWheelForwarding } from "@/lib/terminal/input/terminal-keys";
 import { ENTER, ENTER_ALTERNATE_SCREEN, isFocusReport } from "@/lib/terminal/input/terminal-sequences";
-import { observeAgentOutput, observeReplayedOutput } from "@/lib/terminal/output/agent-output";
+import { observeAgentOutput, observeAgentScreen, observeReplayedOutput } from "@/lib/terminal/output/agent-output";
 import { createScreenSampler, viewportRows } from "@/lib/terminal/output/screen-sampler";
 import { createTerminalOutputScheduler } from "@/lib/terminal/output/terminal-output-scheduler";
 import { createPtyStream } from "@/lib/terminal/pty/pty-stream";
@@ -156,22 +152,9 @@ export function createTerminalSession({
 
       const rows = viewportRows(terminal);
       void delivery.answerTrustGate(rows);
-      const screen = rows.join("\n");
-      observeContextScreen({
+      observeAgentScreen({
         id: session().id,
-        text: screen
-      });
-      observeGoalScreen({
-        id: session().id,
-        text: screen
-      });
-      observeUsageLimitScreen({
-        id: session().id,
-        text: screen
-      });
-      observeTurnOnScreen({
-        id: session().id,
-        text: screen
+        text: rows.join("\n")
       });
     }
   });
