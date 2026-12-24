@@ -7,6 +7,8 @@
 -->
 <script lang="ts">
   import { Command, EventType, onMessage, sendMessage } from "@/lib/ipc/messaging";
+  import { locateBubble } from "@/lib/terminal/buddy/buddy-placement";
+  import type { BubbleBox } from "@/lib/terminal/buddy/buddy-placement";
   import type { Terminal } from "@xterm/xterm";
 
   const {
@@ -32,6 +34,8 @@
   const PET_ROWS = 5;
 
   let line = $state<string | null>(null);
+  /** Where Claude's bubble was last seen, null until it has been. */
+  let seen = $state.raw<BubbleBox | null>(null);
   let rows = $state(0);
   let columns = $state(0);
   let cellWidth = $state(0);
@@ -78,7 +82,8 @@
 
   $effect(() => {
     const attached = terminal;
-    if (!attached || line === null) {
+    const speech = line;
+    if (!attached || speech === null) {
       return;
     }
 
@@ -92,20 +97,69 @@
       fontSize = grid.options.fontSize;
     }
 
+    // Where Claude drew these words now, so PADE's bubble lies exactly over
+    // its own; where none can be read, the last place they were seen.
+    function place(grid: Terminal) {
+      const buffer = grid.buffer.active;
+      const box = locateBubble({
+        grid: {
+          rows: grid.rows,
+          columns: grid.cols,
+          cellAt({ row, column }) {
+            const cell = buffer.getLine(buffer.viewportY + row)?.getCell(column);
+            return {
+              text: cell?.getChars() || " ",
+              isItalic: Boolean(cell?.isItalic())
+            };
+          }
+        },
+        line: speech ?? ""
+      });
+      if (box) {
+        seen = box;
+      }
+    }
+
+    seen = null;
     measure(attached);
-    const resized = attached.onResize(() => measure(attached));
-    return () => resized.dispose();
+    place(attached);
+    const resized = attached.onResize(() => {
+      measure(attached);
+      seen = null;
+      place(attached);
+    });
+    const parsed = attached.onWriteParsed(() => place(attached));
+    return () => {
+      resized.dispose();
+      parsed.dispose();
+    };
   });
 
-  const hasRoom = $derived(columns >= BUBBLE_COLUMNS + TRAILING_COLUMNS && rows > PET_ROWS && cellHeight > 0);
+  // Claude's own layout, while none of the words has been seen yet: its widest
+  // bubble at the pane's bottom-right, standing on the row above the pet.
+  const box = $derived.by(() => {
+    if (seen) {
+      return seen;
+    }
+
+    const fallback: BubbleBox = {
+      row: rows - PET_ROWS,
+      column: columns - BUBBLE_COLUMNS - TRAILING_COLUMNS,
+      rows: 0,
+      columns: BUBBLE_COLUMNS
+    };
+    return fallback;
+  });
+  const hasRoom = $derived(box.column >= 0 && box.row > 0 && cellHeight > 0);
 </script>
 
 {#if line !== null && hasRoom}
   <!-- Decorative, as the pet itself: its speech is already in the terminal's own accessibility tree. -->
   <div
-    style:--bubble-left="{(columns - BUBBLE_COLUMNS - TRAILING_COLUMNS) * cellWidth}px"
-    style:--bubble-bottom="{(rows - PET_ROWS) * cellHeight}px"
-    style:--bubble-width="{BUBBLE_COLUMNS * cellWidth}px"
+    style:--bubble-left="{box.column * cellWidth}px"
+    style:--bubble-bottom="{(box.row + box.rows) * cellHeight}px"
+    style:--bubble-width="{box.columns * cellWidth}px"
+    style:--bubble-height="{box.rows * cellHeight}px"
     style:--cell-height="{cellHeight}px"
     style:--cell-width="{cellWidth}px"
     style:--terminal-font-family={fontFamily}
@@ -120,13 +174,14 @@
 
 <style>
   /* Physical `top`/`left` on purpose: a cell grid has no writing mode. The
-     bubble stands on the row above the pet and grows upwards as it wraps. */
+     bubble covers Claude's own and grows upwards should its words wrap longer. */
   .buddy-bubble {
     position: absolute;
     top: var(--bubble-bottom);
     left: var(--bubble-left);
     z-index: 3; /* over the right-to-left overlay, which draws the rows underneath */
     box-sizing: border-box;
+    min-block-size: var(--bubble-height);
     inline-size: var(--bubble-width);
     padding-block: calc(var(--cell-height) - 2px);
     padding-inline: calc(var(--cell-width) * 2 - 2px);
