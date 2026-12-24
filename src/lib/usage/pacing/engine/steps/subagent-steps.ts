@@ -1,5 +1,5 @@
 // The steps usage pacing takes on one running subagent - pure, so each rule is
-// tested on its own (lib/usage/pacing/engine/account-round sizes them to what
+// tested on its own (lib/usage/pacing/engine/round/account-round sizes them to what
 // the subagent's session must shed). A subagent works inside its parent's turn,
 // so the parent's between-turn steps never reach it; the agent's own hook does,
 // before every tool call the subagent makes (agents/running_model/

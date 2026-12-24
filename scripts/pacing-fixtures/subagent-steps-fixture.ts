@@ -2,7 +2,7 @@
 
 import { SubagentStepKind } from "@/lib/types/pacing";
 import type { SubagentStep } from "@/lib/types/pacing";
-import { easedSubagentStep, holdForSaving, subagentStepFor } from "@/lib/usage/pacing/engine/subagent-steps";
+import { easedSubagentStep, holdForSaving, subagentStepFor } from "@/lib/usage/pacing/engine/steps/subagent-steps";
 
 const HOLD_FRACTION_STEPS = 100;
 

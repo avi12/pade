@@ -2,7 +2,7 @@
 
 import { PacedWindowKind } from "@/lib/types/pacing";
 import type { AccountUsage } from "@/lib/types/usage";
-import { confidenceAt } from "@/lib/usage/pacing/engine/absence-plan";
+import { confidenceAt } from "@/lib/usage/pacing/engine/rate/absence-plan";
 import { PacePhase } from "@/lib/usage/pacing/shadow-report/pacing-report";
 import { z } from "@/lib/zod";
 

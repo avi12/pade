@@ -20,7 +20,7 @@
 //     unheld, their spawns open); none when a session pacing leaves alone runs
 //     anyway, or when even the lightest costs more than what is left;
 //   * the running subagents of a session stepping its choice are held to the
-//     same share (lib/usage/pacing/engine/subagent-steps), written by the leader
+//     same share (lib/usage/pacing/engine/steps/subagent-steps), written by the leader
 //     straight to the session's pacing control file, which the agent's hook
 //     reads on every tool call - whichever window the session lives in. A
 //     resting session's subagents are not held besides: the rest holds them;
@@ -46,16 +46,21 @@ import type {
   SubagentSteps,
   ThrottledSession,
   WindowReport
-} from "@/lib/usage/pacing/engine/account-round-messages";
-import { remainderKeep } from "@/lib/usage/pacing/engine/continued-charge";
-import { hasStepLeft, isBetweenRests, lightestToRestore, shedFraction } from "@/lib/usage/pacing/engine/load-shedding";
+} from "@/lib/usage/pacing/engine/round/account-round-messages";
+import { remainderKeep } from "@/lib/usage/pacing/engine/round/continued-charge";
+import {
+  hasStepLeft,
+  isBetweenRests,
+  lightestToRestore,
+  shedFraction
+} from "@/lib/usage/pacing/engine/round/load-shedding";
+import { keepShares } from "@/lib/usage/pacing/engine/round/water-level";
 import {
   easedSubagentStep,
   isBlockingSpawns,
   isHarderStep,
   subagentStepFor
-} from "@/lib/usage/pacing/engine/subagent-steps";
-import { keepShares } from "@/lib/usage/pacing/engine/water-level";
+} from "@/lib/usage/pacing/engine/steps/subagent-steps";
 
 const REPORT_LIFETIME_POLLS = 2.5;
 

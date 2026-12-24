@@ -7,7 +7,7 @@
   import { adaptedChoice } from "@/lib/stores/usage/usageAdapt.svelte";
   import { pacingStatus } from "@/lib/stores/usage/pacingStatus.svelte";
   import PacingDetails from "@/lib/usage/pacing/badge/PacingDetails.svelte";
-  import { pacingFactText, pacingResume } from "@/lib/usage/pacing/engine/pacing-policy";
+  import { pacingFactText, pacingResume } from "@/lib/usage/pacing/engine/steps/pacing-policy";
 
   const { sessionId, isMeasuring = false }: {
     sessionId: string;

@@ -4,7 +4,7 @@
 import { PacingStep } from "@/lib/types/pacing";
 import type { UsageWindow } from "@/lib/types/usage";
 import { usageResetTime } from "@/lib/usage/groups/reset-time";
-import { leftToSpend, LONGEST_BREAK_MS } from "@/lib/usage/pacing/engine/week-reset";
+import { leftToSpend, LONGEST_BREAK_MS } from "@/lib/usage/pacing/engine/rate/week-reset";
 
 /** The shortest rest a slowed session takes - a rest of seconds is all
  *  interruption and no saving. */

@@ -18,7 +18,7 @@ const Absence = z.object({
 export type Absence = z.infer<typeof Absence>;
 
 /** What is foretold of a window's time ahead, whatever sources there are: in
- *  order, none overlapping (lib/usage/pacing/engine/absence-plan). */
+ *  order, none overlapping (lib/usage/pacing/engine/rate/absence-plan). */
 export const AbsencePlan = z.array(Absence);
 
 export type AbsencePlan = z.infer<typeof AbsencePlan>;

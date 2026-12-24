@@ -8,8 +8,8 @@ import { throttledSessions } from "@/lib/stores/usage/pacingControl.svelte";
 import { forecasts, histories, paced, verdicts } from "@/lib/stores/usage/pacingStore.svelte";
 import { adaptedSteps } from "@/lib/stores/usage/usageAdapt.svelte";
 import { type PacedWindowKind, PacingStep } from "@/lib/types/pacing";
-import { isThrottling } from "@/lib/usage/pacing/engine/account-round";
-import { PACING_STEP_ORDER } from "@/lib/usage/pacing/engine/pacing-policy";
+import { isThrottling } from "@/lib/usage/pacing/engine/round/account-round";
+import { PACING_STEP_ORDER } from "@/lib/usage/pacing/engine/steps/pacing-policy";
 import { PacePhase } from "@/lib/usage/pacing/shadow-report/pacing-report";
 
 /** The live loop's sessions, for the count of those pacing slows. */

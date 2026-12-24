@@ -6,8 +6,8 @@ import { AbsenceSource } from "@/lib/types/absence";
 import type { Absence, AbsencePlan } from "@/lib/types/absence";
 import { PresenceDistrust } from "@/lib/types/presence";
 import type { PresenceReading } from "@/lib/types/presence";
-import { paceShare } from "@/lib/usage/pacing/engine/absence-plan";
-import { spokenTime } from "@/lib/usage/pacing/engine/pacing-policy";
+import { paceShare } from "@/lib/usage/pacing/engine/rate/absence-plan";
+import { spokenTime } from "@/lib/usage/pacing/engine/steps/pacing-policy";
 
 const DISTRUST_REASONS: Record<PresenceDistrust, string> = {
   [PresenceDistrust.enum.notRegistered]: "Windows won't report whether you're here",

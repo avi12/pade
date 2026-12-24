@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { holdSaving } from "@/lib/usage/pacing/engine/subagent-steps";
+import { holdSaving } from "@/lib/usage/pacing/engine/steps/subagent-steps";
 import { demandFrom, totalDemand } from "@/lib/usage/pacing/session-control/demand";
 import type { Demand, Rest } from "@/lib/usage/pacing/session-control/demand";
 import { MEASURED_BURN_WINDOW_MS } from "@/lib/usage/pacing/session-control/measured-burn";

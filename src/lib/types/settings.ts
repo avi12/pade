@@ -1,3 +1,4 @@
+import { MAXIMUM_HANDOFF_PERCENTAGE, MINIMUM_HANDOFF_PERCENTAGE } from "@/lib/agent/context-level";
 import {
   MAXIMUM_HEADROOM_PERCENTAGE,
   MINIMUM_HEADROOM_PERCENTAGE,
@@ -9,7 +10,6 @@ import {
 import { ModelChoice } from "@/lib/types/agent";
 import { AddedEditor } from "@/lib/types/editor";
 import { DiffStyle, TerminalSchemeChoice, ThemeMode, ThemePalette } from "@/lib/types/theme";
-import { MAXIMUM_HANDOFF_PERCENTAGE, MINIMUM_HANDOFF_PERCENTAGE } from "@/lib/agent/context-level";
 import { WeeklyTarget } from "@/lib/usage/pacing/target/weekly-target";
 import { z } from "@/lib/zod";
 
@@ -102,14 +102,14 @@ const Prefs = z.object({
    *  explicitly set to false. */
   autoResume: z.boolean().nullish(),
   /** Slow agents down so neither usage limit runs out before it resets
-   *  (lib/usage/pacing/engine/pacing-policy). Opt-out: on unless explicitly false. */
+   *  (lib/usage/pacing/engine/steps/pacing-policy). Opt-out: on unless explicitly false. */
   paceUsage: z.boolean().nullish(),
   /** How much of each weekly limit pacing spends by its reset, and which
    *  running weeks the choice waits out (lib/usage/pacing/target). Absent =
    *  DEFAULT_WEEKLY_TARGET_PERCENTAGE. */
   weeklyUsageTarget: WeeklyTarget.nullish(),
   /** Spend the weekly limit while the user is here and space the work out
-   *  while they are away (lib/usage/pacing/engine/absence-plan). Opt-in: off
+   *  while they are away (lib/usage/pacing/engine/rate/absence-plan). Opt-in: off
    *  unless true. */
   workMoreWhileHere: z.boolean().nullish(),
   /** Hide Change Feed entries the project's `.gitignore` ignores. Opt-out: on

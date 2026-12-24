@@ -15,7 +15,7 @@
 import { PACED_WINDOW_MS, PacedWindowKind } from "@/lib/types/pacing";
 import type { UsageWindow } from "@/lib/types/usage";
 import { usageResetTime } from "@/lib/usage/groups/reset-time";
-import type { UsageSample } from "@/lib/usage/pacing/engine/burn-rate";
+import type { UsageSample } from "@/lib/usage/pacing/engine/rate/burn-rate";
 import { DEFAULT_WEEKLY_TARGET_PERCENTAGE } from "@/lib/usage/pacing/target/weekly-target";
 
 const FULL_PERCENTAGE = 100;

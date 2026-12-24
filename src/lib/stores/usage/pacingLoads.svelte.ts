@@ -2,7 +2,7 @@
 // the burn rate is calibrated against) and its demand - what it spends while
 // unthrottled (lib/usage/pacing/session-control/demand), which the account-wide
 // level is shared out by. Measured off the agents' transcripts where they keep
-// any, else estimated (lib/usage/pacing/engine/load-shedding).
+// any, else estimated (lib/usage/pacing/engine/round/load-shedding).
 
 import { SvelteMap } from "svelte/reactivity";
 
@@ -11,7 +11,7 @@ import { sessionModel } from "@/lib/stores/agent/context.svelte";
 import { throttledSessions } from "@/lib/stores/usage/pacingControl.svelte";
 import type { AgentSession } from "@/lib/types/agent";
 import { SubagentStepKind } from "@/lib/types/pacing";
-import { costWeight, measuredPerEstimated, sessionLoad } from "@/lib/usage/pacing/engine/load-shedding";
+import { costWeight, measuredPerEstimated, sessionLoad } from "@/lib/usage/pacing/engine/round/load-shedding";
 import { demandFrom, totalDemand } from "@/lib/usage/pacing/session-control/demand";
 import type { Demand, Rest } from "@/lib/usage/pacing/session-control/demand";
 import { MEASURED_BURN_WINDOW_MS, measuredBurn } from "@/lib/usage/pacing/session-control/measured-burn";

@@ -1,8 +1,8 @@
 // The load-shedding fixture: cost weights, shed fractions, water levels and the
 // rest and step checks a round makes.
 
-import { costWeight, hasStepLeft, isBetweenRests, shedFraction } from "@/lib/usage/pacing/engine/load-shedding";
-import { keepShares } from "@/lib/usage/pacing/engine/water-level";
+import { costWeight, hasStepLeft, isBetweenRests, shedFraction } from "@/lib/usage/pacing/engine/round/load-shedding";
+import { keepShares } from "@/lib/usage/pacing/engine/round/water-level";
 
 import { between, MINUTE, NOW, pick, random } from "./fixture-primitives";
 

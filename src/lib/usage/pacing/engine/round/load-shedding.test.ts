@@ -9,8 +9,8 @@ import {
   savesLoad,
   sessionLoad,
   shedFraction
-} from "@/lib/usage/pacing/engine/load-shedding";
-import { workRhythm } from "@/lib/usage/pacing/engine/work-rhythm";
+} from "@/lib/usage/pacing/engine/round/load-shedding";
+import { workRhythm } from "@/lib/usage/pacing/engine/steps/work-rhythm";
 
 describe("costWeight", () => {
   it("prices a dearer tier above a cheaper one at the same effort", () => {

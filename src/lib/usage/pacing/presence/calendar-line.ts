@@ -8,7 +8,7 @@ import {
   CalendarSyncRequest
 } from "@/lib/types/calendar";
 import type { CalendarStatus } from "@/lib/types/calendar";
-import { spokenTime } from "@/lib/usage/pacing/engine/pacing-policy";
+import { spokenTime } from "@/lib/usage/pacing/engine/steps/pacing-policy";
 
 const PROBLEM_LINES: Record<CalendarProblem, string> = {
   [CalendarProblem.enum.offline]: "Can't reach Google, so only Windows counts for now",

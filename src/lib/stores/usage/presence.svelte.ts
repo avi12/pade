@@ -9,7 +9,7 @@ import type { PresenceReading } from "@/lib/types/presence";
 import { UsageWindowKind } from "@/lib/types/usage";
 import type { AccountUsage } from "@/lib/types/usage";
 import { usageResetTime } from "@/lib/usage/groups/reset-time";
-import { expectedReturn } from "@/lib/usage/pacing/engine/absence-plan";
+import { expectedReturn } from "@/lib/usage/pacing/engine/rate/absence-plan";
 import { settledValue } from "@/lib/util/async/settled";
 
 /** The backend hears of typing and clicking at most this often. */

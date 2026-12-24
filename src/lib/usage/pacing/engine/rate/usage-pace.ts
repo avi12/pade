@@ -57,11 +57,11 @@ import {
   confidenceAt,
   lentTime,
   weightOf
-} from "@/lib/usage/pacing/engine/absence-plan";
-import { MINIMUM_RATE_SPAN_MS } from "@/lib/usage/pacing/engine/burn-rate";
-import type { RateOf } from "@/lib/usage/pacing/engine/burn-rate";
-import { pacedKind } from "@/lib/usage/pacing/engine/paced-windows";
-import { fitsToReset, isHeadroomReleased, leftToSpend } from "@/lib/usage/pacing/engine/week-reset";
+} from "@/lib/usage/pacing/engine/rate/absence-plan";
+import { MINIMUM_RATE_SPAN_MS } from "@/lib/usage/pacing/engine/rate/burn-rate";
+import type { RateOf } from "@/lib/usage/pacing/engine/rate/burn-rate";
+import { pacedKind } from "@/lib/usage/pacing/engine/rate/paced-windows";
+import { fitsToReset, isHeadroomReleased, leftToSpend } from "@/lib/usage/pacing/engine/rate/week-reset";
 import { DEFAULT_WEEKLY_TARGET_PERCENTAGE, RATIONED_BUDGET_PERCENTAGE } from "@/lib/usage/pacing/target/weekly-target";
 
 const FULL_PERCENTAGE = 100;

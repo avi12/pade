@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { assessPace } from "@/lib/usage/pacing/engine/usage-pace";
+import { assessPace } from "@/lib/usage/pacing/engine/rate/usage-pace";
 import { decideWeeklyTarget, withWeeklyBudgets } from "@/lib/usage/pacing/target/weekly-target";
 import type { WeeklyTarget } from "@/lib/usage/pacing/target/weekly-target";
 

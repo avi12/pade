@@ -6,8 +6,8 @@
   import { usageAccountKey } from "@/lib/stores/usage/presence.svelte";
   import Segmented from "@/lib/ui/controls/Segmented.svelte";
   import PacedSubagents from "@/lib/usage/pacing/badge/PacedSubagents.svelte";
-  import { isPacingOn, spokenTime } from "@/lib/usage/pacing/engine/pacing-policy";
-  import { reportedPacedKinds, windowName } from "@/lib/usage/pacing/engine/paced-windows";
+  import { isPacingOn, spokenTime } from "@/lib/usage/pacing/engine/steps/pacing-policy";
+  import { reportedPacedKinds, windowName } from "@/lib/usage/pacing/engine/rate/paced-windows";
   import GoogleCalendarField from "@/lib/usage/pacing/settings/GoogleCalendarField.svelte";
   import PacingForecast from "@/lib/usage/pacing/settings/PacingForecast.svelte";
   import PresencePlanningField from "@/lib/usage/pacing/settings/PresencePlanningField.svelte";
@@ -17,7 +17,7 @@
 
   // Usage pacing in the usage panel: one switch, and a live line per limit the
   // agent's plan has - how much is spent, when it runs out at this pace, and
-  // what pacing is doing about it (lib/usage/pacing/engine/pacing-policy).
+  // what pacing is doing about it (lib/usage/pacing/engine/steps/pacing-policy).
   const { agent }: {
     /** The active agent, whose account the live lines read. */
     agent: string;

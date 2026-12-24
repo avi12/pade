@@ -1,7 +1,7 @@
 // The account-round fixture: session and window reports planned into rounds.
 
-import { planRound } from "@/lib/usage/pacing/engine/account-round";
-import type { SubagentSteps, WindowReport } from "@/lib/usage/pacing/engine/account-round-messages";
+import { planRound } from "@/lib/usage/pacing/engine/round/account-round";
+import type { SubagentSteps, WindowReport } from "@/lib/usage/pacing/engine/round/account-round-messages";
 
 import { between, NOW, pick, random } from "./fixture-primitives";
 import { gate, WRAP_UP } from "./subagent-steps-fixture";

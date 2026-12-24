@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { CreditsState, UsageWindowKind } from "@/lib/types/usage";
-import { continuedOvershoot, isNothingLeft, remainderKeep } from "@/lib/usage/pacing/engine/continued-charge";
-import { assessPace } from "@/lib/usage/pacing/engine/usage-pace";
+import { assessPace } from "@/lib/usage/pacing/engine/rate/usage-pace";
+import { continuedOvershoot, isNothingLeft, remainderKeep } from "@/lib/usage/pacing/engine/round/continued-charge";
 
 const NOW = Date.UTC(2026, 10, 7, 12);
 const HOUR_MS = 60 * 60_000;

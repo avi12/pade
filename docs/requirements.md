@@ -320,7 +320,7 @@ writes.
   below which pacing looks away. Each paced window (the 5-hour **session** and
   the **weekly** one) answers one question, from the first percent on: what
   share of its current spend can the account keep
-  (`lib/usage/pacing/engine/usage-pace.ts`)? The **affordable pace** is what is
+  (`lib/usage/pacing/engine/rate/usage-pace.ts`)? The **affordable pace** is what is
   left over the time left until the reset - of the whole session window, but
   of the weekly one only up to the user's **weekly usage target**, keeping the
   rest as headroom (its even spend climbs to the target by the reset). The
@@ -352,7 +352,7 @@ writes.
   Usage credits don't turn pacing off - going over costs real money.
   An account's burn is shared by every session on it and their subagents, and
   the slowdown is spread as an **equal share each**
-  (`lib/usage/pacing/engine/water-level.ts`). A session's load is its own plus
+  (`lib/usage/pacing/engine/round/water-level.ts`). A session's load is its own plus
   all its subagents'. The account may spend keep share × the sum of the loads,
   and every session may spend up to the same level: the one at which the loads,
   each capped at it, add up to that (loads 60, 30 and 10 with 60 to spend give a
@@ -369,7 +369,7 @@ writes.
   session's new subagents spawn on its paced model (the spawn cap below). A
   Claude session's share is **measured** from its own transcripts (the tokens it and its
   subagents spent in the last 20 minutes, priced by list-price ratio,
-  `lib/usage/pacing/engine/token-price.ts`), any other agent's is estimated from its
+  `lib/usage/pacing/engine/steps/token-price.ts`), any other agent's is estimated from its
   model, effort, time spent working and subagents.
   **One decision per account, across every window**: every live session in
   every PADE window counts, the background ones and other projects' alike.
@@ -389,7 +389,7 @@ writes.
   budget, the limit is not close, so it carries on itself without subagents
   rather than stop and wait). As room comes back on every
   session of the account, each hold halves until it lifts
-  (`lib/usage/pacing/engine/subagent-steps.ts`, `account-round.ts`). A session pacing
+  (`lib/usage/pacing/engine/steps/subagent-steps.ts`, `account-round.ts`). A session pacing
   is **stopping** (stop or rest, until it has stopped) has every tool call -
   its own and every subagent's - refused except the ones that stop work, so the
   stop lands mid-turn. A **rest or stop** pauses, never kills, for an agent
@@ -583,7 +583,7 @@ writes.
   goes on once its keep share is back to 1), and everything reverts as the window
   resets; a choice the user makes in between is theirs to keep.
   **Around a reset the pace decides, never a fixed number of minutes**
-  (`lib/usage/pacing/engine/week-reset.ts`). What is left of a window is read
+  (`lib/usage/pacing/engine/rate/week-reset.ts`). What is left of a window is read
   allowing half a percent, since readings are whole percents. When the measured
   pace, held to the reset, fits in it, a window paces no one: nothing is
   stopped, rested, stepped, held or kept from spawning, and a session it paused

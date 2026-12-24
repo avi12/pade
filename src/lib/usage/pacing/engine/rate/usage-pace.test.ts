@@ -9,11 +9,16 @@ import {
   pastTargetRate,
   projectedRate,
   withDailyReading
-} from "@/lib/usage/pacing/engine/burn-rate";
-import type { UsageSample } from "@/lib/usage/pacing/engine/burn-rate";
-import { lastPacedReset, reportedPacedKinds } from "@/lib/usage/pacing/engine/paced-windows";
-import { assessPace, hasRoomToSpare, isForecastOverPace, paceForecasts } from "@/lib/usage/pacing/engine/usage-pace";
-import { isOutOfRoom, slowRestUntil, workRhythm } from "@/lib/usage/pacing/engine/work-rhythm";
+} from "@/lib/usage/pacing/engine/rate/burn-rate";
+import type { UsageSample } from "@/lib/usage/pacing/engine/rate/burn-rate";
+import { lastPacedReset, reportedPacedKinds } from "@/lib/usage/pacing/engine/rate/paced-windows";
+import {
+  assessPace,
+  hasRoomToSpare,
+  isForecastOverPace,
+  paceForecasts
+} from "@/lib/usage/pacing/engine/rate/usage-pace";
+import { isOutOfRoom, slowRestUntil, workRhythm } from "@/lib/usage/pacing/engine/steps/work-rhythm";
 
 const NOW = new Date(2026, 9, 15, 12, 0, 0, 0).getTime();
 const MINUTE_MS = 60_000;

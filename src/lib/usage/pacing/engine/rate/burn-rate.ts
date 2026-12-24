@@ -5,7 +5,7 @@
 import { PACED_WINDOW_MS, PacedWindowKind } from "@/lib/types/pacing";
 import type { UsageWindow } from "@/lib/types/usage";
 import { usageResetTime } from "@/lib/usage/groups/reset-time";
-import { isSameReset, UTILIZATION_STEP } from "@/lib/usage/pacing/engine/week-reset";
+import { isSameReset, UTILIZATION_STEP } from "@/lib/usage/pacing/engine/rate/week-reset";
 import { DEFAULT_WEEKLY_TARGET_PERCENTAGE } from "@/lib/usage/pacing/target/weekly-target";
 
 /** Two readings further apart than this span idle time, not burn - skipped. */
@@ -196,7 +196,7 @@ export function projectedRate({
 }: {
   measured: number | null;
   ratePerLoad: number | null;
-  /** The account's working load now (lib/usage/pacing/engine/load-shedding). */
+  /** The account's working load now (lib/usage/pacing/engine/round/load-shedding). */
   load: number;
 }) {
   const forecast = ratePerLoad === null ? null : ratePerLoad * load;

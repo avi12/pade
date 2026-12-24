@@ -4,8 +4,8 @@ import { AbsenceSource } from "@/lib/types/absence";
 import type { Absence } from "@/lib/types/absence";
 import { CreditsState, UsageWindowKind } from "@/lib/types/usage";
 import type { UsageWindow } from "@/lib/types/usage";
-import { ABSENT_RATE_SHARE, absentTime, confidenceAt, paceShare } from "@/lib/usage/pacing/engine/absence-plan";
-import { assessPace } from "@/lib/usage/pacing/engine/usage-pace";
+import { ABSENT_RATE_SHARE, absentTime, confidenceAt, paceShare } from "@/lib/usage/pacing/engine/rate/absence-plan";
+import { assessPace } from "@/lib/usage/pacing/engine/rate/usage-pace";
 
 // A week of endless work, paced step by step. The user is at the computer
 // office hours every day; each case differs in what is known about that.

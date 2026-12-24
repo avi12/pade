@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { burnRate, RATE_HISTORY_MS, withBurnReading } from "@/lib/usage/pacing/engine/burn-rate";
-import type { UsageSample } from "@/lib/usage/pacing/engine/burn-rate";
+import { burnRate, RATE_HISTORY_MS, withBurnReading } from "@/lib/usage/pacing/engine/rate/burn-rate";
+import type { UsageSample } from "@/lib/usage/pacing/engine/rate/burn-rate";
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;

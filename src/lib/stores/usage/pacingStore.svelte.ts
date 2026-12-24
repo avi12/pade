@@ -12,10 +12,10 @@ import { forgetEndedSubagents } from "@/lib/stores/usage/pacingInterrupt.svelte"
 import { forgetLoads, noteRestEnded } from "@/lib/stores/usage/pacingLoads.svelte";
 import type { PacedWindowKind } from "@/lib/types/pacing";
 import type { AccountUsage, UsageWindow } from "@/lib/types/usage";
-import { burnRate, withBurnReading, withDailyReading } from "@/lib/usage/pacing/engine/burn-rate";
-import type { UsageSample } from "@/lib/usage/pacing/engine/burn-rate";
-import type { PaceForecast } from "@/lib/usage/pacing/engine/usage-pace";
-import { samplesOfWeek } from "@/lib/usage/pacing/engine/week-reset";
+import { burnRate, withBurnReading, withDailyReading } from "@/lib/usage/pacing/engine/rate/burn-rate";
+import type { UsageSample } from "@/lib/usage/pacing/engine/rate/burn-rate";
+import type { PaceForecast } from "@/lib/usage/pacing/engine/rate/usage-pace";
+import { samplesOfWeek } from "@/lib/usage/pacing/engine/rate/week-reset";
 import { PacedSessions } from "@/lib/usage/pacing/session-control/pace-state";
 import type { PaceState } from "@/lib/usage/pacing/session-control/pace-state";
 import { PacePhase } from "@/lib/usage/pacing/shadow-report/pacing-report";

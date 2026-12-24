@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { CreditsState, UsageWindowKind } from "@/lib/types/usage";
+import { paceForecasts } from "@/lib/usage/pacing/engine/rate/usage-pace";
+import type { PaceForecast } from "@/lib/usage/pacing/engine/rate/usage-pace";
 import {
   isPacingOn,
   pacingFacts,
@@ -9,9 +11,7 @@ import {
   pacingResume,
   pacingWhen,
   spokenTime
-} from "@/lib/usage/pacing/engine/pacing-policy";
-import { paceForecasts } from "@/lib/usage/pacing/engine/usage-pace";
-import type { PaceForecast } from "@/lib/usage/pacing/engine/usage-pace";
+} from "@/lib/usage/pacing/engine/steps/pacing-policy";
 
 const NOW = new Date(2026, 9, 15, 12, 0, 0, 0).getTime();
 const MINUTE_MS = 60_000;

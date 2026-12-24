@@ -2,8 +2,8 @@
 // is slowed - steadily, a little at a time, so it never sits locked out for hours
 // at the end of the window. The formula - the share of its spend each window
 // lets the account keep, with a burst allowance that usage deltas drain - is
-// lib/usage/pacing/engine/usage-pace; the one switch and the built-in way of
-// pacing are lib/usage/pacing/engine/pacing-policy. This module measures each
+// lib/usage/pacing/engine/rate/usage-pace; the one switch and the built-in way of
+// pacing are lib/usage/pacing/engine/steps/pacing-policy. This module measures each
 // account's burn rate from its readings while its agents work, projects it onto
 // what the sessions run now, and climbs the steps one at a time while an agent
 // stays too fast, each agent against its own account:
@@ -28,7 +28,7 @@
 //
 // Every step undoes itself as room comes back, and all of it reverts as the
 // window resets. A window whose pace lasts to its reset, close to it, holds no one
-// (lib/usage/pacing/engine/week-reset). The user can override any agent from its tab badge
+// (lib/usage/pacing/engine/rate/week-reset). The user can override any agent from its tab badge
 // (`easePacing`, `skipPacing`, `resumePacing`): ease one step, leave it alone for
 // the rest of its window, or resume a stopped one now. A prompt sent to a held
 // agent - the user's Enter, or a PADE handoff request - wins the same way
@@ -122,35 +122,35 @@ import { SessionStatus } from "@/lib/types/agent";
 import type { AgentSession } from "@/lib/types/agent";
 import { PacedWindowKind, PacingStep } from "@/lib/types/pacing";
 import type { AccountUsage, UsageWindow } from "@/lib/types/usage";
-import { confidenceAt } from "@/lib/usage/pacing/engine/absence-plan";
-import type { RoundPlan } from "@/lib/usage/pacing/engine/account-round-messages";
+import { confidenceAt } from "@/lib/usage/pacing/engine/rate/absence-plan";
 import {
   dailyRate,
   MINIMUM_RATE_SPAN_MS,
   pastTargetRate,
   projectedRate,
   RATE_HISTORY_MS
-} from "@/lib/usage/pacing/engine/burn-rate";
-import type { RateOf, UsageSample } from "@/lib/usage/pacing/engine/burn-rate";
-import { continuedOvershoot, isNothingLeft } from "@/lib/usage/pacing/engine/continued-charge";
+} from "@/lib/usage/pacing/engine/rate/burn-rate";
+import type { RateOf, UsageSample } from "@/lib/usage/pacing/engine/rate/burn-rate";
+import { lastPacedReset } from "@/lib/usage/pacing/engine/rate/paced-windows";
+import { assessPace, hasRoomToSpare, paceForecasts } from "@/lib/usage/pacing/engine/rate/usage-pace";
+import { fitsToReset, isSinceWeekStarted, samplesOfWeek } from "@/lib/usage/pacing/engine/rate/week-reset";
+import type { RoundPlan } from "@/lib/usage/pacing/engine/round/account-round-messages";
+import { continuedOvershoot, isNothingLeft } from "@/lib/usage/pacing/engine/round/continued-charge";
 import {
   costWeight,
   isBetweenRests,
   lightestToRestore,
   savesLoad,
   shedFraction
-} from "@/lib/usage/pacing/engine/load-shedding";
-import { lastPacedReset } from "@/lib/usage/pacing/engine/paced-windows";
-import { MILLISECONDS_PER_MINUTE, PACING_STEP_ORDER, spokenTime } from "@/lib/usage/pacing/engine/pacing-policy";
-import { assessPace, hasRoomToSpare, paceForecasts } from "@/lib/usage/pacing/engine/usage-pace";
-import { fitsToReset, isSinceWeekStarted, samplesOfWeek } from "@/lib/usage/pacing/engine/week-reset";
+} from "@/lib/usage/pacing/engine/round/load-shedding";
+import { MILLISECONDS_PER_MINUTE, PACING_STEP_ORDER, spokenTime } from "@/lib/usage/pacing/engine/steps/pacing-policy";
 import {
   isOutOfRoom,
   isShortOfStretch,
   shouldRest,
   slowRestUntil,
   withBreakCapped
-} from "@/lib/usage/pacing/engine/work-rhythm";
+} from "@/lib/usage/pacing/engine/steps/work-rhythm";
 import { totalDemand } from "@/lib/usage/pacing/session-control/demand";
 import { isForetoldAway } from "@/lib/usage/pacing/session-control/pace-state";
 import type { PaceState } from "@/lib/usage/pacing/session-control/pace-state";

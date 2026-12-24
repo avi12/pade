@@ -10,7 +10,7 @@ import {
   MINIMUM_HOLD_SECONDS,
   NO_SPAWN_SHED,
   subagentStepFor
-} from "@/lib/usage/pacing/engine/subagent-steps";
+} from "@/lib/usage/pacing/engine/steps/subagent-steps";
 
 const WRAP_UP = {
   step: SubagentStepKind.enum.wrapUp

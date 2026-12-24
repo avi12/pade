@@ -8,8 +8,8 @@
   import type { pacingStatus } from "@/lib/stores/usage/pacingStatus.svelte";
   import PacedSession from "@/lib/usage/pacing/badge/PacedSession.svelte";
   import PacingActions from "@/lib/usage/pacing/badge/PacingActions.svelte";
-  import { PACING_STEP_TEXT, pacingFacts, pacingWhen, spokenTime } from "@/lib/usage/pacing/engine/pacing-policy";
-  import type { pacingResume } from "@/lib/usage/pacing/engine/pacing-policy";
+  import { PACING_STEP_TEXT, pacingFacts, pacingWhen, spokenTime } from "@/lib/usage/pacing/engine/steps/pacing-policy";
+  import type { pacingResume } from "@/lib/usage/pacing/engine/steps/pacing-policy";
 
   const { sessionId, status, resume }: {
     sessionId: string;

@@ -3,7 +3,7 @@
 // paused session never reads as one that finished and waits on you.
 
 import { pacingStatus } from "@/lib/stores/usage/pacingStatus.svelte";
-import { spokenTime } from "@/lib/usage/pacing/engine/pacing-policy";
+import { spokenTime } from "@/lib/usage/pacing/engine/steps/pacing-policy";
 
 const PAUSED_NOTE = "Paused by usage pacing";
 const HELD_NOTE = "Held by usage pacing, using nothing";

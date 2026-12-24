@@ -8,7 +8,7 @@
 // scaled up by what its hold saves, never past what it was seen to spend before.
 // With too little unrested time to say, the last demand stands.
 
-import { holdSaving } from "@/lib/usage/pacing/engine/subagent-steps";
+import { holdSaving } from "@/lib/usage/pacing/engine/steps/subagent-steps";
 import { MEASURED_BURN_WINDOW_MS } from "@/lib/usage/pacing/session-control/measured-burn";
 import type { MeasuredBurn } from "@/lib/usage/pacing/session-control/measured-burn";
 

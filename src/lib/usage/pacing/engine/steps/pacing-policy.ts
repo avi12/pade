@@ -14,9 +14,9 @@ import { PacingStep } from "@/lib/types/pacing";
 import type { Prefs } from "@/lib/types/settings";
 import type { UsageWindowKind } from "@/lib/types/usage";
 import { resetCountdown } from "@/lib/usage/groups/reset-time";
-import { windowName } from "@/lib/usage/pacing/engine/paced-windows";
-import { isForecastOverPace } from "@/lib/usage/pacing/engine/usage-pace";
-import type { PaceForecast } from "@/lib/usage/pacing/engine/usage-pace";
+import { windowName } from "@/lib/usage/pacing/engine/rate/paced-windows";
+import { isForecastOverPace } from "@/lib/usage/pacing/engine/rate/usage-pace";
+import type { PaceForecast } from "@/lib/usage/pacing/engine/rate/usage-pace";
 import { DEFAULT_WEEKLY_TARGET_PERCENTAGE } from "@/lib/usage/pacing/target/weekly-target";
 import { formatCount, formatPercent } from "@/lib/util/format";
 

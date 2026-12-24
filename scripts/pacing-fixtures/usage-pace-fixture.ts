@@ -4,17 +4,17 @@
 import { PacedWindowKind } from "@/lib/types/pacing";
 import { UsageWindowKind } from "@/lib/types/usage";
 import type { AccountUsage, UsageWindow } from "@/lib/types/usage";
+import { burnRate, projectedRate } from "@/lib/usage/pacing/engine/rate/burn-rate";
+import type { UsageSample } from "@/lib/usage/pacing/engine/rate/burn-rate";
 import {
   assessPace,
-  burnRate,
   hasRoomToSpare,
   isForecastOverPace,
-  paceForecasts,
-  projectedRate
-} from "@/lib/usage/pacing/engine/usage-pace";
-import type { PaceForecast, UsageSample } from "@/lib/usage/pacing/engine/usage-pace";
-import { fitsToReset } from "@/lib/usage/pacing/engine/week-reset";
-import { isOutOfRoom, isShortOfStretch, slowRestUntil, workRhythm } from "@/lib/usage/pacing/engine/work-rhythm";
+  paceForecasts
+} from "@/lib/usage/pacing/engine/rate/usage-pace";
+import type { PaceForecast } from "@/lib/usage/pacing/engine/rate/usage-pace";
+import { fitsToReset } from "@/lib/usage/pacing/engine/rate/week-reset";
+import { isOutOfRoom, isShortOfStretch, slowRestUntil, workRhythm } from "@/lib/usage/pacing/engine/steps/work-rhythm";
 
 import { between, DAY, HOUR, MINUTE, NOW, perHour, pick, random } from "./fixture-primitives";
 
