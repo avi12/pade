@@ -167,7 +167,7 @@ async function startListeners() {
             continue;
           }
 
-          void attachWhenRunning({
+          attachWhenRunning({
             sessionId: data.id,
             task,
             project: snapshot.project

@@ -120,6 +120,6 @@ export async function refreshMemberBranches() {
 $effect.root(() => {
   $effect(() => {
     const projectRoot = frontProject();
-    void untrack(() => loadWorkspaceMembers(projectRoot));
+    untrack(() => loadWorkspaceMembers(projectRoot));
   });
 });

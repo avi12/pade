@@ -318,7 +318,7 @@ export function setNaming({
   });
 
   if (sessionStatus(id) === SessionStatus.enum.working) {
-    void generate({ id });
+    generate({ id });
   }
 }
 
@@ -452,7 +452,7 @@ function reconcileNaming({ id, status }: { id: string; status: SessionStatus }) 
   });
 
   if (hasBeenWorking && !isWorking) {
-    void generate({ id });
+    generate({ id });
   }
 
   controller.lastStatus = status;

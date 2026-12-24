@@ -116,7 +116,7 @@ export function createTaskCatalog(dependencies: TaskCatalogDependencies = defaul
             path
           });
         if (isListedManifest) {
-          void refreshAfterManifestChange();
+          refreshAfterManifestChange();
         }
       });
       snapshot = {
@@ -161,6 +161,6 @@ export const taskCatalog = createTaskCatalog();
 $effect.root(() => {
   $effect(() => {
     const project = frontProject();
-    void untrack(() => taskCatalog.refresh(project));
+    untrack(() => taskCatalog.refresh(project));
   });
 });

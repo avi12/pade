@@ -80,8 +80,14 @@ export function createAgentRetheme(host: AgentRethemeHost) {
     awaitingRetheme.delete(id);
 
     const isStillOpen = host.sessions().some(session => session.id === id);
-    if (isStillOpen) {
+    if (!isStillOpen) {
+      return;
+    }
+
+    try {
       await restartMismatchedAgents();
+    } catch (error) {
+      console.warn("pade: re-theming an idle agent failed, it keeps its old scheme", error);
     }
   }
 
@@ -94,7 +100,7 @@ export function createAgentRetheme(host: AgentRethemeHost) {
   async function restartMismatchedAgents() {
     const mismatched = host.sessions().filter(isPaintedInStaleScheme);
     for (const session of mismatched.filter(each => !isSessionIdle(each.id))) {
-      void rethemeWhenIdle(session.id);
+      rethemeWhenIdle(session.id);
     }
 
     const targets = mismatched.filter(session => isSessionIdle(session.id));
@@ -128,8 +134,12 @@ export function createAgentRetheme(host: AgentRethemeHost) {
   // be respawned. Publishing first means an agent that IS restarted also
   // launches into the new scheme.
   async function followScheme(scheme: Scheme) {
-    await sendMessage(Command.AGENT_THEME_PUBLISH, { scheme });
-    await restartMismatchedAgents();
+    try {
+      await sendMessage(Command.AGENT_THEME_PUBLISH, { scheme });
+      await restartMismatchedAgents();
+    } catch (error) {
+      console.warn("pade: following the terminal scheme failed, agents keep their old one", error);
+    }
   }
 
   return {
@@ -152,7 +162,7 @@ export function createAgentRetheme(host: AgentRethemeHost) {
       }
 
       lastFollowedScheme = scheme;
-      void followScheme(scheme);
+      followScheme(scheme);
     }
   };
 }

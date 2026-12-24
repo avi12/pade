@@ -96,7 +96,7 @@ async function listenForChanges() {
 
 function ensureListening() {
   if (!isListening) {
-    void listenForChanges();
+    listenForChanges();
   }
 }
 

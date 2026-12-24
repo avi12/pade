@@ -218,7 +218,7 @@ export function createUsageAdapter(host: AdaptHost) {
         id: session.id,
         choice: null
       });
-      void capSubagents({
+      capSubagents({
         session,
         model: null
       });

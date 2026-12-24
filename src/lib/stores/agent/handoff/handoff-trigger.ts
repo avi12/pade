@@ -36,7 +36,7 @@ export function scanForHandoffs(context: HandoffContext) {
     const isHandOff = verdict === ScanVerdict.HAND_OFF || verdict === ScanVerdict.HAND_OFF_MID_TURN;
     if (isHandOff) {
       state.markHandingOff(session.id);
-      void context.runHandoff({
+      context.runHandoff({
         session,
         reason: HandoffReason.CONTEXT_LIMIT,
         isMidTurn: verdict === ScanVerdict.HAND_OFF_MID_TURN
@@ -58,7 +58,7 @@ export function forceHandoff({ context, session }: { context: HandoffContext; se
   }
 
   context.state.markHandingOff(session.id);
-  void context.runHandoff({
+  context.runHandoff({
     session,
     reason: HandoffReason.CONTEXT_LIMIT
   });
