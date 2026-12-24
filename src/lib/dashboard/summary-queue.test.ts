@@ -2,9 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { createSummaryQueue, isPageInFront, isSummaryDue } from "@/lib/dashboard/summary-queue";
 import type { SessionSummary } from "@/lib/dashboard/summary-queue";
-import { SummaryReplyKind } from "@/lib/ipc/domains/agent";
-import type { SummaryReply } from "@/lib/ipc/domains/agent";
-import { SessionStatus } from "@/lib/types/agent";
+import { SessionStatus, SummaryReplyKind } from "@/lib/types/agent";
+import type { SummaryReply } from "@/lib/types/agent";
 
 const NOW = 10_000_000;
 const MINUTE_MS = 60_000;

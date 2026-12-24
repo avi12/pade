@@ -24,9 +24,10 @@ These are non-negotiable for all work in this repo.
      backend calls funnel through `lib/ipc` - `sendMessage(Command.x, data)` /
      `onMessage(EventType.x, ({ data }) => …)` from `@/lib/ipc/messaging`, shaped
      like `@webext-core/messaging`. UI never talks to Tauri directly. A new Rust
-     command or event gets its `Command` / `EventType` member, its protocol-map
-     entry and its zod schema in the `lib/ipc/domains/<domain>.ts` that owns it (the
-     drift-guard test fails until it does);
+     command or event gets its `Command` / `EventType` member and its
+     protocol-map entry in the `lib/ipc/domains/<domain>.ts` that owns it (the
+     drift-guard test fails until it does), while its payload's zod schema lives
+     in `lib/types/<domain>.ts` and the domain file only references it;
      a helper on top of `sendMessage` exists only when it adds behaviour (e.g.
      `sendSettingsMessage`), never as a pass-through wrapper.
    - No file over ~500 lines of non-test code: split by concern into a semantic

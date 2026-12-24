@@ -184,3 +184,54 @@ export const RunningModelChanged = z.object({
 });
 
 export type RunningModelChanged = z.infer<typeof RunningModelChanged>;
+
+export const SessionNameKind = z.enum(["named", "allowanceSpent", "unusable"]);
+
+/** What asking for a session's name came to: the name, Copilot's free chats
+ *  being used up, or a chat spent on a reply no name can be made of. */
+export const SessionName = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal(SessionNameKind.enum.named),
+    name: z.string()
+  }),
+  z.object({ kind: z.literal(SessionNameKind.enum.allowanceSpent) }),
+  z.object({ kind: z.literal(SessionNameKind.enum.unusable) })
+]);
+
+export type SessionName = z.infer<typeof SessionName>;
+
+export const SummaryReplyKind = z.enum(["written", "nothing", "deferred"]);
+
+/** What asking for a session's summary came to: the summary, nothing to say,
+ *  or not looked at (no watched dashboard, or another summary being written). */
+export const SummaryReply = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal(SummaryReplyKind.enum.written),
+    text: z.string()
+  }),
+  z.object({ kind: z.literal(SummaryReplyKind.enum.nothing) }),
+  z.object({ kind: z.literal(SummaryReplyKind.enum.deferred) })
+]);
+
+export type SummaryReply = z.infer<typeof SummaryReply>;
+
+/** Copilot's free chats being waited out; `returnsAt` (epoch ms) only when
+ *  Copilot itself said when they come back. */
+export const NamingPause = z.object({ returnsAt: z.number().nullable() });
+
+export type NamingPause = z.infer<typeof NamingPause>;
+
+export const UserPrompt = z.object({
+  askedAt: z.string(),
+  text: z.string()
+});
+
+export type UserPrompt = z.infer<typeof UserPrompt>;
+
+/** What a session's `/buddy` pet says, null once its bubble is gone. */
+export const BuddySpeech = z.object({
+  conversationId: z.string(),
+  line: z.string().nullable()
+});
+
+export type BuddySpeech = z.infer<typeof BuddySpeech>;

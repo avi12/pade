@@ -1,14 +1,19 @@
 import { NO_REPLY } from "@/lib/ipc/domains/no-reply";
 import {
   Agent,
+  BuddySpeech,
   ClaudeKeybindings,
   McpChange,
   ModelOption,
+  NamingPause,
   RunningModel,
   RunningModelChanged,
   SessionContext,
+  SessionName,
   SessionTokenUsage,
-  SwitchOutcome
+  SummaryReply,
+  SwitchOutcome,
+  UserPrompt
 } from "@/lib/types/agent";
 import type { ModelChoice } from "@/lib/types/agent";
 import { ChatStorage, RecordedConversation, RecordedConversationsChanged } from "@/lib/types/chat-storage";
@@ -17,56 +22,6 @@ import type { Scheme } from "@/lib/types/theme";
 import { ShadowSummary } from "@/lib/usage/pacing/shadow-report/pacing-report";
 import type { PacingReport } from "@/lib/usage/pacing/shadow-report/pacing-report";
 import { z } from "@/lib/zod";
-
-export const SessionNameKind = z.enum(["named", "allowanceSpent", "unusable"]);
-
-/** What asking for a session's name came to: the name, Copilot's free chats
- *  being used up, or a chat spent on a reply no name can be made of. */
-const SessionName = z.discriminatedUnion("kind", [
-  z.object({
-    kind: z.literal(SessionNameKind.enum.named),
-    name: z.string()
-  }),
-  z.object({ kind: z.literal(SessionNameKind.enum.allowanceSpent) }),
-  z.object({ kind: z.literal(SessionNameKind.enum.unusable) })
-]);
-
-type SessionName = z.infer<typeof SessionName>;
-
-export const SummaryReplyKind = z.enum(["written", "nothing", "deferred"]);
-
-/** What asking for a session's summary came to: the summary, nothing to say,
- *  or not looked at (no watched dashboard, or another summary being written). */
-const SummaryReply = z.discriminatedUnion("kind", [
-  z.object({
-    kind: z.literal(SummaryReplyKind.enum.written),
-    text: z.string()
-  }),
-  z.object({ kind: z.literal(SummaryReplyKind.enum.nothing) }),
-  z.object({ kind: z.literal(SummaryReplyKind.enum.deferred) })
-]);
-
-export type SummaryReply = z.infer<typeof SummaryReply>;
-
-/** Copilot's free chats being waited out; `returnsAt` (epoch ms) only when
- *  Copilot itself said when they come back. */
-const NamingPause = z.object({ returnsAt: z.number().nullable() });
-
-export type NamingPause = z.infer<typeof NamingPause>;
-
-const UserPrompt = z.object({
-  askedAt: z.string(),
-  text: z.string()
-});
-
-export type UserPrompt = z.infer<typeof UserPrompt>;
-
-/** What a session's `/buddy` pet says, null once its bubble is gone. */
-const BuddySpeech = z.object({
-  conversationId: z.string(),
-  line: z.string().nullable()
-});
-type BuddySpeech = z.infer<typeof BuddySpeech>;
 
 export const AGENT_COMMANDS = {
   AGENTS_DETECT: "agents_detect",

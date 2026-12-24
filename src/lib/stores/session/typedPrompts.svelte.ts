@@ -4,7 +4,7 @@
 
 import { SvelteDate, SvelteMap } from "svelte/reactivity";
 
-import type { UserPrompt } from "@/lib/ipc/domains/agent";
+import type { UserPrompt } from "@/lib/types/agent";
 import { registerSessionState, SessionStateKey } from "@/lib/session/lifecycle/session-scope";
 import { nextDraftText } from "@/lib/terminal/input/composer-draft";
 

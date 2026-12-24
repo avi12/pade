@@ -13,7 +13,6 @@
 
 import { SvelteMap } from "svelte/reactivity";
 
-import { type NamingPause, SessionNameKind } from "@/lib/ipc/domains/agent";
 import { Command, sendMessage } from "@/lib/ipc/messaging";
 import { registerSessionState, SessionStateKey } from "@/lib/session/lifecycle/session-scope";
 import { judgeTopic, NameBasis } from "@/lib/session/naming/topic-change";
@@ -21,7 +20,7 @@ import { clearSessionLabel, sessionLabel, setSessionLabel } from "@/lib/stores/s
 import { sessionStatus } from "@/lib/stores/session/sessions.svelte";
 import { typedPrompts } from "@/lib/stores/session/typedPrompts.svelte";
 import { pacingPause } from "@/lib/stores/usage/pacingPause.svelte";
-import { SessionStatus } from "@/lib/types/agent";
+import { type NamingPause, SessionNameKind, SessionStatus } from "@/lib/types/agent";
 import { z } from "@/lib/zod";
 import { NonEmptyText } from "@/lib/zod-guard";
 

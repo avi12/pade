@@ -1,7 +1,7 @@
 // Whether a session is due a new name, decided from what the person asked since
 // the current one - locally, so finding out costs no Copilot chat.
 
-import type { UserPrompt } from "@/lib/ipc/domains/agent";
+import type { UserPrompt } from "@/lib/types/agent";
 import { isRelatedWord, subjectWords } from "@/lib/session/naming/subject-words";
 import { z } from "@/lib/zod";
 

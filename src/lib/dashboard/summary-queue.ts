@@ -3,9 +3,8 @@
 // back to the dashboard never starts a burst. Also the rules for when an agent
 // is due one and how often a watched dashboard pulses.
 
-import { SummaryReplyKind } from "@/lib/ipc/domains/agent";
-import type { SummaryReply } from "@/lib/ipc/domains/agent";
-import { SessionStatus } from "@/lib/types/agent";
+import { SessionStatus, SummaryReplyKind } from "@/lib/types/agent";
+import type { SummaryReply } from "@/lib/types/agent";
 
 /** How often a dashboard the user is in says so, and so how often one summary
  *  may be asked for in each window. Sampled rather than driven by focus events,
