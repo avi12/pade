@@ -5,7 +5,7 @@ import type { ILink, ILinkProvider } from "@xterm/xterm";
 
 import { cellText } from "@/lib/terminal/links/wrapped-url/row-content";
 import type { LinkBuffer, LinkTerminal } from "@/lib/terminal/links/wrapped-url/row-content";
-import { isUrl, URL_PATTERN } from "@/lib/terminal/links/wrapped-url/url-pattern";
+import { isUrl, URL_PATTERN } from "@/lib/util/url-pattern";
 import { computeLinks } from "@/lib/terminal/links/wrapped-url/wrapped-url-links";
 import type { RowSpan, WrappedLink } from "@/lib/terminal/links/wrapped-url/wrapped-url-links";
 import { z } from "@/lib/zod";

@@ -27,7 +27,7 @@ import type { ILink } from "@xterm/xterm";
 
 import { reachesRightEdge, rowContent, rowGlyphs } from "@/lib/terminal/links/wrapped-url/row-content";
 import type { CellPosition, LinkBuffer, LinkTerminal } from "@/lib/terminal/links/wrapped-url/row-content";
-import { findUrls, hasScheme, isBareToken, URL_PATTERN_GLOBAL } from "@/lib/terminal/links/wrapped-url/url-pattern";
+import { findUrls, hasScheme, isBareToken, URL_PATTERN_GLOBAL } from "@/lib/util/url-pattern";
 
 // Ceiling on how many characters we stitch across, matching the addon's own
 // guard so a runaway match can't scan the whole scrollback.
