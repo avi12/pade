@@ -23,6 +23,8 @@
 //     stamps the srcdoc with a restrictive CSP so, exactly like PowerToys, no
 //     script runs and no external image or font loads.
 
+import { URL_PATTERN_GLOBAL } from "@/lib/util/url-pattern";
+
 /** Escape the five characters that would otherwise be read as HTML markup, so a
  *  run of source text renders as literal text. Ampersand first, so the entity
  *  replacements it introduces aren't re-escaped. */
@@ -52,11 +54,12 @@ function safeUrl(url: string) {
   return escapeHtml(trimmed);
 }
 
-/** Turn a bare `http(s)://…` run into a link (PowerToys enables autolinking).
- *  Runs on already-escaped text, and its `[^\s<]+` stops at the first `<`, so it
- *  never reaches into an emphasis tag or an existing anchor. */
+/** Turn a bare `http(s)://…` run into a link (PowerToys enables autolinking),
+ *  matched by the app's one URL pattern so a preview links what the terminal
+ *  and a summary do. Runs on already-escaped text; the pattern stops at the
+ *  first `<`, so it never reaches into an emphasis tag or an existing anchor. */
 function linkify(escaped: string) {
-  return escaped.replaceAll(/(https?:\/\/[^\s<]+)/g, match => `<a href="${match}">${match}</a>`);
+  return escaped.replaceAll(URL_PATTERN_GLOBAL, match => `<a href="${match}">${match}</a>`);
 }
 
 /** Inline emphasis/strikethrough on a run of plain (link-free) text: escape it

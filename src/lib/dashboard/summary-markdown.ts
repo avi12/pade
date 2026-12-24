@@ -4,6 +4,8 @@
 // read off another window, so it can't inject markup, and a link is only ever
 // an http(s) address.
 
+import { URL_PATTERN } from "@/lib/util/url-pattern";
+
 export const InlineKind = {
   TEXT: "text",
   STRONG: "strong",
@@ -27,7 +29,7 @@ const INLINE_PATTERN = new RegExp(
   [
     "`(?<code>[^`]+)`",
     "\\[(?<label>[^\\]]+)\\]\\((?<target>https?://[^\\s)]+)\\)",
-    "(?<bare>https?://[^\\s)\\]]+)",
+    `(?<bare>${URL_PATTERN.source})`,
     "\\*\\*(?<strong>[^*]+)\\*\\*",
     "\\*(?<starred>[^*\\s][^*]*)\\*",
     "(?<![\\w])_(?<underscored>[^_\\s][^_]*)_(?![\\w])"
