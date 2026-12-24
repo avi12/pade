@@ -1,13 +1,13 @@
-// Per-agent usage grouping - the pure, DOM-free, rune-free core behind
-// `UsageMeter.svelte` (mirrors the `format.ts` / `tab-fit.ts` / `colors.ts`
-// pattern: plain functions + a colocated test).
+// Per-agent usage grouping: the pure, DOM-free core that turns the account
+// readings and the open sessions into the groups `UsageMeter.svelte` draws.
 //
-// Honesty doctrine (see the comment atop `src-tauri/src/usage.rs`): ADE never
-// fabricates a usage number. An agent whose vendor exposes real rate-limit
-// windows through a local token (Claude Code, Codex) gets real limits + plan;
-// an agent with no usable local usage signal surfaces as an `unknown` group with
-// no limits rather than an invented figure. Each agent resolves its own windows
-// through its per-agent account entry - no agent is special-cased here.
+// Honesty doctrine (see the comment atop `src-tauri/src/usage.rs`): PADE never
+// fabricates a usage number. An agent whose usage adapter returns real windows
+// (Claude, Codex, Copilot, Muse and the other agents `usage.rs` maps) gets real
+// limits and plan; an agent with no usable usage signal surfaces as an
+// `unknown` group with no limits rather than an invented figure. Each agent
+// resolves its own windows through its per-agent account entry - no agent is
+// special-cased here.
 
 import { agentIconName } from "@/lib/agent/agent-icon";
 import { EDITOR_AGENT_ID_PREFIX, SHELL_AGENT_ID } from "@/lib/types/agent";

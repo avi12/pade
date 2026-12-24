@@ -1,3 +1,6 @@
+// How a session's running model and effort read wherever the UI shows them:
+// the label, the tab badge word and the effort bars, from one reported model.
+
 import { effortBars, effortStep, effortTone, modelLabel, shortModelName } from "@/lib/model/model-label";
 
 /** What a session runs, as its agent last reported it (`sessionModel`). */

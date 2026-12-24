@@ -1,3 +1,6 @@
+// Builds each session's facts for the shadow report: the choice it runs, what a
+// step down by effort or by model would save, and its paused state on the wire.
+
 import { cheaperModelChoice, lowerEffortChoice } from "@/lib/model/model-cost";
 import type { ModelChoice, ModelOption } from "@/lib/types/agent";
 import { PacingStep } from "@/lib/types/pacing";

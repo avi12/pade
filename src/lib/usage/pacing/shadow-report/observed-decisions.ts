@@ -1,3 +1,6 @@
+// Records what the pacing loop decided during a scan, so the next shadow report
+// can hand those decisions to the backend engine for comparison.
+
 import { ObservedKind } from "@/lib/usage/pacing/shadow-report/pacing-report";
 import type { ObservedDecision } from "@/lib/usage/pacing/shadow-report/pacing-report";
 
