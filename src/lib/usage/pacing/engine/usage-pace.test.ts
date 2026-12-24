@@ -4,19 +4,15 @@ import { PacedWindowKind } from "@/lib/types/pacing";
 import { CreditsState, UsageWindowKind } from "@/lib/types/usage";
 import type { UsageWindow } from "@/lib/types/usage";
 import {
-  assessPace,
   burnRate,
   dailyRate,
-  hasRoomToSpare,
-  isForecastOverPace,
-  lastPacedReset,
-  paceForecasts,
   pastTargetRate,
   projectedRate,
-  reportedPacedKinds,
   withDailyReading
-} from "@/lib/usage/pacing/engine/usage-pace";
-import type { UsageSample } from "@/lib/usage/pacing/engine/usage-pace";
+} from "@/lib/usage/pacing/engine/burn-rate";
+import type { UsageSample } from "@/lib/usage/pacing/engine/burn-rate";
+import { lastPacedReset, reportedPacedKinds } from "@/lib/usage/pacing/engine/paced-windows";
+import { assessPace, hasRoomToSpare, isForecastOverPace, paceForecasts } from "@/lib/usage/pacing/engine/usage-pace";
 import { isOutOfRoom, slowRestUntil, workRhythm } from "@/lib/usage/pacing/engine/work-rhythm";
 
 const NOW = new Date(2026, 9, 15, 12, 0, 0, 0).getTime();

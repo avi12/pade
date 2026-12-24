@@ -7,7 +7,7 @@
   import Segmented from "@/lib/ui/controls/Segmented.svelte";
   import PacedSubagents from "@/lib/usage/pacing/badge/PacedSubagents.svelte";
   import { isPacingOn, spokenTime } from "@/lib/usage/pacing/engine/pacing-policy";
-  import { reportedPacedKinds, windowName } from "@/lib/usage/pacing/engine/usage-pace";
+  import { reportedPacedKinds, windowName } from "@/lib/usage/pacing/engine/paced-windows";
   import GoogleCalendarField from "@/lib/usage/pacing/settings/GoogleCalendarField.svelte";
   import PacingForecast from "@/lib/usage/pacing/settings/PacingForecast.svelte";
   import PresencePlanningField from "@/lib/usage/pacing/settings/PresencePlanningField.svelte";

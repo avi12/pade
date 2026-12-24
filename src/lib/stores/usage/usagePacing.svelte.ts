@@ -124,6 +124,14 @@ import { PacedWindowKind, PacingStep } from "@/lib/types/pacing";
 import type { AccountUsage, UsageWindow } from "@/lib/types/usage";
 import { confidenceAt } from "@/lib/usage/pacing/engine/absence-plan";
 import type { RoundPlan } from "@/lib/usage/pacing/engine/account-round-messages";
+import {
+  dailyRate,
+  MINIMUM_RATE_SPAN_MS,
+  pastTargetRate,
+  projectedRate,
+  RATE_HISTORY_MS
+} from "@/lib/usage/pacing/engine/burn-rate";
+import type { RateOf, UsageSample } from "@/lib/usage/pacing/engine/burn-rate";
 import { continuedOvershoot, isNothingLeft } from "@/lib/usage/pacing/engine/continued-charge";
 import {
   costWeight,
@@ -132,19 +140,9 @@ import {
   savesLoad,
   shedFraction
 } from "@/lib/usage/pacing/engine/load-shedding";
+import { lastPacedReset } from "@/lib/usage/pacing/engine/paced-windows";
 import { MILLISECONDS_PER_MINUTE, PACING_STEP_ORDER, spokenTime } from "@/lib/usage/pacing/engine/pacing-policy";
-import {
-  assessPace,
-  dailyRate,
-  hasRoomToSpare,
-  lastPacedReset,
-  MINIMUM_RATE_SPAN_MS,
-  paceForecasts,
-  pastTargetRate,
-  projectedRate,
-  RATE_HISTORY_MS
-} from "@/lib/usage/pacing/engine/usage-pace";
-import type { RateOf, UsageSample } from "@/lib/usage/pacing/engine/usage-pace";
+import { assessPace, hasRoomToSpare, paceForecasts } from "@/lib/usage/pacing/engine/usage-pace";
 import { fitsToReset, isSinceWeekStarted, samplesOfWeek } from "@/lib/usage/pacing/engine/week-reset";
 import {
   isOutOfRoom,

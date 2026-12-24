@@ -15,7 +15,7 @@
 import { PACED_WINDOW_MS, PacedWindowKind } from "@/lib/types/pacing";
 import type { UsageWindow } from "@/lib/types/usage";
 import { usageResetTime } from "@/lib/usage/groups/reset-time";
-import type { UsageSample } from "@/lib/usage/pacing/engine/usage-pace";
+import type { UsageSample } from "@/lib/usage/pacing/engine/burn-rate";
 import { DEFAULT_WEEKLY_TARGET_PERCENTAGE } from "@/lib/usage/pacing/target/weekly-target";
 
 const FULL_PERCENTAGE = 100;
@@ -93,7 +93,10 @@ export function isHeadroomReleased({ budget, rate, left }: { budget: number; rat
 /** Whether something noted at `at` is from `window`'s current run - always for a
  *  window other than the weekly one. */
 export function isSinceWeekStarted({ at, window }: { at: number; window: UsageWindow }) {
-  return window.kind !== PacedWindowKind.enum.weekly || !(at < usageResetTime(window.resetsAt) - PACED_WINDOW_MS[PacedWindowKind.enum.weekly]);
+  return (
+    window.kind !== PacedWindowKind.enum.weekly ||
+    !(at < usageResetTime(window.resetsAt) - PACED_WINDOW_MS[PacedWindowKind.enum.weekly])
+  );
 }
 
 /** The readings that speak for `window` now: a weekly one's own week only. */

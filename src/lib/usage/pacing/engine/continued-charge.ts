@@ -7,7 +7,7 @@
 import { PacedWindowKind } from "@/lib/types/pacing";
 import type { AccountUsage } from "@/lib/types/usage";
 import { usageResetTime } from "@/lib/usage/groups/reset-time";
-import type { RateOf } from "@/lib/usage/pacing/engine/usage-pace";
+import type { RateOf } from "@/lib/usage/pacing/engine/burn-rate";
 import { leftToSpend } from "@/lib/usage/pacing/engine/week-reset";
 
 /** The share of their own load the other sessions keep, when the account must
