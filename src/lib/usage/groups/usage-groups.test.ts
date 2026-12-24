@@ -5,7 +5,7 @@ import { CreditsState, NoReadingReason, UsageWindowKind } from "@/lib/types/usag
 import type { AccountUsage, UsageWindow } from "@/lib/types/usage";
 import { usageResetTime } from "@/lib/usage/groups/reset-time";
 import { buildGroups } from "@/lib/usage/groups/usage-groups";
-import type { Level } from "@/lib/usage/groups/usage-model";
+import { Severity } from "@/lib/ui/severity";
 import {
   buildKindLegend,
   findSpotlight,
@@ -90,7 +90,7 @@ function claudeSession(sessionId?: string) {
   });
 }
 
-function countAt({ slices, level }: { slices: SeveritySlice[]; level: Level }) {
+function countAt({ slices, level }: { slices: SeveritySlice[]; level: Severity }) {
   return slices.find(slice => slice.level === level)?.count ?? 0;
 }
 
@@ -333,7 +333,7 @@ describe("buildGroups", () => {
     expect(claude.shortName).toBe("Claude");
     expect(claude.limits.map(limit => limit.kindShort)).toEqual(["S", "W"]);
     expect(claude.limits.map(limit => limit.percentage)).toEqual([40, 80]);
-    expect(claude.limits.map(limit => limit.level)).toEqual(["normal", "warn"]);
+    expect(claude.limits.map(limit => limit.level)).toEqual([Severity.NORMAL, Severity.WARNING]);
   });
 
   it("shows a window still at 0% (an unused session), not only consumed ones", () => {
@@ -577,7 +577,7 @@ describe("reset countdowns", () => {
     });
     expect(claude.limits[0]).toMatchObject({
       percentage: 0,
-      level: "normal",
+      level: Severity.NORMAL,
       reset: ""
     });
   });
@@ -627,19 +627,19 @@ describe("panel view-model skips unknown agents", () => {
     expect(
       countAt({
         slices,
-        level: "crit"
+        level: Severity.CRITICAL
       })
     ).toBe(1);
     expect(
       countAt({
         slices,
-        level: "warn"
+        level: Severity.WARNING
       })
     ).toBe(0);
     expect(
       countAt({
         slices,
-        level: "normal"
+        level: Severity.NORMAL
       })
     ).toBe(0);
   });
@@ -707,13 +707,13 @@ describe("panel view-model skips unknown agents", () => {
       expect(
         countAt({
           slices,
-          level: "normal"
+          level: Severity.NORMAL
         })
       ).toBe(1);
       expect(
         countAt({
           slices,
-          level: "warn"
+          level: Severity.WARNING
         })
       ).toBe(0);
     });

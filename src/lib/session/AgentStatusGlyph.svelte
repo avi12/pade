@@ -5,12 +5,13 @@
   // a working agent breathes, a ready one gets a soft halo.
 
   import { agentIconName } from "@/lib/agent/agent-icon";
+  import { contextLevel } from "@/lib/agent/context-level";
   import Icon from "@/lib/Icon.svelte";
   import { contextTooltip } from "@/lib/session/tabs/context-tooltip";
   import { effective } from "@/lib/settings/prefs.svelte";
   import { contextPercentage, measuredContextPercentage } from "@/lib/stores/agent/context.svelte";
   import type { SessionStatus } from "@/lib/types/agent";
-  import { ContextLevel, contextLevel } from "@/lib/agent/context-level";
+  import { Severity } from "@/lib/ui/severity";
 
   const { agentId, sessionId, status, isAwaitingChoice = false }: {
     agentId: string;
@@ -50,9 +51,9 @@
 <span
   class="agent-glyph {status}"
   class:awaiting-choice={isAwaitingChoice}
-  class:critical={level === ContextLevel.CRITICAL}
+  class:critical={level === Severity.CRITICAL}
   class:unknown={percentage === null}
-  class:warning={level === ContextLevel.WARNING}
+  class:warning={level === Severity.WARNING}
   data-tooltip={hint}
 ><Icon name={agentIconName(agentId)} size={14} /></span>
 

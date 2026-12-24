@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { Level, type Limit } from "@/lib/usage/groups/usage-model";
+import { Severity } from "@/lib/ui/severity";
+import type { Limit } from "@/lib/usage/groups/usage-model";
 import {
   limitResetExpiry,
   limitResetKind,
@@ -83,7 +84,7 @@ function limit({ kind, kindShort }: { kind: Limit["kind"]; kindShort: string }) 
     resetAt: "",
     percentage: 0,
     reading: "",
-    level: Level.NORMAL,
+    level: Severity.NORMAL,
     kind,
     kindShort,
     balance: "",

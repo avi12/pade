@@ -3,7 +3,8 @@
 
 import { outranks, worstLimit, worstRanked } from "@/lib/usage/groups/limit-ranking";
 import type { RankedLimit } from "@/lib/usage/groups/limit-ranking";
-import { type AgentGroup, Level, type Limit } from "@/lib/usage/groups/usage-model";
+import { Severity } from "@/lib/ui/severity";
+import type { AgentGroup, Limit } from "@/lib/usage/groups/usage-model";
 
 // ── Panel view-model ────────────────────────────────────────────────────────
 // Worst-first severity buckets: how many agents sit at crit / near / healthy, by
@@ -11,24 +12,24 @@ import { type AgentGroup, Level, type Limit } from "@/lib/usage/groups/usage-mod
 // distribution bar (one source, DRY).
 const SEVERITY_ORDER = [
   {
-    level: Level.CRITICAL,
+    level: Severity.CRITICAL,
     label: "critical"
   },
   {
-    level: Level.WARNING,
+    level: Severity.WARNING,
     label: "near"
   },
   {
-    level: Level.NORMAL,
+    level: Severity.NORMAL,
     label: "healthy"
   }
 ] as const satisfies readonly {
-  level: Level;
+  level: Severity;
   label: string;
 }[];
 
 export interface SeveritySlice {
-  level: Level;
+  level: Severity;
   label: string;
   count: number;
 }

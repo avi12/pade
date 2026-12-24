@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { type AccountUsage, type NoReading, NoReadingReason, UsageWindowKind } from "@/lib/types/usage";
-import { type AgentGroup, Level, type Limit } from "@/lib/usage/groups/usage-model";
+import { Severity } from "@/lib/ui/severity";
+import type { AgentGroup, Limit } from "@/lib/usage/groups/usage-model";
 import { limitKey } from "@/lib/usage/groups/usage-spotlight";
 import {
   groupSeverityClass,
@@ -22,7 +23,7 @@ import {
   withLastGoodReadings
 } from "@/lib/usage/meter/usage-meter";
 
-function makeLimit({ label, level }: { label: string; level: Level }) {
+function makeLimit({ label, level }: { label: string; level: Severity }) {
   return {
     label,
     sub: "",
@@ -39,7 +40,7 @@ function makeLimit({ label, level }: { label: string; level: Level }) {
   } satisfies Limit;
 }
 
-function makeGroup({ id, levels, noReading = null }: { id: string; levels: Level[]; noReading?: NoReading | null }) {
+function makeGroup({ id, levels, noReading = null }: { id: string; levels: Severity[]; noReading?: NoReading | null }) {
   return {
     id,
     name: id,
@@ -73,9 +74,9 @@ function makeAccount(resets: (string | null)[]) {
 
 describe("severityClass", () => {
   it("paints warning and critical, and leaves normal and unknown bare", () => {
-    expect(severityClass(Level.WARNING)).toBe("warning");
-    expect(severityClass(Level.CRITICAL)).toBe("critical");
-    expect(severityClass(Level.NORMAL)).toBeUndefined();
+    expect(severityClass(Severity.WARNING)).toBe("warning");
+    expect(severityClass(Severity.CRITICAL)).toBe("critical");
+    expect(severityClass(Severity.NORMAL)).toBeUndefined();
     expect(severityClass(null)).toBeUndefined();
   });
 });
@@ -84,15 +85,15 @@ describe("trigger pills and overflow", () => {
   const groups = [
     makeGroup({
       id: "claude",
-      levels: [Level.NORMAL]
+      levels: [Severity.NORMAL]
     }),
     makeGroup({
       id: "codex",
-      levels: [Level.NORMAL]
+      levels: [Severity.NORMAL]
     }),
     makeGroup({
       id: "gemini",
-      levels: [Level.WARNING]
+      levels: [Severity.WARNING]
     }),
     makeGroup({
       id: "opencode",
@@ -111,7 +112,7 @@ describe("trigger pills and overflow", () => {
       groupSeverityClass(
         makeGroup({
           id: "codex",
-          levels: [Level.CRITICAL]
+          levels: [Severity.CRITICAL]
         })
       )
     ).toBe("critical");
@@ -126,16 +127,16 @@ describe("trigger pills and overflow", () => {
   });
 
   it("dots the overflow with the worst level any agent reaches", () => {
-    expect(overflowLevel(groups)).toBe(Level.WARNING);
+    expect(overflowLevel(groups)).toBe(Severity.WARNING);
     expect(
       overflowLevel([
         ...groups,
         makeGroup({
           id: "copilot",
-          levels: [Level.CRITICAL]
+          levels: [Severity.CRITICAL]
         })
       ])
-    ).toBe(Level.CRITICAL);
+    ).toBe(Severity.CRITICAL);
     expect(overflowLevel(groups.slice(0, 2))).toBeNull();
   });
 });
@@ -145,12 +146,12 @@ describe("measuredAgentCount", () => {
     expect(
       measuredAgentCount([
         {
-          level: Level.NORMAL,
+          level: Severity.NORMAL,
           label: "ok",
           count: 2
         },
         {
-          level: Level.CRITICAL,
+          level: Severity.CRITICAL,
           label: "critical",
           count: 1
         }
@@ -169,7 +170,7 @@ describe("usageAriaLabel", () => {
       usageAriaLabel([
         makeGroup({
           id: "claude",
-          levels: [Level.NORMAL]
+          levels: [Severity.NORMAL]
         })
       ])
     ).toBe("Usage - claude limit 0 50%");
@@ -180,7 +181,7 @@ describe("isJustReset", () => {
   it("matches a limit by its agent and label", () => {
     const limit = makeLimit({
       label: "Session",
-      level: Level.NORMAL
+      level: Severity.NORMAL
     });
     const justReset = new Set([
       limitKey({
@@ -312,7 +313,7 @@ describe("limitTooltip", () => {
     const weekly = {
       ...makeLimit({
         label: "Weekly",
-        level: Level.NORMAL
+        level: Severity.NORMAL
       }),
       reading: "21%",
       reset: "in 3d 4h"

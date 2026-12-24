@@ -17,7 +17,8 @@ import { CreditsState, UsageWindowKind } from "@/lib/types/usage";
 import type { AccountUsage, CreditBalance, NoReading, UsageWindow } from "@/lib/types/usage";
 import { worstLimit } from "@/lib/usage/groups/limit-ranking";
 import { hasResetPassed, resetCountdown, resetTimestamp } from "@/lib/usage/groups/reset-time";
-import { type AgentGroup, Level, type Limit } from "@/lib/usage/groups/usage-model";
+import { Severity } from "@/lib/ui/severity";
+import type { AgentGroup, Limit } from "@/lib/usage/groups/usage-model";
 import { formatPercent } from "@/lib/util/format";
 
 const WARNING_PERCENTAGE = 75;
@@ -50,10 +51,10 @@ const UNCAPPED_CREDITS_KEY = "extra_usage";
 
 function limitLevel(percentage: number) {
   if (percentage >= CRITICAL_PERCENTAGE) {
-    return Level.CRITICAL;
+    return Severity.CRITICAL;
   }
 
-  return percentage >= WARNING_PERCENTAGE ? Level.WARNING : Level.NORMAL;
+  return percentage >= WARNING_PERCENTAGE ? Severity.WARNING : Severity.NORMAL;
 }
 
 function clampPercentage(value: number) {

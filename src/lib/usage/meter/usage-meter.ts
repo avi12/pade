@@ -10,7 +10,8 @@ import {
 } from "@/lib/types/usage";
 import { worstLimit } from "@/lib/usage/groups/limit-ranking";
 import { usageResetTime } from "@/lib/usage/groups/reset-time";
-import { type AgentGroup, Level, type Limit } from "@/lib/usage/groups/usage-model";
+import { Severity } from "@/lib/ui/severity";
+import type { AgentGroup, Limit } from "@/lib/usage/groups/usage-model";
 import { limitKey, type SeveritySlice } from "@/lib/usage/groups/usage-spotlight";
 
 /** How many per-agent pills the trigger shows before collapsing the rest into a
@@ -28,13 +29,13 @@ export const NO_READING = "-";
 const USAGE_WORD = "usage";
 
 /** The `.severity` modifier each level paints with; a normal level takes none. */
-const SEVERITY_CLASS: Record<Level, string | undefined> = {
-  [Level.NORMAL]: undefined,
-  [Level.WARNING]: "warning",
-  [Level.CRITICAL]: "critical"
+const SEVERITY_CLASS: Record<Severity, string | undefined> = {
+  [Severity.NORMAL]: undefined,
+  [Severity.WARNING]: Severity.WARNING,
+  [Severity.CRITICAL]: Severity.CRITICAL
 };
 
-export function severityClass(level: Level | null | undefined) {
+export function severityClass(level: Severity | null | undefined) {
   if (!level) {
     return undefined;
   }
@@ -61,12 +62,12 @@ export function overflowCount(groups: readonly AgentGroup[]) {
  *  near its cap, else no dot. */
 export function overflowLevel(groups: readonly AgentGroup[]) {
   const levels = new Set(groups.map(group => worstLimit(group.limits)?.level));
-  if (levels.has(Level.CRITICAL)) {
-    return Level.CRITICAL;
+  if (levels.has(Severity.CRITICAL)) {
+    return Severity.CRITICAL;
   }
 
-  if (levels.has(Level.WARNING)) {
-    return Level.WARNING;
+  if (levels.has(Severity.WARNING)) {
+    return Severity.WARNING;
   }
 
   return null;

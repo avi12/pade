@@ -1,19 +1,10 @@
-// The shapes the usage grouping produces: the severity level, one limit row, and
-// one agent's group of limits.
+// The shapes the usage grouping produces: one limit row and one agent's group
+// of limits.
 
 import type { IconName } from "@/lib/icon-name";
 import type { UsageWindowKind } from "@/lib/types/usage";
 import type { NoReading } from "@/lib/types/usage";
-
-/** Consumption severity, applied as a CSS class: blue while there's room, amber
- *  past 75%, red past 90% - no green, per the design's usage semantics. */
-export const Level = {
-  NORMAL: "normal",
-  WARNING: "warn",
-  CRITICAL: "crit"
-} as const;
-
-export type Level = (typeof Level)[keyof typeof Level];
+import type { Severity } from "@/lib/ui/severity";
 
 export interface Limit {
   label: string;
@@ -26,7 +17,9 @@ export interface Limit {
   /** What the row reads as: its percentage ("57%"), or - on an extra-usage row
    *  with no monthly cap, so no percentage - the month's spend ("$259.18"). */
   reading: string;
-  level: Level;
+  /** Consumption severity: blue while there's room, amber past 75%, red past
+   *  90% - no green, per the design's usage semantics. */
+  level: Severity;
   /** The window's semantic kind (session / weekly / model / opaque), straight
    *  from the account payload's classification. */
   kind: UsageWindowKind;
