@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { DropSide, insertionIndex, paneDropSide, paneInsertIndex, reorderedIds } from "@/lib/ui/drag/reorder/reorder-order";
+import {
+  DropSide,
+  insertionIndex,
+  paneDropSide,
+  paneInsertIndex,
+  reorderedIds
+} from "@/lib/ui/drag/reorder/reorder-order";
 
 const IDS = ["a", "b", "c", "d"];
 

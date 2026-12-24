@@ -7,9 +7,9 @@
 type LatestAnswer<T> =
   | { isFresh: false }
   | {
-    isFresh: true;
-    value: T;
-  };
+      isFresh: true;
+      value: T;
+    };
 
 const STALE = { isFresh: false } as const;
 
@@ -21,10 +21,7 @@ const STALE = { isFresh: false } as const;
  */
 export function latestOnly() {
   let generation = 0;
-  return async function settle<T>({ promise, isCurrent }: {
-    promise: Promise<T>;
-    isCurrent: () => boolean;
-  }) {
+  return async function settle<T>({ promise, isCurrent }: { promise: Promise<T>; isCurrent: () => boolean }) {
     generation += 1;
     const ownGeneration = generation;
     function isFresh() {

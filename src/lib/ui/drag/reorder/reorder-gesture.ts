@@ -6,7 +6,6 @@
 
 import { tick } from "svelte";
 
-import { committedOrderOnDrop, insertionIndex } from "@/lib/ui/drag/reorder/reorder-order";
 import { axisCenter, measureSiblings, reflowSiblings, slotTranslate } from "@/lib/ui/drag/reorder/reorder-geometry";
 import type { Point, Sibling } from "@/lib/ui/drag/reorder/reorder-geometry";
 import { hitElementAt, isOverOutsideZone, resolveDropTarget } from "@/lib/ui/drag/reorder/reorder-hit-test";
@@ -19,6 +18,7 @@ import {
   unclipAncestors
 } from "@/lib/ui/drag/reorder/reorder-lift";
 import type { OverflowSave } from "@/lib/ui/drag/reorder/reorder-lift";
+import { committedOrderOnDrop, insertionIndex } from "@/lib/ui/drag/reorder/reorder-order";
 import type { BeginReorderOptions, DropTarget } from "@/lib/ui/drag/reorder/reorder-types";
 
 const NOT_FOUND = -1;

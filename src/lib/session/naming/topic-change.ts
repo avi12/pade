@@ -1,8 +1,8 @@
 // Whether a session is due a new name, decided from what the person asked since
 // the current one - locally, so finding out costs no Copilot chat.
 
-import type { UserPrompt } from "@/lib/types/agent";
 import { isRelatedWord, subjectWords } from "@/lib/session/naming/subject-words";
+import type { UserPrompt } from "@/lib/types/agent";
 import { z } from "@/lib/zod";
 
 /** A request with fewer subject words than this is a follow-up or an

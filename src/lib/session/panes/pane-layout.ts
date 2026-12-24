@@ -5,9 +5,9 @@
 // unit-tested, next to the index math in `@/lib/ui/drag/reorder/reorder-order`.
 
 import { sessionsOfProject } from "@/lib/session/chats/session-projects";
+import type { AgentSession } from "@/lib/types/agent";
 import type { DropSide } from "@/lib/ui/drag/reorder/reorder-order";
 import { paneDropSide, paneInsertIndex } from "@/lib/ui/drag/reorder/reorder-order";
-import type { AgentSession } from "@/lib/types/agent";
 
 /** The workspace's tab and pane state, as the shell's `windowSessions` holds it. */
 export interface PaneLayout {

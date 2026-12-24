@@ -9,8 +9,8 @@ import {
   sessionsAfterReorder,
   wrappedIndex
 } from "@/lib/session/panes/pane-layout";
-import { DropSide } from "@/lib/ui/drag/reorder/reorder-order";
 import type { AgentSession } from "@/lib/types/agent";
+import { DropSide } from "@/lib/ui/drag/reorder/reorder-order";
 
 const CLAUDE = {
   id: "claude",

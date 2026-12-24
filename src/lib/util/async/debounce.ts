@@ -9,10 +9,7 @@ import { settledValue } from "@/lib/util/async/settled";
  * Nothing awaits the timer, so the task owns its errors.
  * `cancel` drops a pending run, for a component's teardown.
  */
-export function debounced({ task, delayMilliseconds }: {
-  task: () => Promise<void>;
-  delayMilliseconds: number;
-}) {
+export function debounced({ task, delayMilliseconds }: { task: () => Promise<void>; delayMilliseconds: number }) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   function cancel() {
     clearTimeout(timer);
@@ -33,7 +30,12 @@ export function debounced({ task, delayMilliseconds }: {
  * for an `$effect`: it cancels the wait and drops an answer still in flight, so
  * a probe for superseded input never lands.
  */
-export function probeWhenQuiet<T>({ probe, fallback, delayMilliseconds, onSettled }: {
+export function probeWhenQuiet<T>({
+  probe,
+  fallback,
+  delayMilliseconds,
+  onSettled
+}: {
   probe: () => Promise<T>;
   fallback: T;
   delayMilliseconds: number;

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+
 import { latestOnly } from "@/lib/util/async/latest-only";
 
 const FAILURE = "boom";

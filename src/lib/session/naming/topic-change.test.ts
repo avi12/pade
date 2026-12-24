@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import type { UserPrompt } from "@/lib/types/agent";
 import { judgeTopic, type NameBasis } from "@/lib/session/naming/topic-change";
+import type { UserPrompt } from "@/lib/types/agent";
 
 /** Ask `requests` one at a time, a look after each; the ones that cost a chat. */
 function namedAt(requests: string[]) {
