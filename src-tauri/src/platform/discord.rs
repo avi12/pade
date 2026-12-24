@@ -255,7 +255,8 @@ struct ActivityFields<'a> {
 /// The one command PADE sends: set the activity, or clear it with `None`.
 #[derive(Serialize)]
 struct SetActivity<'a> {
-    cmd: &'static str,
+    #[serde(rename = "cmd")]
+    command: &'static str,
     nonce: &'a str,
     args: SetActivityArgs<'a>,
 }
@@ -329,7 +330,7 @@ fn clear_payload(nonce: &str) -> SetActivity<'_> {
 
 fn set_activity_command<'a>(nonce: &'a str, activity: Option<Activity<'a>>) -> SetActivity<'a> {
     SetActivity {
-        cmd: SET_ACTIVITY,
+        command: SET_ACTIVITY,
         nonce,
         args: SetActivityArgs {
             pid: std::process::id(),

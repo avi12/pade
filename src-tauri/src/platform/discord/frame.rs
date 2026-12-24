@@ -5,7 +5,7 @@ use std::io::{Read, Write};
 
 use serde::Serialize;
 
-use super::{DiscordError, APPLICATION_ID};
+use crate::platform::discord::{DiscordError, APPLICATION_ID};
 
 /// Every IPC frame is an 8-byte header (opcode + length, both little-endian u32)
 /// followed by the JSON payload.

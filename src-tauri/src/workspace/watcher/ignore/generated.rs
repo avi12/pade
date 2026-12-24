@@ -2,8 +2,8 @@
 //! git to ask: the shared build-output catalog, PADE's tool-state folders, and
 //! the per-ecosystem output each manifest file at a project root implies.
 
-use super::GIT_DIRECTORY_NAME;
 use crate::util::BUILD_OUTPUT_DIRECTORIES;
+use crate::workspace::watcher::ignore::GIT_DIRECTORY_NAME;
 use std::collections::HashSet;
 use std::path::Path;
 
