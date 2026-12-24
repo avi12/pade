@@ -3,15 +3,16 @@
 // entry - trimmed, length-capped, and shape-checked - before it reaches app
 // logic or the backend. One authoritative home for the input schemas (DRY).
 
-import { MAXIMUM_HEADROOM_PERCENTAGE, MINIMUM_HEADROOM_PERCENTAGE } from "@/lib/settings/prefs-bounds";
 import { MAXIMUM_HANDOFF_PERCENTAGE, MINIMUM_HANDOFF_PERCENTAGE } from "@/lib/agent/context-level";
+import { MAXIMUM_HEADROOM_PERCENTAGE, MINIMUM_HEADROOM_PERCENTAGE } from "@/lib/settings/prefs-bounds";
 import { z } from "@/lib/zod";
 import { createCheck, NonEmptyText } from "@/lib/zod-guard";
 
 const MAXIMUM_QUERY_LENGTH = 200;
 const MAXIMUM_PROJECT_NAME_LENGTH = 100;
 const MAXIMUM_PATH_LENGTH = 4096;
-/** Mirrors the backend's `MAXIMUM_MANUAL_LABEL_CHARACTERS` for workspace labels. */
+/** The backend's `MAXIMUM_MANUAL_LABEL_CHARACTERS` for workspace labels
+ *  (workspace/labels.rs); validate.test.ts fails when the two differ. */
 const MAXIMUM_LABEL_LENGTH = 60;
 const MAXIMUM_URL_LENGTH = 2048;
 const MAXIMUM_USERNAME_LENGTH = 200;

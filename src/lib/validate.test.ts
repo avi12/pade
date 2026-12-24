@@ -198,3 +198,19 @@ describe("length caps", () => {
     expect(FolderPath.safeParse("x".repeat(4097)).success).toBe(false);
   });
 });
+
+const LABELS_PATH = "/src-tauri/src/workspace/labels.rs";
+const LABELS_SOURCE: Record<string, string> = import.meta.glob("/src-tauri/src/workspace/labels.rs", {
+  query: "?raw",
+  import: "default",
+  eager: true
+});
+const RUST_LABEL_LIMIT = /MAXIMUM_MANUAL_LABEL_CHARACTERS: usize = (\d+);/;
+
+describe("WorkspaceLabel's length", () => {
+  it("is the backend's MAXIMUM_MANUAL_LABEL_CHARACTERS", () => {
+    const limit = parseInt(RUST_LABEL_LIMIT.exec(LABELS_SOURCE[LABELS_PATH] ?? "")?.[1] ?? "", 10);
+    expect(WorkspaceLabel.safeParse("a".repeat(limit)).success).toBe(true);
+    expect(WorkspaceLabel.safeParse("a".repeat(limit + 1)).success).toBe(false);
+  });
+});
