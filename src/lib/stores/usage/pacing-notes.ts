@@ -4,7 +4,7 @@
 
 import { windowName } from "@/lib/usage/pacing/engine/rate/paced-windows";
 import { MILLISECONDS_PER_MINUTE, spokenTime } from "@/lib/usage/pacing/engine/steps/pacing-policy";
-import type { PaceState } from "@/lib/usage/pacing/session-control/pace-state";
+import type { PaceState } from "@/lib/usage/pacing/session-control/pause/pace-state";
 import { PacePhase } from "@/lib/usage/pacing/shadow-report/pacing-report";
 import { formatPercent } from "@/lib/util/format";
 

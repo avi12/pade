@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { continuedRunAt, judgeContinuedRun } from "@/lib/usage/pacing/session-control/continued-run";
-import type { ContinuedRun } from "@/lib/usage/pacing/session-control/continued-run";
+import { continuedRunAt, judgeContinuedRun } from "@/lib/usage/pacing/session-control/pause/continued-run";
+import type { ContinuedRun } from "@/lib/usage/pacing/session-control/pause/continued-run";
 
 const NOW = Date.UTC(2026, 10, 7, 12);
 const GAP = 60_000;

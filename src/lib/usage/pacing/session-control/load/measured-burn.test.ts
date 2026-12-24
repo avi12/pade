@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Command } from "@/lib/ipc/messaging";
 import type * as messagingModule from "@/lib/ipc/messaging";
 import type { AgentSession, SessionTokenUsage } from "@/lib/types/agent";
-import { measuredBurn, splitBurn } from "@/lib/usage/pacing/session-control/measured-burn";
+import { splitBurn } from "@/lib/usage/pacing/session-control/load/burn-split";
+import { measuredBurn } from "@/lib/usage/pacing/session-control/load/measured-burn";
 
 const NOTHING: SessionTokenUsage = {
   own: [],

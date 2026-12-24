@@ -1,6 +1,6 @@
 // What this window's sessions spend, for usage pacing: each one's load now (what
 // the burn rate is calibrated against) and its demand - what it spends while
-// unthrottled (lib/usage/pacing/session-control/demand), which the account-wide
+// unthrottled (lib/usage/pacing/session-control/load/demand), which the account-wide
 // level is shared out by. Measured off the agents' transcripts where they keep
 // any, else estimated (lib/usage/pacing/engine/round/load-shedding).
 
@@ -12,9 +12,10 @@ import { throttledSessions } from "@/lib/stores/usage/pacingControl.svelte";
 import type { AgentSession } from "@/lib/types/agent";
 import { SubagentStepKind } from "@/lib/types/pacing";
 import { costWeight, measuredPerEstimated, sessionLoad } from "@/lib/usage/pacing/engine/round/load-shedding";
-import { demandFrom, totalDemand } from "@/lib/usage/pacing/session-control/demand";
-import type { Demand, Rest } from "@/lib/usage/pacing/session-control/demand";
-import { MEASURED_BURN_WINDOW_MS, measuredBurn } from "@/lib/usage/pacing/session-control/measured-burn";
+import { MEASURED_BURN_WINDOW_MS } from "@/lib/usage/pacing/session-control/load/burn-split";
+import { demandFrom, totalDemand } from "@/lib/usage/pacing/session-control/load/demand";
+import type { Demand, Rest } from "@/lib/usage/pacing/session-control/load/demand";
+import { measuredBurn } from "@/lib/usage/pacing/session-control/load/measured-burn";
 
 /** How much of the recent time each session spent working, 0 to 1. */
 const workingShares = new SvelteMap<string, number>();

@@ -8,14 +8,18 @@ import { SvelteMap } from "svelte/reactivity";
 import { Command, sendMessage } from "@/lib/ipc/messaging";
 import { isUserAway } from "@/lib/stores/usage/presence.svelte";
 import type { PacedWindowKind } from "@/lib/types/pacing";
-import { continuedRunAt, isStillTheirs, judgeContinuedRun } from "@/lib/usage/pacing/session-control/continued-run";
-import type { ContinuedRun } from "@/lib/usage/pacing/session-control/continued-run";
+import {
+  continuedRunAt,
+  isStillTheirs,
+  judgeContinuedRun
+} from "@/lib/usage/pacing/session-control/pause/continued-run";
+import type { ContinuedRun } from "@/lib/usage/pacing/session-control/pause/continued-run";
 import {
   addGap,
   allowedUnattendedGap,
   EMPTY_RHYTHM,
   Rhythm
-} from "@/lib/usage/pacing/session-control/interaction-rhythm";
+} from "@/lib/usage/pacing/session-control/pause/interaction-rhythm";
 import { settledValue } from "@/lib/util/async/settled";
 
 const RHYTHM_KEY = "pade.interaction-rhythm";

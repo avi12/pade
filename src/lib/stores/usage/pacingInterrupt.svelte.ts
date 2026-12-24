@@ -13,10 +13,11 @@ import { submitPastedPrompt } from "@/lib/agent/submit-prompt";
 import { Command, sendMessage } from "@/lib/ipc/messaging";
 import { backgroundAgentCount } from "@/lib/stores/agent/agentActivity.svelte";
 import type { AgentSession } from "@/lib/types/agent";
-import { RUNNING_SUBAGENT_MS, subagentsWrittenSince } from "@/lib/usage/pacing/session-control/measured-burn";
-import { pauseRequest } from "@/lib/usage/pacing/session-control/resume-request";
-import type { StoppedSubagent } from "@/lib/usage/pacing/session-control/resume-request";
-import { isStillRunningAfterInterrupt } from "@/lib/usage/pacing/session-control/subagents-after-interrupt";
+import { RUNNING_SUBAGENT_MS } from "@/lib/usage/pacing/session-control/load/burn-split";
+import { subagentsWrittenSince } from "@/lib/usage/pacing/session-control/load/measured-burn";
+import { pauseRequest } from "@/lib/usage/pacing/session-control/pause/resume-request";
+import type { StoppedSubagent } from "@/lib/usage/pacing/session-control/pause/resume-request";
+import { isStillRunningAfterInterrupt } from "@/lib/usage/pacing/session-control/pause/subagents-after-interrupt";
 import { afterDelay } from "@/lib/util/async/delay";
 
 /** How long the interrupt gets to end the sub agents before they are checked. */

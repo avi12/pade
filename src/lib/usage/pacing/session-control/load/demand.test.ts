@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import { holdSaving } from "@/lib/usage/pacing/engine/steps/subagent-steps";
-import { demandFrom, totalDemand } from "@/lib/usage/pacing/session-control/demand";
-import type { Demand, Rest } from "@/lib/usage/pacing/session-control/demand";
-import { MEASURED_BURN_WINDOW_MS } from "@/lib/usage/pacing/session-control/measured-burn";
+import { MEASURED_BURN_WINDOW_MS } from "@/lib/usage/pacing/session-control/load/burn-split";
+import { demandFrom, totalDemand } from "@/lib/usage/pacing/session-control/load/demand";
+import type { Demand, Rest } from "@/lib/usage/pacing/session-control/load/demand";
 
 const NOW = Date.UTC(2026, 11, 4, 12);
 const NO_HOLDS: ReadonlyMap<string, number> = new Map();

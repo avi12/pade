@@ -5,8 +5,8 @@ import {
   allowedUnattendedGap,
   EMPTY_RHYTHM,
   MINIMUM_GAPS
-} from "@/lib/usage/pacing/session-control/interaction-rhythm";
-import type { Rhythm } from "@/lib/usage/pacing/session-control/interaction-rhythm";
+} from "@/lib/usage/pacing/session-control/pause/interaction-rhythm";
+import type { Rhythm } from "@/lib/usage/pacing/session-control/pause/interaction-rhythm";
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;

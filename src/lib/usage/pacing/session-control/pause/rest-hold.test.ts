@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { canHoldRest, heldRestUntil, pauseMethod, PauseMethod } from "@/lib/usage/pacing/session-control/rest-hold";
+import {
+  canHoldRest,
+  heldRestUntil,
+  pauseMethod,
+  PauseMethod
+} from "@/lib/usage/pacing/session-control/pause/rest-hold";
 
 const HOLDING_KEYS = { canHoldToolCalls: true };
 const STOPPING_KEYS = { canHoldToolCalls: false };

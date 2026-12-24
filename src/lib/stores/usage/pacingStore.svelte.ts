@@ -16,8 +16,8 @@ import { burnRate, withBurnReading, withDailyReading } from "@/lib/usage/pacing/
 import type { UsageSample } from "@/lib/usage/pacing/engine/rate/burn-rate";
 import type { PaceForecast } from "@/lib/usage/pacing/engine/rate/usage-pace";
 import { samplesOfWeek } from "@/lib/usage/pacing/engine/rate/week-reset";
-import { PacedSessions } from "@/lib/usage/pacing/session-control/pace-state";
-import type { PaceState } from "@/lib/usage/pacing/session-control/pace-state";
+import { PacedSessions } from "@/lib/usage/pacing/session-control/pause/pace-state";
+import type { PaceState } from "@/lib/usage/pacing/session-control/pause/pace-state";
 import { PacePhase } from "@/lib/usage/pacing/shadow-report/pacing-report";
 import { readStoredJson, writeStoredJson } from "@/lib/util/data/stored-json";
 import { z } from "@/lib/zod";

@@ -22,7 +22,7 @@
 //
 // A rest an agent's hook can hold through pauses, never kills: the hook holds
 // each tool call of the session and its subagents until the rest ends
-// (lib/usage/pacing/session-control/rest-hold), so no key is pressed and no "continue" typed.
+// (lib/usage/pacing/session-control/pause/rest-hold), so no key is pressed and no "continue" typed.
 // A session whose hook ignores the rest (it predates the hold) falls back to
 // the stop.
 //
@@ -151,11 +151,16 @@ import {
   slowRestUntil,
   withBreakCapped
 } from "@/lib/usage/pacing/engine/steps/work-rhythm";
-import { totalDemand } from "@/lib/usage/pacing/session-control/demand";
-import { isForetoldAway } from "@/lib/usage/pacing/session-control/pace-state";
-import type { PaceState } from "@/lib/usage/pacing/session-control/pace-state";
-import { canHoldRest, heldRestUntil, pauseMethod, PauseMethod } from "@/lib/usage/pacing/session-control/rest-hold";
-import { resumeRequest } from "@/lib/usage/pacing/session-control/resume-request";
+import { totalDemand } from "@/lib/usage/pacing/session-control/load/demand";
+import { isForetoldAway } from "@/lib/usage/pacing/session-control/pause/pace-state";
+import type { PaceState } from "@/lib/usage/pacing/session-control/pause/pace-state";
+import {
+  canHoldRest,
+  heldRestUntil,
+  pauseMethod,
+  PauseMethod
+} from "@/lib/usage/pacing/session-control/pause/rest-hold";
+import { resumeRequest } from "@/lib/usage/pacing/session-control/pause/resume-request";
 import { ObservedKind, PacePhase } from "@/lib/usage/pacing/shadow-report/pacing-report";
 import { paceFactsOf } from "@/lib/usage/pacing/shadow-report/report-facts";
 import { afterDelay } from "@/lib/util/async/delay";

@@ -9,8 +9,8 @@
 // With too little unrested time to say, the last demand stands.
 
 import { holdSaving } from "@/lib/usage/pacing/engine/steps/subagent-steps";
-import { MEASURED_BURN_WINDOW_MS } from "@/lib/usage/pacing/session-control/measured-burn";
-import type { MeasuredBurn } from "@/lib/usage/pacing/session-control/measured-burn";
+import { MEASURED_BURN_WINDOW_MS } from "@/lib/usage/pacing/session-control/load/burn-split";
+import type { MeasuredBurn } from "@/lib/usage/pacing/session-control/load/burn-split";
 
 /** The least unrested time a window needs to say what the session spends. */
 const MINIMUM_UNRESTED_MS = MEASURED_BURN_WINDOW_MS / 4;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isStillRunningAfterInterrupt } from "@/lib/usage/pacing/session-control/subagents-after-interrupt";
+import { isStillRunningAfterInterrupt } from "@/lib/usage/pacing/session-control/pause/subagents-after-interrupt";
 
 const INTERRUPTED_AT = 1000;
 const LAST_LINE_AT = 2000;

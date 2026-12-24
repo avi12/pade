@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { resumeRequest } from "@/lib/usage/pacing/session-control/resume-request";
+import { resumeRequest } from "@/lib/usage/pacing/session-control/pause/resume-request";
 
 describe("resumeRequest", () => {
   it("says PADE paused the session, not the user", () => {
