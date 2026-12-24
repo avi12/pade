@@ -15,14 +15,36 @@ const statuses = new SvelteMap<string, SessionStatus>();
 // Pending `whenSessionIdle` resolvers, settled the moment the session's status
 // turns idle (or the session is dropped).
 const idleWaiters = createSettleWaiters();
+// Pending `whenSessionStarted` resolvers, settled once the agent is past starting up.
+const startWaiters = createSettleWaiters();
 
 /** Publish the status of a session (called by its Terminal). */
 export function setSessionStatus({ id, status }: { id: string; status: SessionStatus }) {
   statuses.set(id, status);
 
+  if (status !== SessionStatus.enum.starting) {
+    startWaiters.settleAll(id);
+  }
+
   if (isIdleStatus(status)) {
     idleWaiters.settleAll(id);
   }
+}
+
+/** Resolve once the agent has started up and takes input (or the session is
+ *  dropped): what is typed before then never reaches it. */
+export function whenSessionStarted(id: string) {
+  const isStarting = sessionStatus(id) === SessionStatus.enum.starting;
+  if (!isStarting) {
+    return Promise.resolve();
+  }
+
+  return new Promise<void>(settle => {
+    startWaiters.add({
+      id,
+      settle
+    });
+  });
 }
 
 /** Read a session's status (reactive) - defaults to `starting` until known. */
@@ -35,6 +57,7 @@ export function sessionStatus(id: string) {
 export function dropSessionStatus(id: string) {
   statuses.delete(id);
   idleWaiters.settleAll(id);
+  startWaiters.settleAll(id);
 }
 
 registerSessionState({

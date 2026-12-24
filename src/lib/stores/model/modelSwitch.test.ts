@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { SessionStatus } from "@/lib/types/agent";
 import type { AgentSession } from "@/lib/types/agent";
 
 const switching: { finish: () => void } = vi.hoisted(() => ({
@@ -20,6 +21,7 @@ vi.mock("@/lib/ipc/messaging", () => ({
 
 const { createModelSwitcher, isModelSwitchApplying, whenModelSwitchApplied } =
   await import("@/lib/stores/model/modelSwitch.svelte");
+const { setSessionStatus } = await import("@/lib/stores/session/sessions.svelte");
 
 const SESSION: AgentSession = {
   id: "a",
@@ -50,12 +52,17 @@ describe("whenModelSwitchApplied", () => {
   });
 
   it("waits for a switch that is applying, and resolves when it lands", async () => {
+    setSessionStatus({
+      id: "a",
+      status: SessionStatus.enum.ready
+    });
     const request = switcher().request({
       session: SESSION,
       choice: {
         effort: "medium"
       }
     });
+    await Promise.resolve();
     expect(isModelSwitchApplying("a")).toBe(true);
 
     let isApplied = false;
@@ -70,5 +77,44 @@ describe("whenModelSwitchApplied", () => {
     await waiting;
     expect(isApplied).toBe(true);
     expect(isModelSwitchApplying("a")).toBe(false);
+  });
+});
+
+describe("a switch requested while the session starts up", () => {
+  it("is remembered at once and typed only once the agent takes input", async () => {
+    const remembered: unknown[] = [];
+    const session = {
+      ...SESSION,
+      id: "b"
+    };
+    const request = createModelSwitcher({
+      isHandingOff: () => false,
+      rememberChoice: ({ choice }) => remembered.push(choice),
+      relaunch: async () => undefined,
+      isOpen: () => true,
+      report: () => undefined
+    }).request({
+      session,
+      choice: {
+        model: "claude-opus-5-5"
+      }
+    });
+    await Promise.resolve();
+    expect(remembered).toEqual([
+      {
+        model: "claude-opus-5-5"
+      }
+    ]);
+    expect(isModelSwitchApplying("b")).toBe(false);
+
+    setSessionStatus({
+      id: "b",
+      status: SessionStatus.enum.working
+    });
+    await Promise.resolve();
+    expect(isModelSwitchApplying("b")).toBe(true);
+    switching.finish();
+    await request;
+    expect(isModelSwitchApplying("b")).toBe(false);
   });
 });

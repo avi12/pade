@@ -17,7 +17,7 @@ import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import { Command, sendMessage } from "@/lib/ipc/messaging";
 import { registerSessionState, SessionStateKey } from "@/lib/session/lifecycle/session-scope";
 import { agentReportsBusy, whenAgentSettled } from "@/lib/stores/agent/agentActivity.svelte";
-import { whenSessionIdle } from "@/lib/stores/session/sessions.svelte";
+import { whenSessionIdle, whenSessionStarted } from "@/lib/stores/session/sessions.svelte";
 import { SwitchOutcome } from "@/lib/types/agent";
 import type { AgentSession, ModelChoice } from "@/lib/types/agent";
 
@@ -189,6 +189,20 @@ export function createModelSwitcher(host: ModelSwitchHost) {
       choice: merged,
       waitingFor: SwitchWait.APPLYING
     });
+    // A session picked while it is still starting up (the default changed right
+    // after it opened): a relaunch takes the choice from here on, and the
+    // commands wait until the agent takes input, or they are lost.
+    host.rememberChoice({
+      id: session.id,
+      choice: merged
+    });
+    await whenSessionStarted(session.id);
+
+    if (!host.isOpen(session.id)) {
+      pendingBySession.delete(session.id);
+      return;
+    }
+
     applyingSessions.add(session.id);
     try {
       await apply({
