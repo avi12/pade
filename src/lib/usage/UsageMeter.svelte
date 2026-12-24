@@ -74,9 +74,7 @@
 
   <UsagePanel {agent} {groups} {justReset} />
 
-  <LimitResetConfirm
-    onreset={refreshAccountReadings}
-  />
+  <LimitResetConfirm onreset={refreshAccountReadings} />
 </span>
 
 <style>
