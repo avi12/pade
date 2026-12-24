@@ -2,6 +2,7 @@
   import { Command, EventType, onMessage, sendMessage } from "@/lib/ipc/messaging";
   import { setPanelHeader } from "@/lib/stores/ui/sidePanel.svelte";
   import type { Commit, StatusEntry } from "@/lib/types/vcs";
+  import { latestOnly } from "@/lib/util/async/latest-only";
   import { settledValue } from "@/lib/util/async/settled";
   import { pullWorkspace } from "@/lib/vcs/pull-workspace";
   import ChangesSection from "@/panels/vcs/ChangesSection.svelte";
@@ -21,11 +22,12 @@
   let error = $state<string | null>(null);
   let unlisten: UnlistenFn | undefined;
   let unlistenGitState: UnlistenFn | undefined;
-  let refreshVersion = 0;
+  // A late response for the prior project must not repaint this panel after the
+  // window has switched to another workspace.
+  const settleLatest = latestOnly();
 
   async function refresh() {
     const workspace = project;
-    const version = ++refreshVersion;
     if (!workspace) {
       entries = [];
       commits = [];
@@ -34,29 +36,23 @@
     }
 
     try {
-      const [nextEntries, nextCommits] = await Promise.all([
-        sendMessage(Command.VCS_STATUS, { cwd: workspace }),
-        sendMessage(Command.VCS_LOG, {
-          cwd: workspace,
-          limit: COMMIT_LOG_LIMIT
-        })
-      ]);
-      // A late response for the prior project must not repaint this panel after
-      // the window has switched to another workspace.
-      const isStaleResponse = version !== refreshVersion || workspace !== project;
-      if (isStaleResponse) {
+      const answer = await settleLatest({
+        promise: Promise.all([
+          sendMessage(Command.VCS_STATUS, { cwd: workspace }),
+          sendMessage(Command.VCS_LOG, {
+            cwd: workspace,
+            limit: COMMIT_LOG_LIMIT
+          })
+        ]),
+        isCurrent: () => workspace === project
+      });
+      if (!answer.isFresh) {
         return;
       }
 
-      entries = nextEntries;
-      commits = nextCommits;
+      [entries, commits] = answer.value;
       error = null;
     } catch (caughtError) {
-      const isStaleResponse = version !== refreshVersion || workspace !== project;
-      if (isStaleResponse) {
-        return;
-      }
-
       error = String(caughtError);
       entries = [];
       commits = [];

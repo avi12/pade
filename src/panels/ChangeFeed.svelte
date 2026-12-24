@@ -13,6 +13,8 @@
   import { feedStore } from "@/lib/stores/workspace/change-feed/feed.svelte";
   import { onWatchesArmed } from "@/lib/stores/workspace/change-feed/project-watch";
   import type { ChangeEvent, WatchStatus } from "@/lib/types/feed";
+  import { latestOnly } from "@/lib/util/async/latest-only";
+  import { settledValue } from "@/lib/util/async/settled";
   import FeedCards from "@/panels/feed/FeedCards.svelte";
   import FeedEmptyState from "@/panels/feed/FeedEmptyState.svelte";
   import FeedToolbar from "@/panels/feed/toolbar/FeedToolbar.svelte";
@@ -35,20 +37,18 @@
   // fresh local project (git-init'd but no origin) or a non-repo has nothing to
   // pull. `remoteUrl` is null with no remote and rejects outside a repo, so the
   // button stays hidden in both cases and appears only for a repo with a remote.
+  // A late answer for a project the window has already left is dropped.
+  const settleLatestRemote = latestOnly();
   async function loadRemote(root: string) {
-    try {
-      const remote = await sendMessage(Command.VCS_REMOTE_URL, { cwd: root });
-      if (root !== project) {
-        return;
-      }
-
-      hasRemote = remote !== null;
-    } catch {
-      if (root !== project) {
-        return;
-      }
-
-      hasRemote = false;
+    const answer = await settleLatestRemote({
+      promise: settledValue({
+        promise: sendMessage(Command.VCS_REMOTE_URL, { cwd: root }),
+        fallback: null
+      }),
+      isCurrent: () => root === project
+    });
+    if (answer.isFresh) {
+      hasRemote = answer.value !== null;
     }
   }
 
@@ -253,18 +253,18 @@
   // (loadRemote) down with it, so the failure is surfaced as a toast and the
   // summary falls back to its not-known-yet wording. A late answer for a
   // project the window has already left is dropped either way.
+  const settleLatestWatchStatus = latestOnly();
   async function loadWatchStatus() {
     const root = project;
     try {
-      const status = await sendMessage(Command.WATCH_STATUS, { root });
-      if (root === project) {
-        watchStatus = status;
+      const answer = await settleLatestWatchStatus({
+        promise: sendMessage(Command.WATCH_STATUS, { root }),
+        isCurrent: () => root === project
+      });
+      if (answer.isFresh) {
+        watchStatus = answer.value;
       }
     } catch (error) {
-      if (root !== project) {
-        return;
-      }
-
       watchStatus = null;
       showToast(`Change Feed status unavailable - ${String(error)}`);
     }
