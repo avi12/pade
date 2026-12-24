@@ -17,6 +17,10 @@
 //! throttled per project on their own thread: the first change goes out at
 //! once, later ones within `EMISSION_INTERVAL` are folded into one more
 //! announcement at the end of it, so the newest state is never missed.
+//!
+//! An agent installed while PADE runs has no store folder yet, so the watch
+//! waits on the nearest folder above it that exists and arms the store the
+//! moment it appears, announcing it to every listed project.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -29,8 +33,8 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::agents::conversations::{
-    codex_rollout_cwd, copilot_workspace_cwd, CODEX_SESSION_INDEX, COPILOT_WORKSPACE_FILE,
-    TRANSCRIPT_EXTENSION,
+    CODEX_SESSION_INDEX, COPILOT_WORKSPACE_FILE, TRANSCRIPT_EXTENSION, codex_rollout_cwd,
+    copilot_workspace_cwd,
 };
 use crate::agents::resume::{CODEX_SESSIONS_DIRECTORY, ROLLOUT_EXTENSION};
 use crate::agents::running_model::copilot_session_root;
@@ -61,8 +65,8 @@ pub(super) fn remember_listed_project(project: &str) {
 }
 
 /// Watch every agent's conversation store and announce changes, throttled.
-/// Best-effort: an agent that isn't installed has no folder to watch, and
-/// without the watch the sidebar still re-reads when its chats change.
+/// Without the watch the sidebar still re-reads when its chats change, so a
+/// watcher that can't be created is reported and the app goes on.
 pub(crate) fn init(app: &AppHandle) {
     let stores = watched_stores();
     let routes = stores.clone();
@@ -81,30 +85,123 @@ pub(crate) fn init(app: &AppHandle) {
                 .unwrap_or_else(PoisonError::into_inner),
         );
         for path in &event.paths {
-            for scope in changed_scopes(path, &routes, &listed, session_cwd) {
+            let messages = changed_scopes(path, &routes, &listed, session_cwd)
+                .into_iter()
+                .map(WatchMessage::Changed)
+                .chain(may_hold_store(path, &routes).then_some(WatchMessage::StoreMayHaveAppeared));
+            for message in messages {
                 // The receiving thread lives as long as the app; a failed send
                 // means it is shutting down, with nobody left to tell.
-                if sender.send(scope).is_err() {
+                if sender.send(message).is_err() {
                     return;
                 }
             }
         }
     });
-    let Ok(mut watcher) = watcher else {
-        return;
+    let watcher = match watcher {
+        Ok(watcher) => watcher,
+        Err(error) => {
+            eprintln!("pade: the conversation watch could not start: {error}");
+            return;
+        }
     };
-    for (directory, store) in &stores {
-        // Best-effort per store: an agent that isn't installed has no folder.
-        let _ = watcher.watch(directory, store.recursive_mode());
-    }
+    let mut store_watcher = StoreWatcher {
+        watcher,
+        waiting: stores,
+        watched_ancestors: HashSet::new(),
+    };
+    store_watcher.arm_waiting();
     app.manage(ConversationWatch {
-        _watcher: Mutex::new(watcher),
+        watcher: Mutex::new(store_watcher),
     });
 }
 
 /// Keeps the watch alive for the app's lifetime; dropping it ends the watch.
 struct ConversationWatch {
-    _watcher: Mutex<RecommendedWatcher>,
+    watcher: Mutex<StoreWatcher>,
+}
+
+/// The watcher and the stores it could not watch yet because their folder does
+/// not exist.
+struct StoreWatcher {
+    watcher: RecommendedWatcher,
+    /// Stores still waiting for their folder to appear.
+    waiting: Vec<(PathBuf, ConversationStore)>,
+    /// The folders watched in a waiting store's place, each tried once, so a
+    /// failure is reported once.
+    watched_ancestors: HashSet<PathBuf>,
+}
+
+impl StoreWatcher {
+    /// Watch every waiting store whose folder now exists, and in place of each
+    /// one that does not, the nearest folder above it that does, so its
+    /// appearing is seen. Returns whether a store was newly armed.
+    fn arm_waiting(&mut self) -> bool {
+        let mut is_any_armed = false;
+        for (directory, store) in std::mem::take(&mut self.waiting) {
+            match self.arm(&directory, store) {
+                Arming::Armed => is_any_armed = true,
+                Arming::Waiting => self.waiting.push((directory, store)),
+                Arming::Failed => {}
+            }
+        }
+        is_any_armed
+    }
+
+    fn arm(&mut self, directory: &Path, store: ConversationStore) -> Arming {
+        let Err(error) = self.watcher.watch(directory, store.recursive_mode()) else {
+            return Arming::Armed;
+        };
+        if directory.is_dir() {
+            eprintln!(
+                "pade: could not watch the conversations in {}: {error}",
+                directory.display()
+            );
+            return Arming::Failed;
+        }
+        let Some(ancestor) = directory.ancestors().skip(1).find(|folder| folder.is_dir()) else {
+            return Arming::Waiting;
+        };
+        let is_new_ancestor = self.watched_ancestors.insert(ancestor.to_path_buf());
+        if !is_new_ancestor {
+            return Arming::Waiting;
+        }
+        if let Err(error) = self.watcher.watch(ancestor, RecursiveMode::NonRecursive) {
+            eprintln!(
+                "pade: could not wait for {} to appear: {error}",
+                directory.display()
+            );
+        }
+        Arming::Waiting
+    }
+}
+
+/// How arming one store went.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Arming {
+    /// Its folder is watched.
+    Armed,
+    /// Its folder does not exist yet; a folder above it is watched instead.
+    Waiting,
+    /// Its folder exists but can't be watched; reported, and not retried.
+    Failed,
+}
+
+/// Whether a changed path is, or is above, a store's folder - so a store that
+/// was missing may have just appeared.
+fn may_hold_store(path: &Path, stores: &[(PathBuf, ConversationStore)]) -> bool {
+    stores
+        .iter()
+        .any(|(directory, _)| directory.starts_with(path))
+}
+
+/// What the watcher hands the announcing thread.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum WatchMessage {
+    /// A change to announce, throttled.
+    Changed(ChangeScope),
+    /// Something changed at or above a store's folder: arm what now exists.
+    StoreMayHaveAppeared,
 }
 
 /// Which projects a change concerns.
@@ -338,7 +435,7 @@ impl Throttle {
 
 /// The announcing thread: waits for a change or the next deadline, whichever
 /// comes first, and emits what the throttle lets through.
-fn announce_throttled(receiver: &Receiver<ChangeScope>, emitter: &AppHandle) {
+fn announce_throttled(receiver: &Receiver<WatchMessage>, emitter: &AppHandle) {
     let mut throttle = Throttle::default();
     loop {
         let next_change = match throttle.next_deadline() {
@@ -348,19 +445,31 @@ fn announce_throttled(receiver: &Receiver<ChangeScope>, emitter: &AppHandle) {
             None => receiver.recv().map_err(|_| RecvTimeoutError::Disconnected),
         };
         let now = Instant::now();
-        match next_change {
-            Ok(scope) => {
-                if let Some(scope) = throttle.note(scope, now) {
-                    announce(emitter, scope);
-                }
+        let scope = match next_change {
+            Ok(WatchMessage::Changed(scope)) => Some(scope),
+            Ok(WatchMessage::StoreMayHaveAppeared) => {
+                arm_waiting_stores(emitter).then_some(ChangeScope::Every)
             }
-            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Timeout) => None,
             Err(RecvTimeoutError::Disconnected) => return,
+        };
+        if let Some(scope) = scope.and_then(|scope| throttle.note(scope, now)) {
+            announce(emitter, scope);
         }
         for scope in throttle.due(now) {
             announce(emitter, scope);
         }
     }
+}
+
+/// Arm the stores whose folder appeared; whether any did, so every listed
+/// project re-reads what the new store already holds.
+fn arm_waiting_stores(app: &AppHandle) -> bool {
+    let Some(watch) = app.try_state::<ConversationWatch>() else {
+        return false;
+    };
+    let mut watcher = watch.watcher.lock().unwrap_or_else(PoisonError::into_inner);
+    watcher.arm_waiting()
 }
 
 fn announce(emitter: &AppHandle, scope: ChangeScope) {

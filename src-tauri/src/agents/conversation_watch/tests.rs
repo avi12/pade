@@ -208,8 +208,31 @@ fn a_snapshot_of_listed_projects_is_unaffected_by_a_later_listing() {
 
     assert!(snapshot.contains("C:/snapshot/first"));
     assert!(!snapshot.contains("C:/snapshot/second"));
-    assert!(LISTED_PROJECTS
-        .lock()
-        .expect("lock")
-        .contains("C:/snapshot/second"));
+    assert!(
+        LISTED_PROJECTS
+            .lock()
+            .expect("lock")
+            .contains("C:/snapshot/second")
+    );
+}
+
+/// A folder appearing at or above a store's folder may be that store arriving;
+/// a file inside a store, or a sibling folder, is not.
+#[test]
+fn a_store_may_appear_only_at_or_above_its_folder() {
+    let stores = stores();
+    assert!(may_hold_store(&root().join(".copilot"), &stores));
+    assert!(may_hold_store(
+        &root().join(".codex").join("sessions"),
+        &stores
+    ));
+    assert!(may_hold_store(
+        &root().join(".claude").join("projects"),
+        &stores
+    ));
+    assert!(!may_hold_store(
+        &root().join(".codex").join(CODEX_SESSION_INDEX),
+        &stores
+    ));
+    assert!(!may_hold_store(&root().join(".vscode"), &stores));
 }
