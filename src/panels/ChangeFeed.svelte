@@ -192,6 +192,7 @@
       hasGitignore: feedStore.hasGitignore
     })
   );
+  const ignoredCount = $derived(feedStore.events.filter(event => event.isIgnored).length);
   const shownEvents = $derived(
     filterIgnored({
       events: feedStore.events,
@@ -293,7 +294,7 @@
       {extensionCounts}
       hasGitignore={feedStore.hasGitignore}
       {hasRemote}
-      ignoredCount={feedStore.events.filter(event => event.isIgnored).length}
+      {ignoredCount}
       {isHiding}
       {project}
       {selectedExtensions}
