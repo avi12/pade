@@ -1,5 +1,5 @@
-// Where keyboard focus sits - the one place the app-level shortcut registrars
-// (tab-shortcuts, pane-shortcuts) ask "is the user typing in a field?" before
+// Where keyboard focus sits - the one place the app-level shortcut registrar
+// (capture-shortcuts) asks "is the user typing in a field?" before
 // deciding whether to swallow a chord. One authoritative home (DRY).
 
 /** The class xterm gives the hidden `<textarea>` that actually receives keystrokes

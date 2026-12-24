@@ -13,7 +13,7 @@
 
 import { nextPaneId, paneIdAt, previousPaneId } from "@/lib/session/panes/pane-nav";
 import type { KeyChord } from "@/lib/session/tab-shortcuts";
-import { isEditingText } from "@/lib/ui/keyboard/focus";
+import { registerCaptureShortcuts } from "@/lib/ui/keyboard/capture-shortcuts";
 
 /** The closed set of actions a pane shortcut can trigger. */
 export const PaneAction = {
@@ -102,37 +102,29 @@ export interface PaneShortcutHandlers {
 
 /** Register the capture-phase listener; returns the matching unregister. */
 export function registerPaneShortcuts(handlers: PaneShortcutHandlers) {
-  function onKeyDown(event: KeyboardEvent) {
-    const paneIds = handlers.paneIds();
-    const shortcut = matchPaneShortcut({
-      chord: event,
-      paneCount: paneIds.length
-    });
-    if (shortcut === null) {
-      return;
-    }
+  return registerCaptureShortcuts({
+    match(event) {
+      const paneIds = handlers.paneIds();
+      const shortcut = matchPaneShortcut({
+        chord: event,
+        paneCount: paneIds.length
+      });
+      if (shortcut === null) {
+        return null;
+      }
 
-    // Leave app text fields (session rename, commit message) to their own key
-    // handling. The terminal's textarea is deliberately not exempt - these
-    // shortcuts must work while an agent has focus, which is the common case.
-    if (isEditingText(document.activeElement)) {
-      return;
-    }
-
-    // Win over the terminal and any browser default by consuming the event here
-    // in the capture phase, so xterm never sees the raw chord.
-    event.preventDefault();
-    event.stopImmediatePropagation();
-
-    runShortcut({
-      shortcut,
-      handlers,
-      paneIds
-    });
-  }
-
-  addEventListener("keydown", onKeyDown, { capture: true });
-  return () => removeEventListener("keydown", onKeyDown, { capture: true });
+      return {
+        shortcut,
+        paneIds
+      };
+    },
+    run: ({ shortcut, paneIds }) =>
+      runShortcut({
+        shortcut,
+        handlers,
+        paneIds
+      })
+  });
 }
 
 function runShortcut({

@@ -6,7 +6,7 @@
 // which tab to activate); the registrar wires both to the app's handlers and
 // leaves app text fields alone.
 
-import { isEditingText } from "@/lib/ui/keyboard/focus";
+import { registerCaptureShortcuts } from "@/lib/ui/keyboard/capture-shortcuts";
 import { Key } from "@/lib/ui/keyboard/keys";
 
 const NEW_TAB_KEY = "t";
@@ -142,42 +142,27 @@ export function registerTabShortcuts(handlers: TabShortcutHandlers) {
     [TabAction.PREVIOUS]: handlers.previous
   };
 
-  function onKeyDown(event: KeyboardEvent) {
-    const action = matchTabShortcut(event);
-    // Only reach for the number matcher when it isn't an action chord already.
-    const iSelectedTab =
-      action === null
-        ? matchTabSelection({
-            chord: event,
-            count: handlers.tabCount()
-          })
-        : null;
-    if (action === null && iSelectedTab === null) {
-      return;
+  return registerCaptureShortcuts<TabAction | number>({
+    match(event) {
+      // Only reach for the number matcher when it isn't an action chord already.
+      const action = matchTabShortcut(event);
+      if (action !== null) {
+        return action;
+      }
+
+      return matchTabSelection({
+        chord: event,
+        count: handlers.tabCount()
+      });
+    },
+    run(shortcut) {
+      const isTabIndex = typeof shortcut === "number";
+      if (isTabIndex) {
+        handlers.selectTab(shortcut);
+        return;
+      }
+
+      actionHandlers[shortcut]();
     }
-
-    // Leave app text fields (session rename, commit message) to their own key
-    // handling. The terminal's textarea is deliberately not exempt - these
-    // shortcuts must work while an agent has focus, which is the common case.
-    if (isEditingText(document.activeElement)) {
-      return;
-    }
-
-    // Win over the terminal and any browser default (Ctrl+W closing the webview,
-    // Alt+Arrow history nav) by consuming the event here in the capture phase.
-    event.preventDefault();
-    event.stopImmediatePropagation();
-
-    if (action !== null) {
-      actionHandlers[action]();
-      return;
-    }
-
-    if (iSelectedTab !== null) {
-      handlers.selectTab(iSelectedTab);
-    }
-  }
-
-  addEventListener("keydown", onKeyDown, { capture: true });
-  return () => removeEventListener("keydown", onKeyDown, { capture: true });
+  });
 }
