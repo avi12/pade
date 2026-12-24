@@ -4,10 +4,10 @@
   import type { Agent } from "@/lib/types/agent";
   import BrandMark from "@/lib/ui/brand/BrandMark.svelte";
 
-  // Shown only when more than one agent is installed - the user picks which to
-  // launch. `path` is the already-chosen workspace the agent will start in, shown
-  // up front so the user knows where they're about to run. They can switch or add
-  // more agents later from the session bar.
+  // Shown when the window's last session quit right after it launched (a failed
+  // start, see `session-exit`), so PADE does not respawn it into a loop: the
+  // user picks an agent to retry or switch to. `path` is the workspace the agent
+  // will start in, shown up front so the user knows where they're about to run.
   const { agents, path, onpick, onswitchproject }: {
     agents: Agent[];
     path: string;
@@ -19,10 +19,10 @@
 <div class="onboarding">
   <div class="card">
     <BrandMark />
-    <h1>Choose an agent to start.</h1>
+    <h1>Choose an agent to start</h1>
     <p class="lede">
-      Several agents are installed on this machine. Pick one to begin - you can
-      switch or run more side by side later.
+      The agent quit right after it launched. Pick one to retry or switch to - you
+      can run more side by side later
     </p>
 
     <button class="cwd" onclick={onswitchproject}>
