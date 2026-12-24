@@ -8,9 +8,9 @@ import {
   NoReadingReason,
   UsageWindowKind
 } from "@/lib/types/usage";
+import { Severity } from "@/lib/ui/severity";
 import { worstLimit } from "@/lib/usage/groups/limit-ranking";
 import { usageResetTime } from "@/lib/usage/groups/reset-time";
-import { Severity } from "@/lib/ui/severity";
 import type { AgentGroup, Limit } from "@/lib/usage/groups/usage-model";
 import { limitKey, type SeveritySlice } from "@/lib/usage/groups/usage-spotlight";
 

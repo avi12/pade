@@ -1,7 +1,7 @@
+import { AgentId } from "@/lib/agent/agent-id";
 // Maps an agent id to its brand glyph in the icon set, falling back to the
 // generic terminal mark for an agent with no brand icon.
 import type { IconName } from "@/lib/icon-name";
-import { AgentId } from "@/lib/agent/agent-id";
 
 // Each agent's own brand mark. Unlike the stroke-based UI icons, these are filled
 // glyphs - the SVGs carry their own `fill="currentColor" stroke="none"`. Aider has

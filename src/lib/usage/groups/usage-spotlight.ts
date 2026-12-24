@@ -1,9 +1,9 @@
 // Cross-agent views of the groups: the severity breakdown, the spotlighted limit,
 // just-reset detection and the kind legend.
 
+import { Severity } from "@/lib/ui/severity";
 import { outranks, worstLimit, worstRanked } from "@/lib/usage/groups/limit-ranking";
 import type { RankedLimit } from "@/lib/usage/groups/limit-ranking";
-import { Severity } from "@/lib/ui/severity";
 import type { AgentGroup, Limit } from "@/lib/usage/groups/usage-model";
 
 // ── Panel view-model ────────────────────────────────────────────────────────

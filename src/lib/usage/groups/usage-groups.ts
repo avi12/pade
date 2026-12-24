@@ -15,9 +15,9 @@ import type { Agent, AgentSession } from "@/lib/types/agent";
 import { SESSION_WINDOW_HOURS } from "@/lib/types/pacing";
 import { CreditsState, UsageWindowKind } from "@/lib/types/usage";
 import type { AccountUsage, CreditBalance, NoReading, UsageWindow } from "@/lib/types/usage";
+import { Severity } from "@/lib/ui/severity";
 import { worstLimit } from "@/lib/usage/groups/limit-ranking";
 import { hasResetPassed, resetCountdown, resetTimestamp } from "@/lib/usage/groups/reset-time";
-import { Severity } from "@/lib/ui/severity";
 import type { AgentGroup, Limit } from "@/lib/usage/groups/usage-model";
 import { formatPercent } from "@/lib/util/format";
 
