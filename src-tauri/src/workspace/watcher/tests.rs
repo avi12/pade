@@ -12,9 +12,10 @@ use crate::workspace::watcher::git_state::{
     drain_burst, git_directory_lifecycle_changed, git_state_directories, is_git_directory_entry,
     is_git_state_file, unique_directories, GitStateMessage,
 };
-use crate::workspace::watcher::ignore::{
-    is_under_static_ignore_directory, manifest_ignore_directories, static_ignore_directories,
+use crate::workspace::watcher::ignore::generated::{
+    manifest_ignore_directories, static_ignore_directories,
 };
+use crate::workspace::watcher::ignore::is_under_static_ignore_directory;
 use crate::workspace::watcher::ignore::{IgnorePolicy, IgnoreRules};
 use crate::workspace::watcher::languages::{
     language_news, planned_language_routes, LanguageNews, LanguageRoute,

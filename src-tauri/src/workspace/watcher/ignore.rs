@@ -1,6 +1,13 @@
 //! Which paths the Change Feed ignores: static directories, gitignore and git check-ignore.
+//! The generated-directory catalog lives in `generated`, the batched git exchange in
+//! `check_ignore`; this file holds the policy and the memo.
 
-use crate::util::BUILD_OUTPUT_DIRECTORIES;
+mod check_ignore;
+pub(super) mod generated;
+
+use check_ignore::{git_ignored_among, CheckIgnoreQuestion};
+use generated::{noisy_directories, static_ignore_directories};
+
 use crate::vcs::git_in;
 use crate::workspace::gitignore::NestedRules;
 use crate::workspace::gitignore::GITIGNORE_FILE_NAME;
@@ -8,10 +15,8 @@ use crate::workspace::watcher::registry::ProjectRootPayload;
 use crate::workspace::watcher::registry::ProjectWatch;
 use std::collections::HashMap;
 use std::collections::HashSet;
-use std::io::Write;
 use std::path::Path;
 use std::path::PathBuf;
-use std::process::Stdio;
 use std::sync::Mutex;
 use tauri::AppHandle;
 use tauri::Emitter;
@@ -19,21 +24,6 @@ use tauri::Emitter;
 /// The git metadata entry a workspace gains when `git init` runs - the one
 /// authoritative spelling of the `.git` name.
 pub(super) const GIT_DIRECTORY_NAME: &str = ".git";
-
-/// Tool-state folders the watcher treats as noise on top of the shared
-/// [`BUILD_OUTPUT_DIRECTORIES`] catalog: git's own folder and the `.ade` folder
-/// PADE kept its state in before it was renamed.
-const TOOL_STATE_DIRECTORIES: &[&str] = &[GIT_DIRECTORY_NAME, ".ade"];
-
-/// Folders that hold dependencies, build output or tool state. Their names only
-/// decide anything where there is no git to ask; in a repo they merely say which
-/// ignored changes are too noisy to keep (see [`IgnoreRules::drops`]).
-fn noisy_directories() -> impl Iterator<Item = &'static str> {
-    BUILD_OUTPUT_DIRECTORIES
-        .iter()
-        .chain(TOOL_STATE_DIRECTORIES)
-        .copied()
-}
 
 /// Whether `path` is git's own bookkeeping, never a change of the project's.
 pub(super) fn is_git_metadata(path: &Path) -> bool {
@@ -259,86 +249,6 @@ const GIT_IGNORE_CACHE_LIMIT: usize = 16_384;
 /// events it holds, so the answer is never stale.
 pub(super) const FEED_IGNORE_EVENT: &str = "feed://ignore-changed";
 
-/// The build- and dependency-output directories a given manifest file implies
-/// should be excluded when there is no git to consult. The single authoritative
-/// home for the manifest→ignore-directories mapping; each name is a real
-/// per-ecosystem generated directory. Matched by exact file name, or by extension
-/// for the .NET project/solution manifests. Returns an empty slice for a file that
-/// implies nothing.
-pub(super) fn manifest_ignore_directories(file_name: &str) -> &'static [&'static str] {
-    const NODE: &[&str] = &[
-        "node_modules",
-        "dist",
-        "build",
-        "out",
-        "coverage",
-        ".next",
-        ".nuxt",
-        ".svelte-kit",
-        ".turbo",
-        ".cache",
-        ".parcel-cache",
-    ];
-    const RUST: &[&str] = &["target"];
-    const PYTHON: &[&str] = &[
-        "__pycache__",
-        ".venv",
-        "venv",
-        ".mypy_cache",
-        ".pytest_cache",
-        ".ruff_cache",
-        ".tox",
-        "build",
-        "dist",
-        ".eggs",
-    ];
-    const GO_DIRECTORIES: &[&str] = &["vendor", "bin"];
-    const JVM: &[&str] = &["target", "build", ".gradle"];
-    const RUBY: &[&str] = &["vendor", ".bundle"];
-    const PHP: &[&str] = &["vendor"];
-    const DOTNET: &[&str] = &["bin", "obj"];
-    const NONE: &[&str] = &[];
-
-    let extension = Path::new(file_name)
-        .extension()
-        .and_then(|name| name.to_str());
-    if matches!(extension, Some("csproj" | "sln" | "fsproj")) {
-        return DOTNET;
-    }
-
-    match file_name {
-        "package.json" | "pnpm-lock.yaml" | "yarn.lock" | "package-lock.json" => NODE,
-        "Cargo.toml" => RUST,
-        "pyproject.toml" | "requirements.txt" | "setup.py" | "Pipfile" => PYTHON,
-        "go.mod" => GO_DIRECTORIES,
-        "pom.xml" | "build.gradle" | "build.gradle.kts" => JVM,
-        "Gemfile" => RUBY,
-        "composer.json" => PHP,
-        _ => NONE,
-    }
-}
-
-/// The set of directory names to exclude in static mode: the [`noisy_directories`]
-/// baseline unioned with the ignore directories implied by every manifest file
-/// sitting directly in `root`. One cheap one-level directory scan, run once per
-/// armed root.
-pub(super) fn static_ignore_directories(root: &Path) -> HashSet<String> {
-    let mut directories: HashSet<String> = noisy_directories().map(str::to_string).collect();
-    let Ok(entries) = std::fs::read_dir(root) else {
-        return directories;
-    };
-    for entry in entries.flatten() {
-        let file_name = entry.file_name();
-        let Some(name) = file_name.to_str() else {
-            continue;
-        };
-        for &directory in manifest_ignore_directories(name) {
-            directories.insert(directory.to_string());
-        }
-    }
-    directories
-}
-
 pub(super) fn is_gitignore_file(path: &Path) -> bool {
     path.file_name().and_then(|name| name.to_str()) == Some(GITIGNORE_FILE_NAME)
 }
@@ -424,98 +334,4 @@ fn folders_between(root: &Path, path: &Path) -> Vec<PathBuf> {
         .collect::<Vec<_>>();
     folders.reverse();
     folders
-}
-
-/// One path put to `git check-ignore`, spelled the way git takes it and echoes
-/// it back: relative to the work tree, `/`-separated, and a folder with a
-/// trailing `/` so folder-only patterns (`build/`) match it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct CheckIgnoreQuestion {
-    spelling: String,
-}
-
-impl CheckIgnoreQuestion {
-    const FOLDER_SUFFIX: char = '/';
-
-    fn file(root: &Path, path: &Path) -> Option<Self> {
-        let relative = path.strip_prefix(root).ok()?.to_str()?;
-        Some(Self {
-            spelling: relative.replace('\\', "/"),
-        })
-    }
-
-    fn folder(root: &Path, folder: &Path) -> Option<Self> {
-        let mut question = Self::file(root, folder)?;
-        question.spelling.push(Self::FOLDER_SUFFIX);
-        Some(question)
-    }
-
-    /// Whether git listed this question among the ignored, however it trimmed
-    /// a folder's trailing `/`.
-    fn is_in(&self, ignored: &HashSet<String>) -> bool {
-        ignored.contains(&self.spelling)
-            || ignored.contains(self.spelling.trim_end_matches(Self::FOLDER_SUFFIX))
-    }
-}
-
-/// Shell one `git -C <root> check-ignore -z --stdin` for a whole batch - the
-/// paths written to it NUL-separated, as VS Code feeds it - and return the
-/// paths git would ignore (exit 0: some are, 1: none are). Because
-/// git evaluates each path against every applicable ignore source itself, this
-/// honors nested `.gitignore` files, `.git/info/exclude`, `core.excludesFile`,
-/// and negations. `None` when git gave no answer - it failed to spawn or exited
-/// with an error - so the caller neither trusts nor memoizes it. Scoped to
-/// `root` via `-C`, never PADE's process cwd.
-///
-/// The exchange runs on a thread of its own. This is called from notify's
-/// watcher thread, and on Windows a write to a child's stdin waits alertably:
-/// notify's own completion routine then runs inside that wait, takes the event
-/// handler lock this very thread already holds, and deadlocks it - which froze
-/// every terminal once the locks it held starved the async runtime.
-fn git_ignored_among(root: &Path, questions: &[CheckIgnoreQuestion]) -> Option<HashSet<String>> {
-    std::thread::scope(|scope| {
-        scope
-            .spawn(|| ask_git_check_ignore(root, questions))
-            .join()
-            .ok()
-            .flatten()
-    })
-}
-
-fn ask_git_check_ignore(root: &Path, questions: &[CheckIgnoreQuestion]) -> Option<HashSet<String>> {
-    const SOME_IGNORED_EXIT_CODE: i32 = 0;
-    const NONE_IGNORED_EXIT_CODE: i32 = 1;
-    const PATH_SEPARATOR: char = '\0';
-    let mut child = git_in(root)
-        .args(["check-ignore", "-z", "--stdin"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()?;
-    let mut batch = String::new();
-    for question in questions {
-        batch.push_str(&question.spelling);
-        batch.push(PATH_SEPARATOR);
-    }
-    // Dropping stdin after the write closes it, so git answers and exits.
-    let is_written = child
-        .stdin
-        .take()
-        .is_some_and(|mut stdin| stdin.write_all(batch.as_bytes()).is_ok());
-    let output = child.wait_with_output().ok()?;
-    if !is_written {
-        return None;
-    }
-    match output.status.code() {
-        Some(SOME_IGNORED_EXIT_CODE) => Some(
-            String::from_utf8_lossy(&output.stdout)
-                .split(PATH_SEPARATOR)
-                .filter(|path| !path.is_empty())
-                .map(str::to_owned)
-                .collect(),
-        ),
-        Some(NONE_IGNORED_EXIT_CODE) => Some(HashSet::new()),
-        _ => None,
-    }
 }
