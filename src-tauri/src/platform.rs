@@ -4,7 +4,8 @@
 //! video transcoding (`clipboard`, `media`), the file previews built on it that
 //! the Change Feed and the commit view share (`preview`), and the outside apps
 //! it hands off to or reports into (`design`, `discord`), and whether it runs
-//! from its MSIX package (`package`).
+//! from its MSIX package (`package`), plus the `WebView2` environment its
+//! windows launch into (`webview_environment`).
 
 pub(crate) mod clipboard;
 pub(crate) mod contextmenu;
@@ -16,5 +17,7 @@ pub(crate) mod package;
 pub(crate) mod preview;
 pub(crate) mod recovery;
 pub(crate) mod system_load;
+#[cfg(windows)]
+pub(crate) mod webview_environment;
 pub(crate) mod window;
 pub(crate) mod window_handoff;

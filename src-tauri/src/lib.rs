@@ -1,3 +1,7 @@
+//! PADE's wiring: declares the top-level modules, registers every Tauri
+//! command, and builds the app (plugins, window events, setup). Logic lives in
+//! the modules; this file only connects them.
+
 // Rebuild when the shared target dir last served another checkout (.cargo/config.toml)
 const _: Option<&str> = option_env!("PADE_CHECKOUT");
 
@@ -16,81 +20,6 @@ mod vcs;
 mod workspace;
 
 use tauri::Manager;
-
-/// The value an opt-in environment switch is set to when it is on.
-#[cfg(windows)]
-const SWITCH_ON: &str = "1";
-
-/// Whether the opt-in environment switch `variable` is on.
-#[cfg(windows)]
-fn is_switch_on(variable: &str) -> bool {
-    std::env::var(variable).is_ok_and(|value| value == SWITCH_ON)
-}
-
-/// The user's Windows regional format ("Region > Regional format"), as a
-/// BCP 47 tag such as `en-IL`. Only a well-formed tag is passed on, since it
-/// lands on a browser command line.
-#[cfg(windows)]
-fn regional_format() -> Option<String> {
-    let locale = util::registry_string(r"HKCU\Control Panel\International", "LocaleName")?;
-    let is_well_formed = !locale.is_empty()
-        && locale
-            .chars()
-            .all(|character| character.is_ascii_alphanumeric() || character == '-');
-    is_well_formed.then_some(locale)
-}
-
-/// The `WebView2` browser switches and user-data folder, set as environment
-/// before any window (and thus any `WebView2` environment) is created.
-#[cfg(windows)]
-fn configure_webview2_environment() {
-    // Switches the launcher already passed (a smoke test's own debugging port)
-    // come first: PADE adds to them, never replaces them.
-    let mut browser_arguments: Vec<String> = std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS")
-        .into_iter()
-        .filter(|inherited| !inherited.trim().is_empty())
-        .collect();
-    // Dev-only and explicit opt-in: CDP lets any local process control the
-    // privileged webview, so a normal debug build must not expose it.
-    #[cfg(debug_assertions)]
-    if is_switch_on("PADE_ENABLE_CDP") {
-        browser_arguments.push("--remote-debugging-port=9222 --remote-allow-origins=*".to_string());
-    }
-    // Opt-in software rendering: when another process saturates the GPU (a
-    // game), the webview's composited frames queue behind it and every UI
-    // interaction stalls on the commits. `--disable-gpu` renders on the CPU
-    // instead, decoupling ADE from the GPU queue entirely - slower frames in
-    // absolute terms, but immune to GPU contention.
-    let is_software_render_preferred = workspace::load().prefs.passthrough.get("softwareRender")
-        == Some(&serde_json::Value::Bool(true));
-    let should_render_in_software =
-        is_software_render_preferred || is_switch_on("PADE_SOFTWARE_RENDER");
-    if should_render_in_software {
-        browser_arguments.push("--disable-gpu".to_string());
-    }
-    // WebView2 takes its locale - and so every `Intl` date, time and number -
-    // from the Windows display language, not the regional format the user
-    // picked (English UI with Israeli dates and a 24-hour clock is en-IL).
-    if let Some(locale) = regional_format() {
-        browser_arguments.push(format!("--lang={locale}"));
-    }
-    if !browser_arguments.is_empty() {
-        std::env::set_var(
-            "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
-            browser_arguments.join(" "),
-        );
-    }
-    // Give this instance its own WebView2 user-data folder, keyed by the launch
-    // project, so two projects open in parallel run in separate browser + GPU
-    // process trees rather than sharing one (the shared default lets one
-    // instance's GPU load compound into the other and trip a DWM reset). Unlike
-    // the additional-arguments var above (which appends), WEBVIEW2_USER_DATA_FOLDER
-    // *replaces* the folder WebView2 would otherwise derive - the supported way
-    // to override it, since `--user-data-dir` as a browser arg is ignored.
-    if let Some(folder) = workspace::webview_data_directory() {
-        std::env::set_var("WEBVIEW2_USER_DATA_FOLDER", folder);
-    }
-}
 
 // Mostly the command registry (`generate_handler!`) + builder wiring - one long
 // but flat list, not branching logic, so the line count is expected to grow with
@@ -112,7 +41,7 @@ pub fn run() {
         return;
     }
     #[cfg(windows)]
-    configure_webview2_environment();
+    platform::webview_environment::configure();
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -142,7 +71,7 @@ pub fn run() {
             terminal::runner::init(handle);
             workspace::watcher::init(handle);
             agents::running_model::init(handle);
-            agents::conversation_watch::init(handle);
+            agents::transcripts::conversation_watch::init(handle);
             agents::buddy::init(handle);
             update::init(handle);
             pacing::init(handle);
@@ -216,21 +145,21 @@ pub fn run() {
             terminal::pty::pty_list,
             platform::recovery::recovery_arm,
             terminal::theming::agent_theme_publish,
-            agents::resume::agent_resume_args,
-            agents::conversations::agent_conversations,
+            agents::registry::resume::agent_resume_args,
+            agents::transcripts::conversations::agent_conversations,
             agents::storage::chat_storage,
             agents::storage::chat_storage_delete,
-            agents::session_context::agent_session_context,
-            agents::session_context::agent_session_goal,
-            agents::token_burn::session_token_usage,
+            agents::transcripts::session_context::agent_session_context,
+            agents::transcripts::session_context::agent_session_goal,
+            agents::transcripts::token_burn::session_token_usage,
             agents::running_model::agent_running_model,
             agents::running_model::agent_model_options,
             agents::running_model::agent_apply_model,
             agents::buddy::agent_buddy_speech,
             agents::running_model::pacing_control::agent_set_pacing_control,
             agents::running_model::pacing_control::hook_notes::agent_pacing_spawn_refused,
-            agents::keybindings::claude_keybindings,
-            agents::compaction::claude_auto_compact_window,
+            agents::registry::keybindings::claude_keybindings,
+            agents::transcripts::compaction::claude_auto_compact_window,
             terminal::runner::runner_start,
             terminal::runner::runner_stop,
             terminal::runner::runner_list,
@@ -287,8 +216,8 @@ pub fn run() {
             agents::naming::project_autoname,
             agents::naming::session_generate_name,
             agents::naming::session_naming_pause,
-            agents::summary::session_summarize,
-            agents::user_prompts::session_user_prompts,
+            agents::transcripts::summary::session_summarize,
+            agents::transcripts::user_prompts::session_user_prompts,
             workspace::launch::launch_context,
             workspace::store::settings_get,
             workspace::roots::workspace_add_root,
