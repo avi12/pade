@@ -60,7 +60,7 @@ export function syncWindowAddress({
     const query = windowQueryFor(project());
     if (location.search !== query) {
       history.replaceState(null, "", query);
-      armRecoveryAtAddress();
+      queueMicrotask(armRecoveryAtAddress);
     }
   });
 
@@ -76,7 +76,8 @@ export function syncWindowAddress({
       return;
     }
 
-    registerProject(project());
+    const path = project();
+    queueMicrotask(async () => await registerProject(path));
   });
 
   async function registerProject(path: string) {
@@ -95,7 +96,8 @@ export function syncWindowAddress({
       path: project(),
       labels: settings.labels
     });
-    titleWindow(hasNamedProject ? `PADE - ${workspace}` : "PADE");
+    const title = hasNamedProject ? `PADE - ${workspace}` : "PADE";
+    queueMicrotask(async () => await titleWindow(title));
   });
 
   // Best-effort: a window closing mid-retitle keeps whatever title it had.

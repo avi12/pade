@@ -12,22 +12,23 @@ import { SessionStatus } from "@/lib/types/agent";
 // Each promise resolution needs a microtask turn; fake timers cover the
 // timeout path without real waiting.
 async function settled(promise: Promise<void>) {
-  let isResolved = false;
-  // Observe resolution without blocking on it - `settled` returns after two
+  // Observe resolution without blocking on it - `settled` answers within two
   // microtask turns whether or not the promise resolved (the point is to tell
-  // an already-settled promise from a pending one, so it can't be awaited here).
-  async function markResolved() {
+  // an already-settled promise from a pending one, so it can't be awaited alone).
+  async function isFulfilled() {
     try {
       await promise;
-      isResolved = true;
+      return true;
     } catch {
-      // A rejected promise counts as not-resolved for this helper.
+      return false;
     }
   }
-  markResolved();
-  await Promise.resolve();
-  await Promise.resolve();
-  return isResolved;
+  async function unresolvedAfterTwoTurns() {
+    await Promise.resolve();
+    await Promise.resolve();
+    return false;
+  }
+  return await Promise.race([isFulfilled(), unresolvedAfterTwoTurns()]);
 }
 
 describe("session status", () => {

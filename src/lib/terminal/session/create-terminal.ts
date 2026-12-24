@@ -63,8 +63,8 @@ export function createTerminal(host: HTMLElement) {
     // refuses anything that isn't http(s), so a file:// or custom-scheme
     // link an agent emits goes nowhere.
     linkHandler: {
-      activate(_event, uri) {
-        openTerminalLink(uri);
+      async activate(_event, uri) {
+        await openTerminalLink(uri);
       }
     }
   });

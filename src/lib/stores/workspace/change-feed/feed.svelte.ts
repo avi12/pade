@@ -155,7 +155,7 @@ function foldArrived() {
     // An event proves the watch is armed, so an identity missed when the project
     // was first held can be learned now.
     if (!armedAtByProject.has(root)) {
-      adoptLiveWatch(root);
+      queueMicrotask(async () => await adoptLiveWatch(root));
     }
   }
 
@@ -239,8 +239,8 @@ async function startFeedSubscription() {
 export function keepFeedsOf(projects: string[]) {
   // Arming the singleton subscription is a self-contained side effect with no
   // follow-up here - the store reacts as events land, and startFeedSubscription
-  // owns its own error handling - so a lazy call with no await is safe.
-  startFeedSubscription();
+  // owns its own error handling - so it runs on its own in a microtask.
+  queueMicrotask(startFeedSubscription);
 
   for (const project of feedsByProject.keys()) {
     if (!projects.includes(project)) {
@@ -253,7 +253,7 @@ export function keepFeedsOf(projects: string[]) {
   for (const project of projects) {
     if (!feedsByProject.has(project)) {
       feedsByProject.set(project, []);
-      adoptLiveWatch(project);
+      queueMicrotask(async () => await adoptLiveWatch(project));
     }
   }
 }

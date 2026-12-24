@@ -145,10 +145,10 @@ export function createSessionAutomation({
     queueMicrotask(async () => await Promise.all(switches.map(modelSwitcher.request)));
   });
 
-  async function recoverFailedMcpReload(session: AgentSession) {
+  function recoverFailedMcpReload(session: AgentSession) {
     dropMcpReload(session.id);
     showToast(`${session.agent.label} couldn't reload MCP - preparing a handoff`);
-    await autoHandoff.restartForConfiguration(session);
+    queueMicrotask(async () => await autoHandoff.restartForConfiguration(session));
   }
 
   $effect(() => {
@@ -263,10 +263,8 @@ export function createSessionAutomation({
     });
   }
   onMount(refreshClaudeCompaction);
-  onMount(() => {
-    subscribeToMcpChanges();
-    return () => unlistenMcp?.();
-  });
+  onMount(subscribeToMcpChanges);
+  onDestroy(() => unlistenMcp?.());
 
   return {
     /** Writes the handoff document a saved temp workspace continues from. */

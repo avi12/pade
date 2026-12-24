@@ -81,7 +81,6 @@ async function recount(path: string) {
 }
 
 async function listenForChanges() {
-  isListening = true;
   await onMessage(EventType.LANGUAGES_CHANGED, ({ data: path }) => {
     clearTimeout(recountTimers.get(path));
     recountTimers.set(
@@ -95,9 +94,12 @@ async function listenForChanges() {
 }
 
 function ensureListening() {
-  if (!isListening) {
-    listenForChanges();
+  if (isListening) {
+    return;
   }
+
+  isListening = true;
+  queueMicrotask(listenForChanges);
 }
 
 const projectLanguages = createVisiblePathBatch<LanguageShare[]>({

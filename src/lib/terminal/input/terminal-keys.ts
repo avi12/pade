@@ -206,7 +206,7 @@ export function attachWheelForwarding({
 
     if (notches !== 0) {
       const scrollKey = notches < 0 ? PAGE_UP : PAGE_DOWN;
-      write(scrollKey.repeat(Math.abs(notches)));
+      queueMicrotask(async () => await write(scrollKey.repeat(Math.abs(notches))));
     }
   }
 

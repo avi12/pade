@@ -47,9 +47,9 @@ export function createChatActions({
   // in a new window. Deleting forgets the chat first, then closes it if it is
   // live here.
   const chatClickHost: ChatClickHost = {
-    select(id) {
+    async select(id) {
       windowSessions.select(id);
-      screen.showWorkspace();
+      await screen.showWorkspace();
     },
     focusElsewhere: roster.focus,
     moveToNewWindow: handoffs.moveToNewWindow,

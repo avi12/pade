@@ -317,7 +317,7 @@ export function setNaming({
   });
 
   if (sessionStatus(id) === SessionStatus.enum.working) {
-    generate({ id });
+    queueMicrotask(async () => await generate({ id }));
   }
 }
 
@@ -451,7 +451,7 @@ function reconcileNaming({ id, status }: { id: string; status: SessionStatus }) 
   });
 
   if (hasBeenWorking && !isWorking) {
-    generate({ id });
+    queueMicrotask(async () => await generate({ id }));
   }
 
   controller.lastStatus = status;

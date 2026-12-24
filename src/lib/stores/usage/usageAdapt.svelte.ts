@@ -218,10 +218,13 @@ export function createUsageAdapter(host: AdaptHost) {
         id: session.id,
         choice: null
       });
-      capSubagents({
-        session,
-        model: null
-      });
+      queueMicrotask(
+        async () =>
+          await capSubagents({
+            session,
+            model: null
+          })
+      );
       return undefined;
     }
 

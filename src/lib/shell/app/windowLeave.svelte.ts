@@ -1,4 +1,4 @@
-import { onMount } from "svelte";
+import { onDestroy, onMount } from "svelte";
 
 import { onWindowCloseRequested } from "@/lib/ipc/platform";
 import type { WindowSessions } from "@/lib/shell/sessions/windowSessions.svelte";
@@ -61,10 +61,8 @@ export function createWindowLeave({
       await runExclusiveLeave(closeWorkspaceGracefully);
     });
   }
-  onMount(() => {
-    interceptWindowClose();
-    return () => unlistenCloseRequested?.();
-  });
+  onMount(interceptWindowClose);
+  onDestroy(() => unlistenCloseRequested?.());
 
   return {
     get isInFlight() {

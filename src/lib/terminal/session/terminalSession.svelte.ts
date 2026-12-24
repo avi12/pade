@@ -145,17 +145,18 @@ export function createTerminalSession({
   });
   const screenSampler = createScreenSampler({
     intervalMs: CONTEXT_SCREEN_SAMPLE_MS,
-    sample() {
+    async sample() {
       if (!terminal) {
         return;
       }
 
       const rows = viewportRows(terminal);
-      delivery.answerTrustGate(rows);
+      const trustGateAnswer = delivery.answerTrustGate(rows);
       observeAgentScreen({
         id: session().id,
         text: rows.join("\n")
       });
+      await trustGateAnswer;
     }
   });
   const output = createTerminalOutputScheduler({
@@ -276,15 +277,17 @@ export function createTerminalSession({
   // Wire the terminal's own events: keystrokes out to the PTY, the key and wheel
   // overrides, and every change of scroll, screen and size.
   function attachTerminalEvents({ grid, elPane }: { grid: Terminal; elPane: HTMLElement }) {
-    grid.onData(data => {
+    grid.onData(async data => {
       if (isFocusReport(data)) {
         return;
       }
 
+      // Each step starts in order; the prompt's notes and the keystroke's write
+      // are awaited together at the end so neither holds the other back.
+      const promptNotes: Promise<unknown>[] = [];
       if (data === ENTER) {
         dismissApiError(session().id);
-        takeOverPacing(session().id);
-        noteSessionPrompt(session());
+        promptNotes.push(takeOverPacing(session().id), noteSessionPrompt(session()));
       }
 
       activity.noteInput(data);
@@ -300,7 +303,7 @@ export function createTerminalSession({
         resetNaming(session().id);
       }
 
-      writeTyped(data);
+      await Promise.all([...promptNotes, writeTyped(data)]);
     });
     // Keys the user pressed, which the terminal's own replies in `onData` are not.
     grid.onKey(async () => await noteSessionTyping(session()));
@@ -322,9 +325,9 @@ export function createTerminalSession({
       fit.updateAnchor();
       output.schedule();
     });
-    grid.buffer.onBufferChange(() => {
+    grid.buffer.onBufferChange(async () => {
       if (fit.syncScreen(grid)) {
-        colorScheme.reportToSubscribedAgent();
+        await colorScheme.reportToSubscribedAgent();
       }
     });
     grid.onResize(({ cols: columns, rows }) =>

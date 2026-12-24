@@ -6,7 +6,7 @@
 // from (`setFrontProjectSource`) - the project-scoped stores follow it on their
 // own.
 
-import { onMount, untrack } from "svelte";
+import { onDestroy, onMount } from "svelte";
 
 import { createAutoNamer } from "@/lib/agent/auto-name";
 import { Command, EventType, onMessage, sendMessage } from "@/lib/ipc/messaging";
@@ -80,7 +80,8 @@ export function startWindowServices({
   // or the window reloaded onto it - bring back the cards of its tasks still
   // running in the backend.
   $effect(() => {
-    adoptRunningTasks(taskCatalog.snapshot);
+    const { snapshot } = taskCatalog;
+    queueMicrotask(async () => await adoptRunningTasks(snapshot));
   });
 
   // Adopt settings another window - or another PADE instance - changed: it
@@ -96,10 +97,8 @@ export function startWindowServices({
   async function subscribeToSettingsChanges() {
     unlistenSettings = await onMessage(EventType.SETTINGS_CHANGED, rereadSettings);
   }
-  onMount(() => {
-    subscribeToSettingsChanges();
-    return () => unlistenSettings?.();
-  });
+  onMount(subscribeToSettingsChanges);
+  onDestroy(() => unlistenSettings?.());
 
   // Whatever brings a project to the front - opening it, or picking one of its
   // sessions already running here - records it as the most recent, so the
@@ -115,7 +114,7 @@ export function startWindowServices({
       return;
     }
 
-    recordFrontProject(path);
+    queueMicrotask(async () => await recordFrontProject(path));
   });
 
   // The front project's editors, for the top-bar launcher and the Change Feed's
@@ -124,7 +123,7 @@ export function startWindowServices({
   $effect(() => {
     const root = frontProject();
     if (root) {
-      untrack(() => refreshEditors(root));
+      queueMicrotask(async () => await refreshEditors(root));
     }
   });
 
@@ -146,7 +145,7 @@ export function startWindowServices({
       sessionProjects: windowSessions.sessions.map(session => session.project),
       frontProject: frontProject()
     });
-    untrack(() => watchWindowProjects(roots));
+    queueMicrotask(async () => await watchWindowProjects(roots));
   });
 
   // The branch pill reports the member the switcher points at, so picking a
@@ -157,7 +156,7 @@ export function startWindowServices({
       return;
     }
 
-    untrack(repository.load);
+    queueMicrotask(repository.load);
   });
 
   // Keep the branch pill honest: a branch switch, git init, or remote change in
@@ -173,10 +172,8 @@ export function startWindowServices({
       await Promise.all([repository.load(), refreshMemberBranches()]);
     });
   }
-  onMount(() => {
-    subscribeToGitState();
-    return () => unlistenGitState?.();
-  });
+  onMount(subscribeToGitState);
+  onDestroy(() => unlistenGitState?.());
 
   // ── Discord Rich Presence ────────────────────────────────────────────────────
   // Broadcast "Playing PADE" (opt-in), optionally naming the open project. The
@@ -208,7 +205,7 @@ export function startWindowServices({
       return;
     }
 
-    updateDiscordPresence({
+    const presence = {
       isEnabled: discordEnabled,
       isProjectShown: discordShowProject,
       project: frontProject(),
@@ -216,7 +213,8 @@ export function startWindowServices({
       // and re-publishes the friendly name, not the stale temp-<stamp> folder.
       labels: settings.labels,
       kind: discordProjectKind
-    });
+    };
+    queueMicrotask(async () => await updateDiscordPresence(presence));
   });
 
   // Auto-name a temp workspace once the agent has produced real work
@@ -226,18 +224,16 @@ export function startWindowServices({
     isOptedOut: () => settings.prefs.autoNameTemp === false,
     labelOf: path => settings.labels[path]
   });
-  onMount(() => {
-    autoNamer.start();
-    return () => autoNamer.dispose();
-  });
+  onMount(autoNamer.start);
+  onDestroy(() => autoNamer.dispose());
 
   // Send-from-IDE bridge (lib/terminal/input/send-shortcut): copy in any external editor, press
   // the global shortcut, and the clipboard lands in the active agent's input.
-  onMount(() => {
-    registerSendShortcut({
+  onMount(async () => {
+    await registerSendShortcut({
       activeId: () => windowSessions.activeId,
       activeLabel: () => windowSessions.activeSession?.agent.label ?? "agent"
     });
-    return () => unregisterSendShortcut();
   });
+  onDestroy(() => unregisterSendShortcut());
 }

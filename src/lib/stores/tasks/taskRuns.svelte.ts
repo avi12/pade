@@ -153,7 +153,7 @@ async function startListeners() {
   const pendingUnlistens: UnlistenFn[] = [];
   try {
     pendingUnlistens.push(
-      await onMessage(EventType.PTY_DATA, ({ data }) => {
+      await onMessage(EventType.PTY_DATA, async ({ data }) => {
         const lines = data.data.split("\n");
         const { snapshot } = taskCatalog;
         for (const task of knownTaskCommands(snapshot)) {
@@ -167,7 +167,7 @@ async function startListeners() {
             continue;
           }
 
-          attachWhenRunning({
+          await attachWhenRunning({
             sessionId: data.id,
             task,
             project: snapshot.project

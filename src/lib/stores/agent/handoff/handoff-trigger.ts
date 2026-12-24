@@ -36,11 +36,15 @@ export function scanForHandoffs(context: HandoffContext) {
     const isHandOff = verdict === ScanVerdict.HAND_OFF || verdict === ScanVerdict.HAND_OFF_MID_TURN;
     if (isHandOff) {
       state.markHandingOff(session.id);
-      context.runHandoff({
-        session,
-        reason: HandoffReason.CONTEXT_LIMIT,
-        isMidTurn: verdict === ScanVerdict.HAND_OFF_MID_TURN
-      });
+      const isMidTurn = verdict === ScanVerdict.HAND_OFF_MID_TURN;
+      queueMicrotask(
+        async () =>
+          await context.runHandoff({
+            session,
+            reason: HandoffReason.CONTEXT_LIMIT,
+            isMidTurn
+          })
+      );
     }
   }
 
@@ -58,10 +62,13 @@ export function forceHandoff({ context, session }: { context: HandoffContext; se
   }
 
   context.state.markHandingOff(session.id);
-  context.runHandoff({
-    session,
-    reason: HandoffReason.CONTEXT_LIMIT
-  });
+  queueMicrotask(
+    async () =>
+      await context.runHandoff({
+        session,
+        reason: HandoffReason.CONTEXT_LIMIT
+      })
+  );
 }
 
 // An MCP membership change must launch the same governed agent again so it

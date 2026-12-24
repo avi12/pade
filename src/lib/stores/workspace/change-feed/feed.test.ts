@@ -234,6 +234,8 @@ describe("feed per project", () => {
   it("asks the watch status of each newly held project by its own root", async () => {
     const { sendMessage } = await import("@/lib/ipc/messaging");
     keepFeedsOf([FRONT, BEHIND]);
+    // Each held project learns its live watch in a microtask of its own.
+    await new Promise<void>(resolve => queueMicrotask(resolve));
 
     expect(sendMessage).toHaveBeenCalledWith(Command.WATCH_STATUS, { root: FRONT });
     expect(sendMessage).toHaveBeenCalledWith(Command.WATCH_STATUS, { root: BEHIND });

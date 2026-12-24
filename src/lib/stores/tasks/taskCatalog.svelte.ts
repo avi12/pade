@@ -3,7 +3,6 @@
 // the same accepted TaskGroup[] rather than fetching or reconstructing it.
 
 import type { UnlistenFn } from "@tauri-apps/api/event";
-import { untrack } from "svelte";
 
 import { Command, EventType, onMessage, sendMessage } from "@/lib/ipc/messaging";
 import { frontProject } from "@/lib/stores/workspace/active-project/frontProject.svelte";
@@ -101,14 +100,10 @@ export function createTaskCatalog(dependencies: TaskCatalogDependencies = defaul
     }
   }
 
-  async function refreshAfterManifestChange() {
-    await refresh();
-  }
-
   async function start() {
     try {
       const descriptors = await dependencies.descriptors();
-      const nextUnlisten = await dependencies.onChange(({ root, path }) => {
+      const nextUnlisten = await dependencies.onChange(async ({ root, path }) => {
         const isListedManifest =
           root === currentProject() &&
           isManifestPath({
@@ -116,7 +111,7 @@ export function createTaskCatalog(dependencies: TaskCatalogDependencies = defaul
             path
           });
         if (isListedManifest) {
-          refreshAfterManifestChange();
+          await refresh();
         }
       });
       snapshot = {
@@ -157,10 +152,11 @@ export function createTaskCatalog(dependencies: TaskCatalogDependencies = defaul
 export const taskCatalog = createTaskCatalog();
 
 // The window's catalog follows its front project: each one that comes to the
-// front is scanned afresh.
+// front is scanned afresh. The scan runs in a microtask, untracked: it reads
+// and writes the catalog's own snapshot, which this effect must not depend on.
 $effect.root(() => {
   $effect(() => {
     const project = frontProject();
-    untrack(() => taskCatalog.refresh(project));
+    queueMicrotask(async () => await taskCatalog.refresh(project));
   });
 });

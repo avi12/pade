@@ -10,8 +10,6 @@
 //
 // The pure half (where a member lives, what to call it) is `lib/workspace/members/workspace-members`.
 
-import { untrack } from "svelte";
-
 import { Command, sendMessage } from "@/lib/ipc/messaging";
 import { frontProject } from "@/lib/stores/workspace/active-project/frontProject.svelte";
 import type { WorkspaceMember } from "@/lib/types/workspace";
@@ -116,10 +114,11 @@ export async function refreshMemberBranches() {
 }
 
 // Follow the window's front project: each one that comes to the front has its
-// members counted afresh.
+// members counted afresh. The load runs in a microtask, untracked: it reads and
+// writes this store's own state, which the effect must not depend on.
 $effect.root(() => {
   $effect(() => {
     const projectRoot = frontProject();
-    untrack(() => loadWorkspaceMembers(projectRoot));
+    queueMicrotask(async () => await loadWorkspaceMembers(projectRoot));
   });
 });

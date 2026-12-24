@@ -100,7 +100,7 @@ export function createAgentRetheme(host: AgentRethemeHost) {
   async function restartMismatchedAgents() {
     const mismatched = host.sessions().filter(isPaintedInStaleScheme);
     for (const session of mismatched.filter(each => !isSessionIdle(each.id))) {
-      rethemeWhenIdle(session.id);
+      queueMicrotask(async () => await rethemeWhenIdle(session.id));
     }
 
     const targets = mismatched.filter(session => isSessionIdle(session.id));
@@ -162,7 +162,7 @@ export function createAgentRetheme(host: AgentRethemeHost) {
       }
 
       lastFollowedScheme = scheme;
-      followScheme(scheme);
+      queueMicrotask(async () => await followScheme(scheme));
     }
   };
 }

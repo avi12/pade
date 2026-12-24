@@ -49,16 +49,17 @@ export function createPtyWriter({
     isWriteInFlight = false;
   }
 
-  return function write(data: string) {
-    return new Promise<void>(settle => {
+  return async function write(data: string) {
+    const accepted = new Promise<void>(settle => {
       queuedWrites.push({
         data,
         settle
       });
-
-      if (!isWriteInFlight) {
-        flush();
-      }
     });
+
+    // The first write of a burst starts the flush now; the caller still settles
+    // the moment its own bytes are accepted, not when the whole burst drains.
+    const isIdle = !isWriteInFlight;
+    await (isIdle ? Promise.race([accepted, flush()]) : accepted);
   };
 }

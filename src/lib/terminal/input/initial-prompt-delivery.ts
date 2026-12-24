@@ -96,7 +96,7 @@ export function createInitialPromptDelivery({
   function verifySubmission() {
     isAwaitingVerify = true;
     clearTimeout(verifyTimer);
-    verifyTimer = setTimeout(() => {
+    verifyTimer = setTimeout(async () => {
       isAwaitingVerify = false;
 
       if (isWorking()) {
@@ -104,7 +104,7 @@ export function createInitialPromptDelivery({
         return;
       }
 
-      deliverIfReady();
+      await deliverIfReady();
     }, SUBMIT_VERIFY_MS);
   }
 
