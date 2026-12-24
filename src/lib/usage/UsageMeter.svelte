@@ -1,19 +1,20 @@
 <script lang="ts">
   import { AgentId } from "@/lib/agent/agent-id";
-  import { fetchAccountReading, latestAccount } from "@/lib/stores/usage/accountReadings.svelte";
+  import {
+    accountNoReadings,
+    readingTime,
+    refreshAccountReadings,
+    shownAccountReadings,
+    trackAccountReadings
+  } from "@/lib/stores/usage/accountReadings.svelte";
   import { limitResetOffers, refreshLimitResetOffers } from "@/lib/stores/usage/limitReset.svelte";
   import type { AgentSession } from "@/lib/types/agent";
-  import type { AccountUsage, NoReading } from "@/lib/types/usage";
   import { buildGroups } from "@/lib/usage/groups/usage-groups";
   import { justResetLimits, limitPercentages } from "@/lib/usage/groups/usage-spotlight";
   import LimitResetConfirm from "@/lib/usage/limit-reset/LimitResetConfirm.svelte";
-  import { noReadingsOf, pendingResetBoundaries, withLastGoodReadings } from "@/lib/usage/meter/usage-meter";
-  import type { KeptReading } from "@/lib/usage/meter/usage-meter";
   import UsagePanel from "@/lib/usage/meter/UsagePanel.svelte";
   import UsageTrigger from "@/lib/usage/meter/UsageTrigger.svelte";
-  import { settledValue } from "@/lib/util/async/settled";
-  import { onDestroy, untrack } from "svelte";
-  import { SvelteSet } from "svelte/reactivity";
+  import { untrack } from "svelte";
 
   // The running agent sessions - one usage group per distinct coding agent among
   // them is derived below (the shell's windowSessions owns the list; the shell fallback and
@@ -25,29 +26,10 @@
   } = $props();
 
   // Live account usage per agent (mirrors claude.ai / `claude /usage` and Codex's
-  // own limits): each agent's rate-limit windows - the session, weekly, and any
-  // per-model caps - read via that vendor's usage endpoint from the local token,
-  // keyed by agent id. The backend caches each (~3 min), so this polls slowly.
-  // Which agents have a reading to show (an hour-old one stands in while the
-  // endpoint refuses); the numbers themselves are the newest any reader
-  // brought (`latestAccount`), so pacing's badge and the meter never disagree.
-  let shownAccounts = $state<ReadonlyMap<string, AccountUsage | null>>(new Map());
-  const accounts = $derived(
-    new Map([...shownAccounts].map(([id, account]) => [id, account === null ? null : latestAccount(id) ?? account]))
-  );
-  // Why each agent's latest ask brought no reading (signed out, sign-in
-  // expired, …), so a pill without numbers can say so instead of a bare dash.
-  let noReadings = $state<ReadonlyMap<string, NoReading>>(new Map());
-  // A ticking clock so the "resets in …" countdowns stay live between polls.
-  let now = $state(Date.now());
-
-  const ACCOUNT_REFRESH_MS = 180_000;
-  // The countdowns it feeds ("resets in 3h 30m") have minute granularity, so a
-  // half-minute tick keeps them honest at a thirtieth of the repaints a
-  // per-second clock would force (idle frames are what make the app heavy).
-  const CLOCK_TICK_MS = 30_000;
-  const RESET_SETTLE_MS = 1_000;
-  const refreshedResetBoundaries = new SvelteSet<string>();
+  // own limits), read and kept fresh by the account readings store while the
+  // meter is up; the meter only shows it.
+  trackAccountReadings(() => [...new Set(sessions.map(session => session.agent.id))]);
+  const accounts = $derived(shownAccountReadings());
 
   // One group per distinct running agent, worst-first (see usage-groups.ts). Each
   // agent carries its real limits when its account resolved; an agent with no
@@ -55,43 +37,11 @@
   const groups = $derived(
     buildGroups({
       accounts,
-      noReadings,
+      noReadings: accountNoReadings(),
       sessions,
-      now
+      now: readingTime()
     })
   );
-
-  // Each agent's last real reading, so one refused request (Claude's usage
-  // endpoint rate-limits) doesn't blank its pill - see withLastGoodReadings.
-  let keptReadings: ReadonlyMap<string, KeptReading> = new Map();
-
-  // Fetch each distinct running agent's account (Claude, Codex, …) in parallel,
-  // keyed by agent id. An agent with no local usage signal resolves to null and
-  // renders as an "unknown" group - never fabricated - unless it had a real
-  // reading within the last hour, which stands in while the endpoint refuses.
-  async function loadAccounts({ shouldForceRefresh = false }: { shouldForceRefresh?: boolean } = {}) {
-    const agentIds = [...new Set(sessions.map(session => session.agent.id))];
-    const entries = await Promise.all(
-      agentIds.map(async id => [
-        id,
-        await settledValue({
-          promise: fetchAccountReading({
-            agent: id,
-            shouldForceRefresh
-          }),
-          fallback: null
-        })
-      ] as const)
-    );
-    noReadings = noReadingsOf(entries);
-    const read = withLastGoodReadings({
-      fresh: new Map(entries.map(([id, reading]) => [id, reading?.account ?? null])),
-      kept: keptReadings,
-      now: Date.now()
-    });
-    keptReadings = read.kept;
-    return read.accounts;
-  }
 
   // Each new Claude usage reading re-checks the free reset, so the offer follows
   // the meter's own refresh instead of keeping a timer of its own.
@@ -117,61 +67,6 @@
     });
     previousPercentages = current;
   });
-
-  async function refreshAtResetBoundary() {
-    now = Date.now();
-    shownAccounts = await loadAccounts({ shouldForceRefresh: true });
-  }
-
-  $effect(() => {
-    let isCancelled = false;
-    async function refreshAccounts() {
-      const next = await loadAccounts();
-      if (!isCancelled) {
-        shownAccounts = next;
-      }
-    }
-    refreshAccounts();
-    return () => {
-      isCancelled = true;
-    };
-  });
-
-  const accountTimer = setInterval(async () => {
-    shownAccounts = await loadAccounts();
-  }, ACCOUNT_REFRESH_MS);
-  const clockTimer = setInterval(() => {
-    now = Date.now();
-  }, CLOCK_TICK_MS);
-  // Refresh the moment a window resets: at once for one that already passed,
-  // otherwise on a timer set for the soonest one ahead.
-  $effect(() => {
-    const currentTime = Date.now();
-    const { expired, next } = pendingResetBoundaries({
-      accounts,
-      refreshed: refreshedResetBoundaries,
-      now: currentTime
-    });
-    if (expired) {
-      refreshedResetBoundaries.add(expired.value);
-      refreshAtResetBoundary();
-      return;
-    }
-
-    if (!next) {
-      return;
-    }
-
-    const timer = setTimeout(async () => {
-      refreshedResetBoundaries.add(next.value);
-      await refreshAtResetBoundary();
-    }, next.time - currentTime + RESET_SETTLE_MS);
-    return () => clearTimeout(timer);
-  });
-  onDestroy(() => {
-    clearInterval(accountTimer);
-    clearInterval(clockTimer);
-  });
 </script>
 
 <span class="usage-wrap menu-host">
@@ -180,9 +75,7 @@
   <UsagePanel {agent} {groups} {justReset} />
 
   <LimitResetConfirm
-    onreset={async () => {
-      shownAccounts = await loadAccounts({ shouldForceRefresh: true });
-    }}
+    onreset={refreshAccountReadings}
   />
 </span>
 
