@@ -24,9 +24,9 @@ pub(crate) async fn vcs_worktree_add(
     should_create: bool,
 ) -> Result<String, String> {
     off_worker(move || {
-        let cwd = String::from(cwd);
+        let cwd: &Path = cwd.as_ref();
         let branch = String::from(branch);
-        let toplevel = run_git(&cwd, &["rev-parse", "--show-toplevel"])?;
+        let toplevel = run_git(cwd, &["rev-parse", "--show-toplevel"])?;
         let repository_name = Path::new(toplevel.trim())
             .file_name()
             .and_then(|name| name.to_str())
@@ -44,9 +44,9 @@ pub(crate) async fn vcs_worktree_add(
         }
 
         if should_create {
-            run_git(&cwd, &["worktree", "add", "-b", &branch, &directory_text])?;
+            run_git(cwd, &["worktree", "add", "-b", &branch, &directory_text])?;
         } else {
-            run_git(&cwd, &["worktree", "add", &directory_text, &branch])?;
+            run_git(cwd, &["worktree", "add", &directory_text, &branch])?;
         }
         Ok(directory_text)
     })

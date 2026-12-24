@@ -4,12 +4,13 @@ use crate::util::off_worker_or_default;
 use crate::util::validated::PathText;
 use crate::vcs::branches::current_branch;
 use crate::vcs::{run_git, DEFAULT_REMOTE_NAME, HEAD_REFERENCE};
+use std::path::Path;
 
 /// The `branch.<name>.remote` value git writes for a branch that tracks
 /// another branch of the same repository rather than a real remote.
 const LOCAL_REPOSITORY_REMOTE: &str = ".";
 
-fn branch_remote_name(cwd: &str) -> String {
+fn branch_remote_name(cwd: &Path) -> String {
     let configured = current_branch(cwd)
         .map(|branch| format!("branch.{branch}.remote"))
         .and_then(|key| run_git(cwd, &["config", "--get", &key]).ok())
@@ -18,7 +19,7 @@ fn branch_remote_name(cwd: &str) -> String {
     configured.unwrap_or_else(|| DEFAULT_REMOTE_NAME.to_string())
 }
 
-fn remote_default_branch(cwd: &str) -> Option<String> {
+fn remote_default_branch(cwd: &Path) -> Option<String> {
     let remote = branch_remote_name(cwd);
     let remote_head = format!("refs/remotes/{remote}/{HEAD_REFERENCE}");
     let symbolic = run_git(cwd, &["symbolic-ref", "--short", &remote_head]).ok()?;
@@ -32,11 +33,11 @@ fn remote_default_branch(cwd: &str) -> Option<String> {
 /// normalized to a browsable `https://host/owner/repo` form.
 #[tauri::command]
 pub(crate) async fn vcs_remote_url(cwd: PathText) -> Option<String> {
-    off_worker_or_default(move || remote_url(&String::from(cwd))).await
+    off_worker_or_default(move || remote_url(cwd.as_ref())).await
 }
 
 /// The browsable URL behind [`vcs_remote_url`].
-pub(crate) fn remote_url(cwd: &str) -> Option<String> {
+pub(crate) fn remote_url(cwd: &Path) -> Option<String> {
     let remote = branch_remote_name(cwd);
     let raw = run_git(cwd, &["remote", "get-url", &remote]).ok()?;
     let url = raw.trim();
@@ -51,8 +52,8 @@ pub(crate) fn remote_url(cwd: &str) -> Option<String> {
 #[tauri::command]
 pub(crate) async fn vcs_default_branch(cwd: PathText) -> Option<String> {
     off_worker_or_default(move || {
-        let cwd = String::from(cwd);
-        remote_default_branch(&cwd)
+        let cwd: &Path = cwd.as_ref();
+        remote_default_branch(cwd)
     })
     .await
 }
@@ -93,7 +94,7 @@ mod tests {
             std::env::temp_dir().join(format!("pade-branch-remote-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&scratch);
         std::fs::create_dir_all(&scratch).expect("create scratch repository");
-        let cwd = scratch.to_string_lossy();
+        let cwd = scratch.clone();
         if crate::vcs::remote::run_git(&cwd, &["init", "-q"]).is_err() {
             let _ = std::fs::remove_dir_all(scratch);
             return;

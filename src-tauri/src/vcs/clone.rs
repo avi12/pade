@@ -208,7 +208,9 @@ impl AskPass {
             std::process::id()
         ));
         let script = if cfg!(windows) {
-            format!("@echo off\r\n\"%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\" -NoProfile -NonInteractive -Command \"[Console]::Out.Write($env:{PASSWORD_ENVIRONMENT_VARIABLE})\"\r\n")
+            format!(
+                "@echo off\r\n\"%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\" -NoProfile -NonInteractive -Command \"[Console]::Out.Write($env:{PASSWORD_ENVIRONMENT_VARIABLE})\"\r\n"
+            )
         } else {
             format!("#!/bin/sh\nprintf '%s' \"${PASSWORD_ENVIRONMENT_VARIABLE}\"\n")
         };

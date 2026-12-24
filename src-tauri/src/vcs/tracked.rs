@@ -63,7 +63,7 @@ pub(crate) fn head_file_text(
     let relative = path.strip_prefix(cwd).ok()?;
     let relative = relative.to_string_lossy().replace('\\', "/");
     let object = format!("{HEAD_REFERENCE}:{relative}");
-    let text = run_git(&cwd.to_string_lossy(), &["show", "--no-textconv", &object]).ok()?;
+    let text = run_git(cwd, &["show", "--no-textconv", &object]).ok()?;
     let within_limit = u64::try_from(text.len()).ok()? <= maximum_bytes;
     (within_limit && !text.contains('\0')).then_some(text)
 }
@@ -98,7 +98,7 @@ mod tests {
         let scratch = std::env::temp_dir().join(format!("pade-head-text-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&scratch);
         std::fs::create_dir_all(&scratch).expect("create scratch repository");
-        let cwd = scratch.to_string_lossy();
+        let cwd = scratch.clone();
         if run_git(&cwd, &["init", "-q"]).is_err() {
             let _ = std::fs::remove_dir_all(scratch);
             return;

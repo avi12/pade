@@ -54,11 +54,10 @@ pub(crate) struct CommitDetail {
 
 #[tauri::command]
 pub(crate) async fn vcs_commit(cwd: PathText, sha: CommitSha) -> Result<CommitDetail, String> {
-    let cwd = String::from(cwd);
-    off_worker(move || commit_detail(&cwd, sha.as_str())).await
+    off_worker(move || commit_detail(cwd.as_ref(), sha.as_str())).await
 }
 
-fn commit_detail(cwd: &str, sha: &str) -> Result<CommitDetail, String> {
+fn commit_detail(cwd: &Path, sha: &str) -> Result<CommitDetail, String> {
     // Header + full body in one shot: subject on its own line, then the body.
     let format = format!("--format={}{FIELD_SEPARATOR}%b", commit_header_format());
     // Both listings use `-z` so a renamed path arrives as its own NUL-separated
@@ -179,11 +178,11 @@ pub(crate) async fn vcs_commit_diff(
     path: RelativePath,
 ) -> Result<String, String> {
     off_worker(move || {
-        let cwd = String::from(cwd);
+        let cwd: &Path = cwd.as_ref();
         let path = String::from(path);
         let sha = sha.as_str();
         run_git(
-            &cwd,
+            cwd,
             &["show", "--no-color", "--end-of-options", sha, "--", &path],
         )
     })
@@ -199,7 +198,7 @@ const MAXIMUM_VIDEO_BYTES: u64 = 512 * 1024 * 1024;
 /// for a file the commit deleted, as its parent had it, so a deletion previews
 /// what was removed. `path` is repository-relative, as `vcs_commit` lists it;
 /// the spec starts with the validated id, so it can never read as an option.
-fn commit_blob(cwd: &str, sha: &str, path: &str) -> Option<(String, u64)> {
+fn commit_blob(cwd: &Path, sha: &str, path: &str) -> Option<(String, u64)> {
     [format!("{sha}:{path}"), format!("{sha}^:{path}")]
         .into_iter()
         .find_map(|spec| {
@@ -211,7 +210,7 @@ fn commit_blob(cwd: &str, sha: &str, path: &str) -> Option<(String, u64)> {
 
 /// The bytes of `path` at the commit (see [`commit_blob`]), `None` when it has
 /// no such file or the file is larger than `maximum_bytes`.
-fn read_commit_blob(cwd: &str, sha: &str, path: &str, maximum_bytes: u64) -> Option<Vec<u8>> {
+fn read_commit_blob(cwd: &Path, sha: &str, path: &str, maximum_bytes: u64) -> Option<Vec<u8>> {
     let (spec, size) = commit_blob(cwd, sha, path)?;
     let is_too_large = size > maximum_bytes;
     if is_too_large {
@@ -232,7 +231,7 @@ impl Drop for ScratchFile {
 
 /// Copy `path` at the commit into a scratch file ffmpeg can open (it needs a
 /// seekable input - an MP4's index often sits at its end). Blocking.
-fn write_commit_blob(cwd: &str, sha: &str, path: &str) -> Option<ScratchFile> {
+fn write_commit_blob(cwd: &Path, sha: &str, path: &str) -> Option<ScratchFile> {
     static NEXT_SCRATCH: AtomicU64 = AtomicU64::new(0);
 
     let (spec, size) = commit_blob(cwd, sha, path)?;
@@ -260,13 +259,13 @@ pub(crate) async fn vcs_commit_image(
     path: RelativePath,
 ) -> Result<Option<FeedImage>, String> {
     off_worker(move || {
-        let cwd = String::from(cwd);
+        let cwd: &Path = cwd.as_ref();
         let path = String::from(path);
         let sha = sha.as_str();
         if image_mime_type(Path::new(&path)).is_none() {
             return Ok(None);
         }
-        Ok(read_commit_blob(&cwd, sha, &path, MAXIMUM_IMAGE_BYTES)
+        Ok(read_commit_blob(cwd, sha, &path, MAXIMUM_IMAGE_BYTES)
             .and_then(|bytes| FeedImage::from_bytes(Path::new(&path), &bytes)))
     })
     .await
@@ -282,13 +281,12 @@ pub(crate) async fn vcs_commit_video(
     sha: CommitSha,
     path: RelativePath,
 ) -> Result<Option<FeedVideo>, String> {
-    let cwd = String::from(cwd);
     let path = String::from(path);
     let sha = String::from(sha);
     if !is_video(Path::new(&path)) {
         return Ok(None);
     }
-    let scratch = off_worker(move || Ok(write_commit_blob(&cwd, &sha, &path))).await?;
+    let scratch = off_worker(move || Ok(write_commit_blob(cwd.as_ref(), &sha, &path))).await?;
     let Some(scratch) = scratch else {
         return Ok(None);
     };
@@ -305,10 +303,10 @@ pub(crate) async fn vcs_commit_text(
     path: RelativePath,
 ) -> Result<Option<String>, String> {
     off_worker(move || {
-        let cwd = String::from(cwd);
+        let cwd: &Path = cwd.as_ref();
         let path = String::from(path);
         let sha = sha.as_str();
-        Ok(read_commit_blob(&cwd, sha, &path, MAXIMUM_PREVIEW_BYTES).and_then(preview_text))
+        Ok(read_commit_blob(cwd, sha, &path, MAXIMUM_PREVIEW_BYTES).and_then(preview_text))
     })
     .await
 }
@@ -329,7 +327,7 @@ mod tests {
         let root = std::env::temp_dir().join(format!("pade-inspect-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).ok()?;
-        let cwd = root.to_string_lossy().to_string();
+        let cwd = root.clone();
         let git = |arguments: &[&str]| run_git(&cwd, arguments);
         git(&["init", "-q"]).ok()?;
         std::fs::write(root.join("logo.png"), b"\x89PNG bytes").ok()?;
@@ -354,7 +352,7 @@ mod tests {
         let Some((root, added, _)) = scratch_repository("read") else {
             return;
         };
-        let cwd = root.to_string_lossy().to_string();
+        let cwd = root.clone();
         let image = read_commit_blob(&cwd, &added, "logo.png", BLOB_LIMIT_BYTES);
         let text = read_commit_blob(&cwd, &added, "notes.md", BLOB_LIMIT_BYTES);
         let oversized = read_commit_blob(&cwd, &added, "logo.png", TINY_LIMIT_BYTES);
@@ -370,7 +368,7 @@ mod tests {
         let Some((root, _, removed)) = scratch_repository("deleted") else {
             return;
         };
-        let cwd = root.to_string_lossy().to_string();
+        let cwd = root.clone();
         let image = read_commit_blob(&cwd, &removed, "logo.png", BLOB_LIMIT_BYTES);
         let missing = read_commit_blob(&cwd, &removed, "absent.png", BLOB_LIMIT_BYTES);
         let _ = std::fs::remove_dir_all(&root);
@@ -384,7 +382,7 @@ mod tests {
         let Some((root, added, _)) = scratch_repository("scratch") else {
             return;
         };
-        let cwd = root.to_string_lossy().to_string();
+        let cwd = root.clone();
         let scratch = write_commit_blob(&cwd, &added, "logo.png").expect("copy the blob out");
         let copied = std::fs::read(&scratch.0).ok();
         let scratch_path = scratch.0.clone();

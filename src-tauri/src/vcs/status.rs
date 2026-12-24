@@ -4,6 +4,7 @@
 use crate::util::off_worker;
 use crate::util::validated::PathText;
 use serde::Serialize;
+use std::path::Path;
 
 use crate::vcs::{run_git, StatusKind};
 
@@ -42,9 +43,9 @@ fn classify(index: char, worktree: char) -> (StatusKind, bool) {
 #[tauri::command]
 pub(crate) async fn vcs_status(cwd: PathText) -> Result<Vec<StatusEntry>, String> {
     off_worker(move || {
-        let cwd = String::from(cwd);
+        let cwd: &Path = cwd.as_ref();
         // NUL-delimited records survive paths with spaces/newlines.
-        let raw = run_git(&cwd, &["status", "--porcelain=v1", "-z"])?;
+        let raw = run_git(cwd, &["status", "--porcelain=v1", "-z"])?;
         Ok(parse_status(&raw))
     })
     .await
@@ -91,14 +92,14 @@ pub(crate) async fn vcs_diff(
     is_staged: bool,
 ) -> Result<String, String> {
     off_worker(move || {
-        let cwd = String::from(cwd);
+        let cwd: &Path = cwd.as_ref();
         let mut arguments = vec!["diff", "--no-color"];
         if is_staged {
             arguments.push("--staged");
         }
         arguments.push("--");
         arguments.push(path.as_str());
-        run_git(&cwd, &arguments)
+        run_git(cwd, &arguments)
     })
     .await
 }

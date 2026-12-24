@@ -5,6 +5,7 @@ use crate::util::validated::OptionalText;
 use crate::util::validated::{CommitSha, PathText};
 use crate::vcs::log::CommitLimit;
 use serde::Serialize;
+use std::path::Path;
 
 use crate::util::since_unix_epoch;
 use crate::vcs::{commit_header_format, run_git, CommitHeader, FIELD_SEPARATOR};
@@ -116,14 +117,14 @@ pub(crate) async fn vcs_restore_candidates(
     limit: Option<CommitLimit>,
 ) -> Result<Vec<RestoreCandidate>, String> {
     off_worker(move || {
-        let cwd = String::from(cwd);
+        let cwd: &Path = cwd.as_ref();
         let candidate_limit = limit.map_or(DEFAULT_CANDIDATE_LIMIT, |limit| limit.0);
         // %ct is the committer unix timestamp, used for time-hint scoring.
         let format = format!(
             "--pretty=format:{}{FIELD_SEPARATOR}%ct",
             commit_header_format()
         );
-        let raw = run_git(&cwd, &["log", &format!("-n{candidate_limit}"), &format])?;
+        let raw = run_git(cwd, &["log", &format!("-n{candidate_limit}"), &format])?;
 
         let query_tokens = tokenize(query.as_ref());
         let window = time_hint_window(query.as_ref(), since_unix_epoch().as_secs());
@@ -180,21 +181,21 @@ fn subject_match_ratio(subject: &str, query_tokens: &[String]) -> f32 {
 #[tauri::command]
 pub(crate) async fn vcs_restore_checkout(cwd: PathText, sha: CommitSha) -> Result<String, String> {
     off_worker(move || {
-        let cwd = String::from(cwd);
+        let cwd: &Path = cwd.as_ref();
         let sha = sha.as_str();
-        let short = run_git(&cwd, &["rev-parse", "--short", "--end-of-options", sha])?
+        let short = run_git(cwd, &["rev-parse", "--short", "--end-of-options", sha])?
             .trim()
             .to_string();
         let branch = format!("{RESTORE_BRANCH_PREFIX}{short}");
 
         // Does the restore branch already exist? Then just switch to it.
-        let branch_exists = run_git(&cwd, &["rev-parse", "--verify", "--quiet", &branch]).is_ok();
+        let branch_exists = run_git(cwd, &["rev-parse", "--verify", "--quiet", &branch]).is_ok();
         if branch_exists {
-            run_git(&cwd, &["switch", &branch])?;
+            run_git(cwd, &["switch", &branch])?;
         } else {
             // Create the branch at the target commit and switch to it in one step.
             // Any error (e.g. a dirty working tree) surfaces git's stderr verbatim.
-            run_git(&cwd, &["switch", "-c", &branch, sha])?;
+            run_git(cwd, &["switch", "-c", &branch, sha])?;
         }
         Ok(branch)
     })

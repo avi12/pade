@@ -3,6 +3,7 @@
 use crate::util::off_worker;
 use crate::util::validated::PathText;
 use serde::{Deserialize, Serialize};
+use std::path::Path;
 
 use crate::vcs::{
     commit_header_format, run_git, CommitHeader, NumstatRow, FIELD_SEPARATOR, RECORD_SEPARATOR,
@@ -40,9 +41,9 @@ pub(crate) struct CommitLimit(pub(super) u32);
 #[tauri::command]
 pub(crate) async fn vcs_log(cwd: PathText, limit: CommitLimit) -> Result<Vec<Commit>, String> {
     off_worker(move || {
-        let cwd = String::from(cwd);
+        let cwd: &Path = cwd.as_ref();
         let raw = run_git(
-            &cwd,
+            cwd,
             &[
                 "log",
                 &format!("-n{}", limit.0),

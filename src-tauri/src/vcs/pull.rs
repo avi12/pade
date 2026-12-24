@@ -9,6 +9,7 @@
 use crate::util::off_worker;
 use crate::util::validated::PathText;
 use serde::Serialize;
+use std::path::Path;
 
 use crate::vcs::run_git;
 
@@ -69,12 +70,11 @@ fn is_already_up_to_date(pull_output: &str) -> bool {
 // the window, and a wait that long shouldn't tie up an async worker either.
 #[tauri::command]
 pub(crate) async fn vcs_pull(cwd: PathText) -> Result<PullOutcome, String> {
-    let cwd = String::from(cwd);
-    off_worker(move || fast_forward_pull(&cwd)).await
+    off_worker(move || fast_forward_pull(cwd.as_ref())).await
 }
 
 /// The dirty-check + `git pull --ff-only` pass behind [`vcs_pull`].
-fn fast_forward_pull(cwd: &str) -> Result<PullOutcome, String> {
+fn fast_forward_pull(cwd: &Path) -> Result<PullOutcome, String> {
     let porcelain = run_git(cwd, &["status", "--porcelain"])?;
     if has_uncommitted_changes(&porcelain) {
         return Ok(PullOutcome {

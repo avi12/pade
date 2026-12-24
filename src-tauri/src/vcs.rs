@@ -104,26 +104,29 @@ impl<'row> NumstatRow<'row> {
 /// Disable every interactive credential path so a git command that reaches the
 /// network fails fast with a real error instead of hanging on an invisible
 /// terminal prompt or a credential-manager popup. The one authoritative home for
-/// this env pair - shared by [`run_git`] and the clone/probe sites.
+/// this env pair - applied by [`git_in`] and by the clone and probe sites that
+/// run outside any repository.
 fn harden_git(command: &mut std::process::Command) -> &mut std::process::Command {
     command
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GCM_INTERACTIVE", "never")
 }
 
-/// A bare `git -C <directory>` command, for callers outside `vcs` that read
-/// raw output or exit status rather than [`run_git`]'s string result. `-C`
-/// scopes it to that directory, never PADE's process cwd.
+/// The one builder for a hardened `git -C <directory>` command: [`run_git`] and
+/// its siblings add their arguments to it, and callers outside `vcs` that read
+/// raw output or exit status use it directly. `-C` scopes it to that
+/// directory, never PADE's process cwd.
 pub(crate) fn git_in(directory: &std::path::Path) -> std::process::Command {
     let mut command = crate::util::command("git");
     command.arg("-C").arg(directory);
+    harden_git(&mut command);
     command
 }
 
 /// Run Git inside one explicitly selected workspace. A Tauri process can host
 /// several windows at once, so the process working directory belongs to no one
 /// window and must never decide which repository a request reads or mutates.
-fn run_git(cwd: &str, arguments: &[&str]) -> Result<String, String> {
+fn run_git(cwd: &std::path::Path, arguments: &[&str]) -> Result<String, String> {
     run_git_bytes(cwd, arguments).map(into_text)
 }
 
@@ -134,17 +137,10 @@ fn into_text(stdout: Vec<u8>) -> String {
         .unwrap_or_else(|invalid| String::from_utf8_lossy(invalid.as_bytes()).into_owned())
 }
 
-/// The hardened `git <arguments>` [`run_git`] and its siblings spawn in `cwd`.
-fn git_command(cwd: &str, arguments: &[&str]) -> std::process::Command {
-    let mut command = crate::util::command("git");
-    command.args(arguments).current_dir(cwd);
-    harden_git(&mut command);
-    command
-}
-
 /// [`run_git`] for output that is not text - a committed image's raw bytes.
-fn run_git_bytes(cwd: &str, arguments: &[&str]) -> Result<Vec<u8>, String> {
-    let output = git_command(cwd, arguments)
+fn run_git_bytes(cwd: &std::path::Path, arguments: &[&str]) -> Result<Vec<u8>, String> {
+    let output = git_in(cwd)
+        .args(arguments)
         .output()
         .map_err(|error| format!("failed to run git: {error}"))?;
 
@@ -157,8 +153,9 @@ fn run_git_bytes(cwd: &str, arguments: &[&str]) -> Result<Vec<u8>, String> {
 /// [`run_git`] with its stdout streamed straight into `file`, for output too
 /// large to hold in memory - a committed video handed on to ffmpeg. Whether git
 /// succeeded.
-fn run_git_into(cwd: &str, arguments: &[&str], file: std::fs::File) -> bool {
-    git_command(cwd, arguments)
+fn run_git_into(cwd: &std::path::Path, arguments: &[&str], file: std::fs::File) -> bool {
+    git_in(cwd)
+        .args(arguments)
         .stdout(file)
         .stderr(std::process::Stdio::null())
         .status()

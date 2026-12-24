@@ -6,6 +6,7 @@ use crate::util::off_worker_or_default;
 use crate::util::validated::PathText;
 use crate::util::validated::{check_text, checked_text};
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 
 use crate::util::map_concurrently;
 use crate::vcs::{run_git, HEAD_REFERENCE};
@@ -14,7 +15,7 @@ use crate::vcs::{run_git, HEAD_REFERENCE};
 /// used by `vcs_commit`, the per-project branch chip, and remote resolution.
 /// `rev-parse --abbrev-ref HEAD` reports `HEAD` on a detached checkout, which
 /// (with an empty result on a non-repo) maps to `None` - no branch.
-pub(super) fn current_branch(cwd: &str) -> Option<String> {
+pub(super) fn current_branch(cwd: &Path) -> Option<String> {
     let raw = run_git(cwd, &["rev-parse", "--abbrev-ref", HEAD_REFERENCE]).ok()?;
     let name = raw.trim();
     let is_invalid_name = name.is_empty() || name == HEAD_REFERENCE;
@@ -34,7 +35,7 @@ pub(crate) async fn vcs_branch_of(paths: Vec<PathText>) -> BTreeMap<String, Stri
 }
 
 fn branches_of(paths: Vec<String>) -> BTreeMap<String, String> {
-    let branches = map_concurrently(&paths, |path| current_branch(path));
+    let branches = map_concurrently(&paths, |path| current_branch(Path::new(path)));
     paths
         .into_iter()
         .zip(branches)
@@ -45,7 +46,7 @@ fn branches_of(paths: Vec<String>) -> BTreeMap<String, String> {
 /// Every branch name one `git branch` invocation printed, in git's order and
 /// without the blank padding lines. The one place the branch list is parsed -
 /// [`vcs_branches`] and [`vcs_remote_branches`] differ only in the refs asked for.
-fn branch_names(cwd: &str, arguments: &[&str]) -> Result<Vec<String>, String> {
+fn branch_names(cwd: &Path, arguments: &[&str]) -> Result<Vec<String>, String> {
     let raw = run_git(cwd, arguments)?;
     Ok(raw
         .lines()
@@ -57,7 +58,7 @@ fn branch_names(cwd: &str, arguments: &[&str]) -> Result<Vec<String>, String> {
 
 /// The repo's local branches - the one query [`vcs_branches`] answers and
 /// [`vcs_remote_branches`] subtracts, so both read the same list.
-fn local_branches(cwd: &str) -> Result<Vec<String>, String> {
+fn local_branches(cwd: &Path) -> Result<Vec<String>, String> {
     branch_names(cwd, &["branch", "--format=%(refname:short)"])
 }
 
@@ -71,8 +72,8 @@ checked_text!(
 #[tauri::command]
 pub(crate) async fn vcs_branches(cwd: PathText) -> Result<Vec<String>, String> {
     off_worker(move || {
-        let cwd = String::from(cwd);
-        local_branches(&cwd)
+        let cwd: &Path = cwd.as_ref();
+        local_branches(cwd)
     })
     .await
 }
@@ -86,10 +87,10 @@ pub(crate) async fn vcs_branches(cwd: PathText) -> Result<Vec<String>, String> {
 #[tauri::command]
 pub(crate) async fn vcs_remote_branches(cwd: PathText) -> Result<Vec<String>, String> {
     off_worker(move || {
-        let cwd = String::from(cwd);
-        let local: BTreeSet<String> = local_branches(&cwd)?.into_iter().collect();
+        let cwd: &Path = cwd.as_ref();
+        let local: BTreeSet<String> = local_branches(cwd)?.into_iter().collect();
         let remote = branch_names(
-            &cwd,
+            cwd,
             &[
                 "for-each-ref",
                 "--format=%(refname:strip=3)",
@@ -117,10 +118,10 @@ pub(crate) async fn vcs_remote_branches(cwd: PathText) -> Result<Vec<String>, St
 #[tauri::command]
 pub(crate) async fn vcs_switch_branch(cwd: PathText, branch: BranchName) -> Result<String, String> {
     off_worker(move || {
-        let cwd = String::from(cwd);
+        let cwd: &Path = cwd.as_ref();
         let branch = String::from(branch);
-        run_git(&cwd, &["switch", "--end-of-options", &branch])?;
-        current_branch(&cwd).ok_or_else(|| format!("switched to {branch} but HEAD is detached"))
+        run_git(cwd, &["switch", "--end-of-options", &branch])?;
+        current_branch(cwd).ok_or_else(|| format!("switched to {branch} but HEAD is detached"))
     })
     .await
 }

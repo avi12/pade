@@ -119,7 +119,7 @@ fn repository_path<'source>(source: &'source str, repository: &str) -> Option<&'
 fn local_file(project: &Project, source: &str) -> Option<RelativePath> {
     let source = source.split(['?', '#']).next()?;
     let written = if source.contains("://") {
-        let repository = remote_url(project.root().to_str()?)?;
+        let repository = remote_url(project.root())?;
         repository_path(source, &repository)?
     } else {
         source.trim_start_matches('/')
