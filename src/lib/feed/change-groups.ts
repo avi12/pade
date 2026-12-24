@@ -12,7 +12,7 @@
 
 import type { ChangeEvent } from "@/lib/types/feed";
 import type { WorkspaceMember } from "@/lib/types/workspace";
-import { baseName, isSegmentPrefix } from "@/lib/util/paths";
+import { baseName, isSegmentPrefix, relativeToRoot } from "@/lib/util/paths";
 import { ROOT_GROUP_ID } from "@/lib/workspace/members/workspace-members";
 
 /** Coarse project role driving the group's badge. One authoritative home. */
@@ -74,7 +74,6 @@ const SCOPE_PREFIX = "@";
 /** Container folder + member folder. */
 const MEMBER_SEGMENTS = 2;
 const SCOPED_MEMBER_SEGMENTS = 3;
-const TRAILING_SLASHES = /\/+$/;
 
 interface Project {
   id: string;
@@ -82,16 +81,18 @@ interface Project {
   role: GroupRole;
 }
 
-// A path's segments relative to the workspace root, separators normalised and
-// case preserved (the display name keeps its real casing). Matching the root
-// prefix is case-insensitive so a drive-letter difference on Windows still lines
-// up; the events genuinely live under the root, so this can't mis-attribute.
+// A path's segments relative to the workspace root, case preserved (the
+// display name keeps its real casing). The root cut is `relativeToRoot`'s, so
+// it folds case exactly where `normalizePath` does (drive-letter paths only).
 function relativeSegments({ path, workspaceRoot }: { path: string; workspaceRoot: string }) {
-  const forwardPath = path.replaceAll("\\", "/");
-  const forwardRoot = workspaceRoot.replaceAll("\\", "/").replace(TRAILING_SLASHES, "");
-  const isUnderRoot = forwardPath.toLowerCase().startsWith(`${forwardRoot.toLowerCase()}/`);
-  const relative = isUnderRoot ? forwardPath.slice(forwardRoot.length + 1) : forwardPath;
-  return relative.split("/").filter(segment => segment.length > 0);
+  const relative = relativeToRoot({
+    path,
+    root: workspaceRoot
+  });
+  return relative
+    .replaceAll("\\", "/")
+    .split("/")
+    .filter(segment => segment.length > 0);
 }
 
 // The convention fallback: the project a changed path belongs to when no
