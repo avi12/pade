@@ -9,6 +9,7 @@
   import { AddRootStatus } from "@/lib/types/workspace";
   import type { ProjectEntry } from "@/lib/types/workspace";
   import BrandMark from "@/lib/ui/brand/BrandMark.svelte";
+  import { debounced } from "@/lib/util/async/debounce";
   import { settledValue } from "@/lib/util/async/settled";
   import { isTemporaryWorkspace } from "@/lib/util/paths";
   import type { Relocator } from "@/lib/workspace/relocate/workspace-relocate";
@@ -145,19 +146,19 @@
 
   // The filesystem answers in bursts (one delete lands as several events), so the
   // rescan is debounced - one refresh per settled change, not one per event.
-  let rescan: ReturnType<typeof setTimeout> | undefined;
+  // A folder appearing/vanishing under a watched root only moves projects
+  // around - the light refresh, not a full editor re-detect.
+  const rescan = debounced({
+    task: refreshProjects,
+    delayMilliseconds: RESCAN_DEBOUNCE_MILLISECONDS
+  });
   let unlisten: (() => void) | undefined;
 
   onMount(async () => {
     await refresh();
     createRoot ||= popularRoot(settings);
     isLoaded = true;
-    unlisten = await onMessage(EventType.DIRECTORIES_CHANGED, () => {
-      clearTimeout(rescan);
-      // A folder appearing/vanishing under a watched root only moves projects
-      // around - the light refresh, not a full editor re-detect.
-      rescan = setTimeout(refreshProjects, RESCAN_DEBOUNCE_MILLISECONDS);
-    });
+    unlisten = await onMessage(EventType.DIRECTORIES_CHANGED, () => rescan.schedule());
   });
 
   // Which projects other windows hold, kept live so their rows never offer a
@@ -169,7 +170,7 @@
   });
 
   onDestroy(() => {
-    clearTimeout(rescan);
+    rescan.cancel();
     unlisten?.();
     unlistenWindows?.();
     // Let the folders go: nothing should hold a handle on them once the picker is

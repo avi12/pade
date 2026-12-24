@@ -2,6 +2,7 @@
   import { Command, EventType, onMessage, sendMessage } from "@/lib/ipc/messaging";
   import { setPanelHeader } from "@/lib/stores/ui/sidePanel.svelte";
   import type { Commit, StatusEntry } from "@/lib/types/vcs";
+  import { debounced } from "@/lib/util/async/debounce";
   import { latestOnly } from "@/lib/util/async/latest-only";
   import { settledValue } from "@/lib/util/async/settled";
   import { pullWorkspace } from "@/lib/vcs/pull-workspace";
@@ -60,32 +61,31 @@
   }
 
   // Debounced refresh so a burst of saves triggers one status fetch.
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  function scheduleRefresh() {
-    clearTimeout(timer);
-    timer = setTimeout(refresh, REFRESH_DEBOUNCE_MS);
-  }
+  const scheduledRefresh = debounced({
+    task: refresh,
+    delayMilliseconds: REFRESH_DEBOUNCE_MS
+  });
 
   onMount(async () => {
     // Only this panel's project counts: the window also watches the projects
     // behind it, and their changes say nothing about this one's status.
     unlisten = await onMessage(EventType.FEED_CHANGE, ({ data: { root } }) => {
       if (root === project) {
-        scheduleRefresh();
+        scheduledRefresh.schedule();
       }
     });
     // A branch switch, remote change, or git init reshapes the status and the
     // log without necessarily touching a watched file - refresh on it too.
     unlistenGitState = await onMessage(EventType.GIT_STATE, ({ data: { root } }) => {
       if (root === project) {
-        scheduleRefresh();
+        scheduledRefresh.schedule();
       }
     });
   });
   onDestroy(() => {
     unlisten?.();
     unlistenGitState?.();
-    clearTimeout(timer);
+    scheduledRefresh.cancel();
   });
 
   // The lazy panel remains alive when this window switches projects, so route

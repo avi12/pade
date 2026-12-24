@@ -7,9 +7,12 @@
   import { Key } from "@/lib/ui/keyboard/keys";
   import { collapseRow, expandRow, flipDuration } from "@/lib/ui/motion";
   import { truncationTooltip } from "@/lib/ui/tooltip/truncation-tooltip";
+  import { probeWhenQuiet } from "@/lib/util/async/debounce";
   import { normalizePath } from "@/lib/util/paths";
   import { nextSegmentCompletion } from "@/panels/picker/path-field/path-completion";
   import { flip } from "svelte/animate";
+
+  const PATH_PROBE_DEBOUNCE_MILLISECONDS = 120;
 
   // A folder-path text field with directory autocomplete. As the path is typed
   // the backend is probed (debounced) for what it is on disk plus its child
@@ -89,7 +92,8 @@
 
   // Debounced backend probe: what the typed path is on disk (and whether its
   // parent exists) + directory completions. The result flows to the host via the
-  // bound `probe`. Empty field clears it immediately.
+  // bound `probe`. Empty field clears it immediately; a failed probe reads as
+  // nothing on disk.
   $effect(() => {
     const path = trimmed;
     if (path.length === 0) {
@@ -102,14 +106,17 @@
       return;
     }
 
-    const timer = setTimeout(async () => {
-      const result = await sendMessage(Command.WORKSPACE_PROBE_PATH, { path });
-      probe = {
-        path,
-        result
-      };
-    }, 120);
-    return () => clearTimeout(timer);
+    return probeWhenQuiet({
+      probe: () => sendMessage(Command.WORKSPACE_PROBE_PATH, { path }),
+      fallback: EMPTY_PATH_PROBE,
+      delayMilliseconds: PATH_PROBE_DEBOUNCE_MILLISECONDS,
+      onSettled(result) {
+        probe = {
+          path,
+          result
+        };
+      }
+    });
   });
 
   // Drive the manual popover's top-layer visibility off `listVisible`. A typeahead

@@ -10,6 +10,7 @@
     isSshCloneUrl,
     repositoryFolderName
   } from "@/lib/validate";
+  import { probeWhenQuiet } from "@/lib/util/async/debounce";
   import { cloneRepository } from "@/panels/picker/clone/clone-repository";
   import CloneCredentials from "@/panels/picker/clone/CloneCredentials.svelte";
   import CloneUrlField from "@/panels/picker/clone/CloneUrlField.svelte";
@@ -74,7 +75,8 @@
 
   // Debounced live probe: does the typed repository exist, and can this
   // machine's auth see it? An answer, not a guess - the same philosophy as the
-  // add-root path probe, pointed at the network.
+  // add-root path probe, pointed at the network. A probe that fails reads as
+  // unreachable.
   $effect(() => {
     const url = cloneUrl.trim();
     if (!isCloneUrl(url)) {
@@ -85,14 +87,17 @@
       return;
     }
 
-    const timer = setTimeout(async () => {
-      const reachable = await sendMessage(Command.VCS_PROBE_REMOTE, { url });
-      remoteProbe = {
-        url,
-        reachable
-      };
-    }, REMOTE_PROBE_DEBOUNCE_MILLISECONDS);
-    return () => clearTimeout(timer);
+    return probeWhenQuiet({
+      probe: () => sendMessage(Command.VCS_PROBE_REMOTE, { url }),
+      fallback: false,
+      delayMilliseconds: REMOTE_PROBE_DEBOUNCE_MILLISECONDS,
+      onSettled(reachable) {
+        remoteProbe = {
+          url,
+          reachable
+        };
+      }
+    });
   });
 
   $effect(() => {
