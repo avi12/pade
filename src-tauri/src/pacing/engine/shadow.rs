@@ -21,10 +21,10 @@ use std::path::PathBuf;
 
 use serde::Serialize;
 
-use crate::pacing::facts::{
+use crate::pacing::engine::facts::{
     Decision, ObservedDecision, ObservedKind, PacePhase, SessionFacts, SessionId,
 };
-use crate::pacing::units::EpochMilliseconds;
+use crate::pacing::math::units::EpochMilliseconds;
 
 /// Where the log lives under the PADE data directory.
 pub const SHADOW_LOG_FILE_NAME: &str = "pacing-shadow.jsonl";

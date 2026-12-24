@@ -399,7 +399,7 @@ writes.
   longer pause lets that call through and holds the next. No key is pressed, no
   subagent is killed, no "continue" is typed afterwards, and a session that is
   quiet for minutes in a long command is left alone
-  (`lib/usage/pacing/session-control/rest-hold.ts`). The main agent's running turn is also interrupted (the
+  (`lib/usage/pacing/session-control/pause/rest-hold.ts`). The main agent's running turn is also interrupted (the
   interrupt key only), so its screen doesn't show work, and
   it gets a short carry-on when the pause ends; subagents running inside that
   turn are left to wait instead. Where the hook can't hold (an
@@ -637,7 +637,7 @@ writes.
   pacing decisions are being moved from each window's TypeScript into one Rust
   engine. In this phase the engine only _watches_: every window reports its
   sessions' facts each scan (`pacing_report`), a backend tick reads each account
-  once, decides what pacing would do (`src-tauri/src/pacing/engine.rs`) and
+  once, decides what pacing would do (`src-tauri/src/pacing/engine/decision.rs`) and
   compares it with what the window actually did, writing a bounded log
   (`pacing-shadow.jsonl`) and answering `pacing_shadow_summary`. It writes no
   control file, presses no key and changes no behaviour; switching it on and

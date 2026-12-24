@@ -4,9 +4,11 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::pacing::reset_time::usage_reset_time;
-use crate::pacing::units::{BurnRate, EpochMilliseconds, Fraction, Percentage, SpanMilliseconds};
-use crate::pacing::week_reset::{left_to_spend, LONGEST_BREAK_MS};
+use crate::pacing::math::reset_time::usage_reset_time;
+use crate::pacing::math::units::{
+    BurnRate, EpochMilliseconds, Fraction, Percentage, SpanMilliseconds,
+};
+use crate::pacing::math::week_reset::{left_to_spend, LONGEST_BREAK_MS};
 use crate::usage::UsageWindow;
 
 /// The shortest rest a slowed session takes - a rest of seconds is all

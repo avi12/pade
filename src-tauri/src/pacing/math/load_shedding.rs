@@ -20,10 +20,10 @@ use std::ops::{Add, Mul};
 use serde::{Deserialize, Serialize};
 
 use crate::agents::running_model::ModelChoice;
-use crate::pacing::model_label::{effort_step, EffortQuery};
-use crate::pacing::token_price::price_ratio;
-use crate::pacing::units::{EpochMilliseconds, Fraction};
-use crate::pacing::usage_pace::work_rhythm;
+use crate::pacing::math::model_label::{effort_step, EffortQuery};
+use crate::pacing::math::token_price::price_ratio;
+use crate::pacing::math::units::{EpochMilliseconds, Fraction};
+use crate::pacing::math::usage_pace::work_rhythm;
 
 /// An effort ladder spans these weights, lowest level to highest - more effort
 /// means more thinking tokens on the same model.
@@ -266,7 +266,7 @@ pub fn lightest_to_restore<Id: Clone>(candidates: &[RestoreCandidate<Id>]) -> Op
 
 #[cfg(test)]
 mod tests {
-    use crate::pacing::load_shedding::*;
+    use crate::pacing::math::load_shedding::*;
 
     const HEAVY_LOAD: f64 = 3000.0;
     const MEDIUM_LOAD: f64 = 1000.0;

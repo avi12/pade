@@ -4,8 +4,8 @@
 //! account may spend, `keep * sum(load)`. A session at or under L keeps all it
 //! spends; one above it keeps `L / load` of it.
 
-use crate::pacing::load_shedding::Load;
-use crate::pacing::units::Fraction;
+use crate::pacing::math::load_shedding::Load;
+use crate::pacing::math::units::Fraction;
 
 /// Shares this close to the whole are rounding, not a cut.
 const WHOLE_SHARE_TOLERANCE: f64 = 1e-9;
@@ -91,7 +91,7 @@ pub fn keep_shares(loads: &[Load], keep: Fraction) -> Vec<Fraction> {
 
 #[cfg(test)]
 mod tests {
-    use crate::pacing::water_level::*;
+    use crate::pacing::math::water_level::*;
 
     const HEAVY: f64 = 60.0;
     const MIDDLE: f64 = 30.0;

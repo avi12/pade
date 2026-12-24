@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::calendar::secret::AccessToken;
 use crate::calendar::web::{accepted, ApiError, CalendarProblem, Json, Web};
-use crate::pacing::reset_time::usage_reset_time;
+use crate::pacing::math::reset_time::usage_reset_time;
 use crate::presence::busy::{BusyInterval, BusyTimes};
 use crate::usage::window_time::unix_seconds_to_iso8601;
 use crate::util::duration_from_milliseconds;

@@ -1,7 +1,7 @@
 //! Antigravity usage adapter: the quota `agy usage --json` prints.
 
 use crate::agents::ID_ANTIGRAVITY;
-use crate::pacing::units::Percentage;
+use crate::pacing::math::units::Percentage;
 use crate::usage::cli::CliUsage;
 use crate::usage::readings::{
     AccountUsage, BillingAccount, NoReadingReason, UsageWindow, UsageWindowKind,

@@ -9,8 +9,8 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-use crate::pacing::reset_time::usage_reset_time;
-use crate::pacing::units::EpochMilliseconds;
+use crate::pacing::math::reset_time::usage_reset_time;
+use crate::pacing::math::units::EpochMilliseconds;
 use crate::util::{pade_data_directory, since_unix_epoch, write_json_atomically};
 
 /// How long Copilot is left alone when the hub names no believable reset.

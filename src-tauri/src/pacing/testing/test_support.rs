@@ -3,13 +3,13 @@
 
 use serde_json::Value;
 
-use crate::pacing::units::{EpochMilliseconds, Percentage, SpanMilliseconds};
+use crate::pacing::math::units::{EpochMilliseconds, Percentage, SpanMilliseconds};
 use crate::usage::{AccountUsage, UsageWindow, UsageWindowKind};
 
 const MILLISECONDS_PER_SECOND: f64 = 1_000.0;
 
 /// 2026-10-15T12:00:00Z, the clock the ported tests run on.
-pub(super) const NOW: EpochMilliseconds = EpochMilliseconds::new(1_792_065_600_000.0);
+pub(in crate::pacing) const NOW: EpochMilliseconds = EpochMilliseconds::new(1_792_065_600_000.0);
 
 /// How far a Rust float may sit from the TypeScript's, relative to its size
 /// (and absolutely below 1). The two run the same IEEE operations in the same
@@ -18,7 +18,7 @@ pub(super) const NOW: EpochMilliseconds = EpochMilliseconds::new(1_792_065_600_0
 const RELATIVE_TOLERANCE: f64 = 1e-9;
 
 /// `time` as the ISO string the usage endpoint would send.
-pub(super) fn iso(time: EpochMilliseconds) -> String {
+pub(in crate::pacing) fn iso(time: EpochMilliseconds) -> String {
     let seconds: i64 = (time.get() / MILLISECONDS_PER_SECOND)
         .round()
         .to_string()
@@ -42,7 +42,10 @@ fn window(
     }
 }
 
-pub(super) fn session_window(utilization: f64, resets_in: SpanMilliseconds) -> UsageWindow {
+pub(in crate::pacing) fn session_window(
+    utilization: f64,
+    resets_in: SpanMilliseconds,
+) -> UsageWindow {
     window(
         UsageWindowKind::Session,
         "five_hour",
@@ -51,11 +54,14 @@ pub(super) fn session_window(utilization: f64, resets_in: SpanMilliseconds) -> U
     )
 }
 
-pub(super) fn weekly_window(utilization: f64, resets_in: SpanMilliseconds) -> UsageWindow {
+pub(in crate::pacing) fn weekly_window(
+    utilization: f64,
+    resets_in: SpanMilliseconds,
+) -> UsageWindow {
     window(UsageWindowKind::Weekly, "seven_day", utilization, resets_in)
 }
 
-pub(super) fn account(windows: Vec<UsageWindow>) -> AccountUsage {
+pub(in crate::pacing) fn account(windows: Vec<UsageWindow>) -> AccountUsage {
     let mut account = AccountUsage::default();
     account.windows.extend(windows);
     account
@@ -63,7 +69,7 @@ pub(super) fn account(windows: Vec<UsageWindow>) -> AccountUsage {
 
 /// Asserts two JSON values are the same shape and agree number by number within
 /// `RELATIVE_TOLERANCE`; `context` names the fixture case in a failure.
-pub(super) fn assert_json_close(actual: &Value, expected: &Value, context: &str) {
+pub(in crate::pacing) fn assert_json_close(actual: &Value, expected: &Value, context: &str) {
     match (actual, expected) {
         (Value::Number(actual), Value::Number(expected)) => {
             let (actual, expected) = (

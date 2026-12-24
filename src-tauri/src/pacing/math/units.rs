@@ -315,7 +315,7 @@ impl Fraction {
 
 #[cfg(test)]
 mod tests {
-    use crate::pacing::units::*;
+    use crate::pacing::math::units::*;
 
     const START_MILLISECONDS: f64 = 1_000.0;
     const RATE_PERCENT: f64 = 30.0;

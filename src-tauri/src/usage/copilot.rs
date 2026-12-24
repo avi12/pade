@@ -1,6 +1,6 @@
 //! Copilot usage adapter: the premium-request entitlement read from GitHub's internal endpoint.
 
-use crate::pacing::units::Percentage;
+use crate::pacing::math::units::Percentage;
 use crate::usage::claude::humanize_key;
 use crate::usage::readings::{
     AccountUsage, BillingAccount, NoReadingReason, RequestFailure, UsageWindow, UsageWindowKind,

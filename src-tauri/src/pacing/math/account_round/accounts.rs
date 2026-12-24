@@ -5,20 +5,20 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::pacing::account_round::{
+use crate::pacing::engine::facts::SessionId;
+use crate::pacing::math::account_round::{
     subagent_key, Climb, SessionReport, SubagentKeyParts, SubagentReport, SubagentSteps,
 };
-use crate::pacing::facts::SessionId;
-use crate::pacing::load_shedding::{
+use crate::pacing::math::load_shedding::{
     has_step_left, is_between_rests, lightest_to_restore, shed_fraction, BetweenRestsParams, Load,
     RestoreCandidate, StepSavings,
 };
-use crate::pacing::subagent_steps::{
+use crate::pacing::math::subagent_steps::{
     eased_subagent_step, is_blocking_spawns, is_harder_step, subagent_step_for, StepForParams,
     SubagentStep,
 };
-use crate::pacing::units::{EpochMilliseconds, Fraction};
-use crate::pacing::water_level::{keep_shares, remainder_keep, Remainder};
+use crate::pacing::math::units::{EpochMilliseconds, Fraction};
+use crate::pacing::math::water_level::{keep_shares, remainder_keep, Remainder};
 
 /// What the round decided for one account.
 #[derive(Default)]

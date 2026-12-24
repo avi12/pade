@@ -1,6 +1,6 @@
 //! Usage pacing in the backend. Two halves, one concern each:
 //!
-//! * the pure math, ported from the TypeScript under `src/lib/usage/pacing/` so
+//! * the pure math (`math/`), ported from the TypeScript under `src/lib/usage/pacing/` so
 //!   the backend can run it - no I/O, no Tauri and no state: every function
 //!   takes what it reads and returns what it decides, and each is held to the
 //!   TypeScript's own output by the golden fixtures in `pacing/fixtures/`
@@ -14,40 +14,25 @@
 //!   `subagent_steps` (the holds on a running subagent), `account_round` (one round over every session on every
 //!   account), and the model reads they price by - `model_label`, `model_cost`
 //!   and `token_price`;
-//! * the engine (`docs/pacing-engine.md`), in its SHADOW phase: the windows
+//! * the engine (`engine/`, `docs/pacing-engine.md`), in its SHADOW phase: the windows
 //!   report what only a window can see (`pacing_report`, `facts`, `registry`),
 //!   a tick reads each account once (`samples` keeps its burn) and asks the pure
-//!   `engine::decide` what pacing would do, and `shadow` holds that against what
+//!   `engine::decision::decide` what pacing would do, and `shadow` holds that against what
 //!   the TypeScript actually did (`pacing_shadow_summary`). Nothing here writes
 //!   a control file, types into a terminal or emits an event that changes
 //!   behaviour: its only outputs are the sample book and the shadow log under
 //!   the PADE data directory.
 //!
+//! `testing/` holds the golden-fixture checks and the test-only builders.
+//!
 //! This file is the engine's wiring: the lock around each piece of state, the
 //! two commands and the tick. A lock is only a lookup - it is released before
 //! any usage read or file write.
 
-pub mod account_round;
 pub mod engine;
-pub mod facts;
+pub mod math;
 #[cfg(test)]
-mod golden_fixtures;
-pub mod load_shedding;
-pub mod model_cost;
-pub mod model_label;
-pub mod policy;
-pub mod registry;
-pub mod reset_time;
-pub mod samples;
-pub mod shadow;
-pub mod subagent_steps;
-#[cfg(test)]
-mod test_support;
-pub mod token_price;
-pub mod units;
-pub mod usage_pace;
-pub mod water_level;
-pub mod week_reset;
+mod testing;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -55,16 +40,18 @@ use std::time::Duration;
 
 use tauri::{AppHandle, Manager, State};
 
-use crate::pacing::engine::{
+use crate::pacing::engine::decision::{
     accounts_to_sample, decide, AccountReading, EngineInputs, EngineMemory,
 };
-use crate::pacing::facts::{AccountKey, AgentId, ObservedDecision, PacingReport, SessionId};
-use crate::pacing::registry::{LiveSession, Registry, POLL_INTERVAL};
-use crate::pacing::samples::{RecordParams, SampleBook, SAMPLES_FILE_NAME};
-use crate::pacing::shadow::{
+use crate::pacing::engine::facts::{
+    AccountKey, AgentId, ObservedDecision, PacingReport, SessionId,
+};
+use crate::pacing::engine::registry::{LiveSession, Registry, POLL_INTERVAL};
+use crate::pacing::engine::samples::{RecordParams, SampleBook, SAMPLES_FILE_NAME};
+use crate::pacing::engine::shadow::{
     log_line, Comparison, SessionContext, ShadowLog, ShadowState, ShadowSummary,
 };
-use crate::pacing::units::{EpochMilliseconds, SpanMilliseconds};
+use crate::pacing::math::units::{EpochMilliseconds, SpanMilliseconds};
 use crate::usage::{usage_account_agent, AccountUsage};
 use crate::util::{pade_data_directory, since_unix_epoch};
 
@@ -325,8 +312,8 @@ pub fn init(app: &AppHandle) {
 
 #[cfg(test)]
 mod tests {
-    use crate::pacing::facts::ObservedKind;
-    use crate::pacing::test_support::{account, session_window, NOW};
+    use crate::pacing::engine::facts::ObservedKind;
+    use crate::pacing::testing::test_support::{account, session_window, NOW};
     use crate::pacing::*;
     use crate::test_support::assert_empty;
 

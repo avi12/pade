@@ -46,8 +46,8 @@ pub(crate) use self::readings::{
 use crate::agents::{
     ID_ANTIGRAVITY, ID_CLAUDE, ID_CODEX, ID_COPILOT, ID_CURSOR, ID_MUSE, ID_OPENCODE,
 };
-use crate::pacing::facts::AgentId;
-use crate::pacing::units::Percentage;
+use crate::pacing::engine::facts::AgentId;
+use crate::pacing::math::units::Percentage;
 use crate::util::off_worker_or_default;
 use serde::Serialize;
 use std::collections::HashMap;

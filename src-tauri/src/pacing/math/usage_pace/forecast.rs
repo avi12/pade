@@ -4,8 +4,8 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::pacing::units::{EpochMilliseconds, Fraction, Percentage};
-use crate::pacing::usage_pace::{
+use crate::pacing::math::units::{EpochMilliseconds, Fraction, Percentage};
+use crate::pacing::math::usage_pace::{
     paced_window, reset_time_of, PaceCheck, PacedWindowKind, RateOf, MINIMUM_RATE_SPAN_MS,
     SLOW_DOWN_KEEP, WEEKLY_WINDOW_MS,
 };

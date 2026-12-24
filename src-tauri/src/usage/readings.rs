@@ -1,7 +1,7 @@
 //! The usage wire types: windows, credits, account readings and why a reading is missing.
 
-use crate::pacing::facts::AccountKey;
-use crate::pacing::units::Percentage;
+use crate::pacing::engine::facts::AccountKey;
+use crate::pacing::math::units::Percentage;
 use serde::Deserialize;
 use serde::Serialize;
 

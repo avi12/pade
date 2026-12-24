@@ -13,10 +13,10 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::pacing::facts::AccountKey;
-use crate::pacing::units::{BurnRate, EpochMilliseconds};
-use crate::pacing::usage_pace::{burn_rate, push_burn_reading, UsageSample};
-use crate::pacing::week_reset::samples_of_week;
+use crate::pacing::engine::facts::AccountKey;
+use crate::pacing::math::units::{BurnRate, EpochMilliseconds};
+use crate::pacing::math::usage_pace::{burn_rate, push_burn_reading, UsageSample};
+use crate::pacing::math::week_reset::samples_of_week;
 use crate::usage::UsageWindow;
 
 /// Where the book lives under the PADE data directory.
@@ -95,10 +95,10 @@ impl SampleBook {
 
 #[cfg(test)]
 mod tests {
-    use crate::pacing::samples::*;
-    use crate::pacing::test_support::{account, session_window, NOW};
-    use crate::pacing::units::SpanMilliseconds;
-    use crate::pacing::usage_pace::RATE_HISTORY_MS;
+    use crate::pacing::engine::samples::*;
+    use crate::pacing::math::units::SpanMilliseconds;
+    use crate::pacing::math::usage_pace::RATE_HISTORY_MS;
+    use crate::pacing::testing::test_support::{account, session_window, NOW};
 
     const WINDOW_HOURS: f64 = 3.0;
     const FEW_READINGS: u32 = 5;
@@ -184,7 +184,10 @@ mod tests {
         let account_key = key("anthropic");
         let windows = account(vec![
             session_window(10.0, SpanMilliseconds::from_hours(3.0)),
-            crate::pacing::test_support::weekly_window(20.0, SpanMilliseconds::from_days(3.0)),
+            crate::pacing::testing::test_support::weekly_window(
+                20.0,
+                SpanMilliseconds::from_days(3.0),
+            ),
         ])
         .windows;
         let mut book = SampleBook::default();

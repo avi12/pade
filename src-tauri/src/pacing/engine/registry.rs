@@ -7,9 +7,9 @@
 
 use std::collections::BTreeMap;
 
-use crate::pacing::account_round::report_lifetime;
-use crate::pacing::facts::{ObservedDecision, PacingReport, SessionFacts, WindowLabel};
-use crate::pacing::units::{EpochMilliseconds, SpanMilliseconds};
+use crate::pacing::engine::facts::{ObservedDecision, PacingReport, SessionFacts, WindowLabel};
+use crate::pacing::math::account_round::report_lifetime;
+use crate::pacing::math::units::{EpochMilliseconds, SpanMilliseconds};
 
 /// How often each window reports - the TypeScript's `POLL_MS`. A report lives
 /// a couple of these.
@@ -104,8 +104,8 @@ impl Registry {
 
 #[cfg(test)]
 mod tests {
-    use crate::pacing::facts::{ObservedKind, SessionId};
-    use crate::pacing::registry::*;
+    use crate::pacing::engine::facts::{ObservedKind, SessionId};
+    use crate::pacing::engine::registry::*;
     use crate::test_support::assert_empty;
 
     const AFTER_EXPIRY_MINUTES: f64 = 2.6;

@@ -27,7 +27,7 @@ impl PacingStep {
 
 #[cfg(test)]
 mod tests {
-    use crate::pacing::policy::*;
+    use crate::pacing::math::policy::*;
 
     #[test]
     fn steps_climb_from_the_mildest_to_a_stop() {

@@ -13,9 +13,9 @@
 //! * "what is left" allows for readings being whole percents;
 //! * once a week has reset, nothing measured in the old one speaks for the new.
 
-use crate::pacing::reset_time::usage_reset_time;
-use crate::pacing::units::{BurnRate, EpochMilliseconds, Percentage, SpanMilliseconds};
-use crate::pacing::usage_pace::{PacedWindowKind, UsageSample, WEEKLY_WINDOW_MS};
+use crate::pacing::math::reset_time::usage_reset_time;
+use crate::pacing::math::units::{BurnRate, EpochMilliseconds, Percentage, SpanMilliseconds};
+use crate::pacing::math::usage_pace::{PacedWindowKind, UsageSample, WEEKLY_WINDOW_MS};
 use crate::usage::{UsageWindow, UsageWindowKind};
 
 /// A window's usage is read in whole percents.

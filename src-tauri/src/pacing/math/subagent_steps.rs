@@ -20,7 +20,7 @@ use std::num::NonZeroU32;
 
 use serde::{Deserialize, Serialize};
 
-use crate::pacing::units::Fraction;
+use crate::pacing::math::units::Fraction;
 
 /// A subagent's typical cycle of one reply and one tool call, in seconds.
 const TOOL_CYCLE_SECONDS: f64 = 20.0;
@@ -184,7 +184,7 @@ pub fn eased_subagent_step(current: SubagentStep) -> Option<SubagentStep> {
 
 #[cfg(test)]
 mod tests {
-    use crate::pacing::subagent_steps::*;
+    use crate::pacing::math::subagent_steps::*;
 
     const SHORT_HOLD_SECONDS: u32 = 10;
 

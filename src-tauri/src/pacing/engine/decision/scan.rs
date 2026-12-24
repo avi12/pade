@@ -1,19 +1,19 @@
 //! The per-session half of one pacing pass: each live session is stood down,
 //! left alone, advanced while paused, or assessed while it works.
 
-use crate::pacing::engine::{
+use crate::pacing::engine::decision::{
     account_of, is_left_alone, is_owned_elsewhere, is_stepped_down, total_load, Assessment, Pass,
     Resting,
 };
-use crate::pacing::facts::{Decision, PaceFacts, PacePhase, SessionFacts};
-use crate::pacing::load_shedding::RestoreCandidate;
-use crate::pacing::registry::LiveSession;
-use crate::pacing::units::EpochMilliseconds;
-use crate::pacing::usage_pace::{
+use crate::pacing::engine::facts::{Decision, PaceFacts, PacePhase, SessionFacts};
+use crate::pacing::engine::registry::LiveSession;
+use crate::pacing::math::load_shedding::RestoreCandidate;
+use crate::pacing::math::units::EpochMilliseconds;
+use crate::pacing::math::usage_pace::{
     assess_pace, has_room_to_spare, is_out_of_room, AssessPaceParams, HasRoomParams,
     PacedWindowKind, RateOf,
 };
-use crate::pacing::week_reset::{fits_to_reset, is_since_week_started, FitParams};
+use crate::pacing::math::week_reset::{fits_to_reset, is_since_week_started, FitParams};
 use crate::usage::{AccountUsage, UsageWindow};
 
 /// Whether what is left of one of an account's windows of a kind lasts to its

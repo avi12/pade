@@ -45,9 +45,11 @@ pub use rhythm::{
 
 use serde::{Deserialize, Serialize};
 
-use crate::pacing::reset_time::usage_reset_time;
-use crate::pacing::units::{BurnRate, EpochMilliseconds, Fraction, Percentage, SpanMilliseconds};
-use crate::pacing::week_reset::{
+use crate::pacing::math::reset_time::usage_reset_time;
+use crate::pacing::math::units::{
+    BurnRate, EpochMilliseconds, Fraction, Percentage, SpanMilliseconds,
+};
+use crate::pacing::math::week_reset::{
     fits_to_reset, is_headroom_released, left_to_spend, FitParams, HeadroomParams,
 };
 use crate::usage::{AccountUsage, UsageWindow, UsageWindowKind};

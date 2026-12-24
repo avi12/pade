@@ -1,7 +1,7 @@
-use crate::pacing::account_round::ThrottledSession;
-use crate::pacing::facts::WindowLabel;
-use crate::pacing::shadow::*;
-use crate::pacing::units::SpanMilliseconds;
+use crate::pacing::engine::facts::WindowLabel;
+use crate::pacing::engine::shadow::*;
+use crate::pacing::math::account_round::ThrottledSession;
+use crate::pacing::math::units::SpanMilliseconds;
 use crate::test_support::assert_empty;
 
 const EARLY_MINUTES: f64 = 0.5;

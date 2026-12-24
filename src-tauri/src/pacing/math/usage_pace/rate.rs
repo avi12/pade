@@ -5,9 +5,9 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::pacing::load_shedding::Load;
-use crate::pacing::units::{BurnRate, EpochMilliseconds, Percentage, SpanMilliseconds};
-use crate::pacing::week_reset::{is_same_reset, UTILIZATION_STEP};
+use crate::pacing::math::load_shedding::Load;
+use crate::pacing::math::units::{BurnRate, EpochMilliseconds, Percentage, SpanMilliseconds};
+use crate::pacing::math::week_reset::{is_same_reset, UTILIZATION_STEP};
 
 /// Two readings further apart than this span idle time, not burn - skipped.
 const MAXIMUM_SAMPLE_GAP_MS: SpanMilliseconds = SpanMilliseconds::from_minutes(5.0);

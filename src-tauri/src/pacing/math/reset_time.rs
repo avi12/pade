@@ -8,7 +8,7 @@
 //! timestamp with no zone as local time, this answers `None`: the endpoint
 //! always states a zone, and an unknown reset is already what `None` means.
 
-use crate::pacing::units::EpochMilliseconds;
+use crate::pacing::math::units::EpochMilliseconds;
 use crate::util::days_since_epoch;
 
 const YEAR_DIGITS: usize = 4;
@@ -170,7 +170,7 @@ fn fixed_digits(text: &str, width: usize) -> Option<u32> {
 
 #[cfg(test)]
 mod tests {
-    use crate::pacing::reset_time::*;
+    use crate::pacing::math::reset_time::*;
 
     fn reset(iso: &str) -> Option<f64> {
         usage_reset_time(Some(iso)).map(EpochMilliseconds::get)

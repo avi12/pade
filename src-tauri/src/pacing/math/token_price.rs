@@ -3,7 +3,7 @@
 //! (late 2026) per million input tokens, with Haiku priced at its rate above
 //! 100k-token prompts since agent sessions run long contexts.
 
-use crate::pacing::model_cost::CostTier;
+use crate::pacing::math::model_cost::CostTier;
 
 const HAIKU_WEIGHT: f64 = 0.5;
 const OPUS_WEIGHT: f64 = 4.0;
@@ -31,7 +31,7 @@ pub fn price_ratio(model: &str) -> f64 {
 
 #[cfg(test)]
 mod tests {
-    use crate::pacing::token_price::*;
+    use crate::pacing::math::token_price::*;
 
     #[test]
     fn prices_each_tier_by_its_long_context_list_price_haiku_first() {

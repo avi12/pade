@@ -3,7 +3,7 @@
 //! read from the family word in its id, the one thing every vendor keeps
 //! stable. What each tier costs lives in `token_price`.
 
-use crate::pacing::model_label::bare_model;
+use crate::pacing::math::model_label::bare_model;
 
 /// The cost tiers, cheapest first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -41,7 +41,7 @@ impl CostTier {
 
 #[cfg(test)]
 mod tests {
-    use crate::pacing::model_cost::*;
+    use crate::pacing::math::model_cost::*;
 
     #[test]
     fn places_a_model_by_its_family_word() {

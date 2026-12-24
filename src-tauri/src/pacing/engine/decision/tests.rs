@@ -2,15 +2,17 @@
 //! behaviours `usage-pacing.test.ts`, `usage-pace.test.ts` and
 //! `account-round.test.ts` hold the TypeScript to.
 
-use crate::pacing::account_round::is_throttling;
-use crate::pacing::account_round::SubagentReport;
-use crate::pacing::engine::*;
-use crate::pacing::facts::{CanStepDown, ModelChoiceFacts, ObservedKind, SubagentId, WindowLabel};
-use crate::pacing::facts::{PaceFacts, PacePhase};
-use crate::pacing::samples::RecordParams;
-use crate::pacing::test_support::{account, session_window, weekly_window, NOW};
-use crate::pacing::units::{BurnRate, Fraction};
-use crate::pacing::usage_pace::PacedWindowKind;
+use crate::pacing::engine::decision::*;
+use crate::pacing::engine::facts::{
+    CanStepDown, ModelChoiceFacts, ObservedKind, SubagentId, WindowLabel,
+};
+use crate::pacing::engine::facts::{PaceFacts, PacePhase};
+use crate::pacing::engine::samples::RecordParams;
+use crate::pacing::math::account_round::is_throttling;
+use crate::pacing::math::account_round::SubagentReport;
+use crate::pacing::math::units::{BurnRate, Fraction};
+use crate::pacing::math::usage_pace::PacedWindowKind;
+use crate::pacing::testing::test_support::{account, session_window, weekly_window, NOW};
 use crate::test_support::assert_empty;
 use crate::usage::UsageWindow;
 use crate::util::validated::PathText;

@@ -2,21 +2,21 @@
 //! take the steps it plans (effort, model, rest, stop), restore what it frees
 //! and let paused sessions go, spaced.
 
-use crate::pacing::account_round::{
-    is_throttling, plan_round, Climb, OverPace, PlanRoundParams, SessionReport, WindowReport,
-};
-use crate::pacing::engine::{
+use crate::pacing::engine::decision::{
     is_effort_step_available, is_model_step_available, is_stepped_down, Assessment, EngineMemory,
     Pass, PauseStep, Resting, Round, RELEASE_SPACING,
 };
-use crate::pacing::facts::{Decision, SessionFacts, SessionId, WindowLabel};
-use crate::pacing::load_shedding::{
+use crate::pacing::engine::facts::{Decision, SessionFacts, SessionId, WindowLabel};
+use crate::pacing::engine::registry::LiveSession;
+use crate::pacing::math::account_round::{
+    is_throttling, plan_round, Climb, OverPace, PlanRoundParams, SessionReport, WindowReport,
+};
+use crate::pacing::math::load_shedding::{
     is_between_rests, lightest_to_restore, shed_fraction, BetweenRestsParams,
 };
-use crate::pacing::policy::PacingStep;
-use crate::pacing::registry::LiveSession;
-use crate::pacing::units::{EpochMilliseconds, Fraction};
-use crate::pacing::usage_pace::{
+use crate::pacing::math::policy::PacingStep;
+use crate::pacing::math::units::{EpochMilliseconds, Fraction};
+use crate::pacing::math::usage_pace::{
     is_out_of_room, is_short_of_stretch, slow_rest_until, BindingWindow, SlowRestParams,
 };
 
@@ -34,7 +34,7 @@ struct PauseStepParams<'a> {
 /// subagents apart. A resting one is told nothing more.
 fn reported_session(
     live: &LiveSession,
-    account_key: &crate::pacing::facts::AccountKey,
+    account_key: &crate::pacing::engine::facts::AccountKey,
 ) -> SessionReport {
     let session = &live.facts;
     SessionReport {

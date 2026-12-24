@@ -24,14 +24,16 @@ mod scan;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use crate::pacing::account_round::{RoundPlan, SubagentSteps};
-use crate::pacing::facts::{AccountKey, AgentId, ChoiceFacts, Decision, SessionFacts, SessionId};
-use crate::pacing::load_shedding::{saves_load, Load, RestoreCandidate};
-use crate::pacing::registry::LiveSession;
-use crate::pacing::samples::SampleBook;
-use crate::pacing::units::{EpochMilliseconds, SpanMilliseconds};
-use crate::pacing::usage_pace::{BindingWindow, MINIMUM_RATE_SPAN_MS};
-use crate::pacing::week_reset::is_same_reset;
+use crate::pacing::engine::facts::{
+    AccountKey, AgentId, ChoiceFacts, Decision, SessionFacts, SessionId,
+};
+use crate::pacing::engine::registry::LiveSession;
+use crate::pacing::engine::samples::SampleBook;
+use crate::pacing::math::account_round::{RoundPlan, SubagentSteps};
+use crate::pacing::math::load_shedding::{saves_load, Load, RestoreCandidate};
+use crate::pacing::math::units::{EpochMilliseconds, SpanMilliseconds};
+use crate::pacing::math::usage_pace::{BindingWindow, MINIMUM_RATE_SPAN_MS};
+use crate::pacing::math::week_reset::is_same_reset;
 use crate::usage::{AccountUsage, UsageWindowKind};
 
 /// How long an account waits after letting one paused session go before the

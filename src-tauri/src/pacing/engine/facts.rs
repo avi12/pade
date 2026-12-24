@@ -8,10 +8,10 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::pacing::account_round::{SubagentReport, ThrottledSession};
-use crate::pacing::load_shedding::Load;
-use crate::pacing::units::{BurnRate, EpochMilliseconds, Fraction};
-use crate::pacing::usage_pace::PacedWindowKind;
+use crate::pacing::math::account_round::{SubagentReport, ThrottledSession};
+use crate::pacing::math::load_shedding::Load;
+use crate::pacing::math::units::{BurnRate, EpochMilliseconds, Fraction};
+use crate::pacing::math::usage_pace::PacedWindowKind;
 use crate::util::validated::{check_identifier, checked_text, PathText};
 
 /// A string identity of its own, so a session id, an agent id and a window label
@@ -288,7 +288,7 @@ impl Decision {
 
 #[cfg(test)]
 mod tests {
-    use crate::pacing::facts::*;
+    use crate::pacing::engine::facts::*;
 
     const REPORT_JSON: &str = r#"{
         "windowLabel": "main",

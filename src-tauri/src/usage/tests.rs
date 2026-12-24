@@ -1,5 +1,5 @@
 use crate::agents::{ID_CODEX, ID_OPENCODE};
-use crate::pacing::units::Percentage;
+use crate::pacing::math::units::Percentage;
 use crate::usage::claude::{humanize_key, response, ClaudeProfile, CliVersion};
 use crate::usage::muse::MUSE_USAGE;
 use crate::usage::readings::{

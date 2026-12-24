@@ -13,34 +13,34 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use crate::agents::running_model::ModelChoice;
-use crate::pacing::account_round::{
+use crate::pacing::engine::facts::{SessionId, WindowLabel};
+use crate::pacing::math::account_round::{
     plan_round, PlanRoundParams, RoundOutcome, SubagentSteps, WindowReport,
 };
-use crate::pacing::facts::{SessionId, WindowLabel};
-use crate::pacing::load_shedding::{
+use crate::pacing::math::load_shedding::{
     cost_weight, has_step_left, is_between_rests, shed_fraction, BetweenRestsParams,
     CostWeightParams, Load, StepSavings,
 };
-use crate::pacing::subagent_steps::{
+use crate::pacing::math::subagent_steps::{
     eased_subagent_step, hold_for_saving, subagent_step_for, StepForParams, SubagentStep,
 };
-use crate::pacing::test_support::{account, assert_json_close, NOW};
-use crate::pacing::units::{BurnRate, EpochMilliseconds, Fraction};
-use crate::pacing::usage_pace::{
+use crate::pacing::math::units::{BurnRate, EpochMilliseconds, Fraction};
+use crate::pacing::math::usage_pace::{
     assess_pace, burn_rate, has_room_to_spare, is_forecast_over_pace, pace_forecasts,
     projected_rate, slow_rest_until, work_rhythm, AssessPaceParams, BindingWindow, HasRoomParams,
     PaceForecast, PaceForecastsParams, PacedWindowKind, ProjectedRateParams, SlowRestParams,
     UsageSample,
 };
-use crate::pacing::usage_pace::{is_out_of_room, is_short_of_stretch};
-use crate::pacing::water_level::keep_shares;
-use crate::pacing::week_reset::{fits_to_reset, FitParams};
+use crate::pacing::math::usage_pace::{is_out_of_room, is_short_of_stretch};
+use crate::pacing::math::water_level::keep_shares;
+use crate::pacing::math::week_reset::{fits_to_reset, FitParams};
+use crate::pacing::testing::test_support::{account, assert_json_close, NOW};
 use crate::usage::UsageWindow;
 
-const USAGE_PACE: &str = include_str!("fixtures/usage_pace.json");
-const LOAD_SHEDDING: &str = include_str!("fixtures/load_shedding.json");
-const SUBAGENT_STEPS: &str = include_str!("fixtures/subagent_steps.json");
-const ACCOUNT_ROUND: &str = include_str!("fixtures/account_round.json");
+const USAGE_PACE: &str = include_str!("../fixtures/usage_pace.json");
+const LOAD_SHEDDING: &str = include_str!("../fixtures/load_shedding.json");
+const SUBAGENT_STEPS: &str = include_str!("../fixtures/subagent_steps.json");
+const ACCOUNT_ROUND: &str = include_str!("../fixtures/account_round.json");
 
 fn fixture<Fixture: DeserializeOwned>(text: &str) -> Fixture {
     serde_json::from_str(text).expect("a fixture the generator wrote")

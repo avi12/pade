@@ -1,7 +1,7 @@
 //! Muse Code usage adapter: the allowance `muse usage --json` prints.
 
 use crate::agents::ID_MUSE;
-use crate::pacing::units::Percentage;
+use crate::pacing::math::units::Percentage;
 use crate::usage::cli::CliUsage;
 use crate::usage::plan_label;
 use crate::usage::readings::{AccountUsage, BillingAccount, NoReadingReason, UsageWindow};

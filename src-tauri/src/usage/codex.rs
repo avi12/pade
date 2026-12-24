@@ -1,6 +1,6 @@
 //! Codex usage adapter: the `ChatGPT` rate-limit windows read from the Codex CLI's own backend endpoint.
 
-use crate::pacing::units::Percentage;
+use crate::pacing::math::units::Percentage;
 use crate::usage::claude::humanize_key;
 use crate::usage::readings::{
     AccountUsage, BillingAccount, NoReadingReason, RequestFailure, UsageWindow, UsageWindowKind,

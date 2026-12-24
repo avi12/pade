@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use serde::{Serialize, Serializer};
 
-use crate::pacing::units::Fraction;
+use crate::pacing::math::units::Fraction;
 use crate::presence::book::{by_quarter_hour, SLOT};
 use crate::presence::busy::BusyTimes;
 use crate::presence::habit::{combined, Evidence, Habit};
