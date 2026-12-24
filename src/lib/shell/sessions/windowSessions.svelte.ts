@@ -17,7 +17,7 @@ import {
   sessionExited
 } from "@/lib/shell/sessions/session-lifecycle";
 import type { WindowSessionsHost } from "@/lib/shell/sessions/session-lifecycle";
-import { sessionStateAccessors, SessionState } from "@/lib/shell/sessions/sessionState.svelte";
+import { SessionState, sessionStateAccessors } from "@/lib/shell/sessions/sessionState.svelte";
 import { createSessionNaming } from "@/lib/shell/sessions/windowSessionNaming.svelte";
 import { createAgentRetheme } from "@/lib/stores/agent/agentRetheme.svelte";
 import type { AgentSession } from "@/lib/types/agent";

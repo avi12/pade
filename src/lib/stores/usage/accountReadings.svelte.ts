@@ -153,7 +153,7 @@ export async function chooseWeeklyTarget(percentage: number) {
 /** The meter's accounts, keyed by agent id: the newest reading of each agent
  *  that has one to show, null for an agent with no usable usage signal. */
 export function shownAccountReadings() {
-  return new Map(
+  return new SvelteMap(
     [...shownAccounts].map(([id, account]) => [id, account === null ? null : (latestAccount(id) ?? account)])
   );
 }

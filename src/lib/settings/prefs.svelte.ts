@@ -2,6 +2,7 @@
 // persisted settings, applied to the document root as CSS custom properties and
 // theme data attributes, and saved back through `set_prefs`.
 
+import { DEFAULT_CONTEXT_HANDOFF_PERCENTAGE } from "@/lib/agent/context-level";
 import { Command, EventType, onMessage, sendMessage } from "@/lib/ipc/messaging";
 import { SIDE_PANEL_DEFAULT_WIDTH } from "@/lib/settings/prefs-bounds";
 import { sendSettingsMessage } from "@/lib/settings/settings-requests";
@@ -17,7 +18,6 @@ import {
 import { type Prefs, StartMode } from "@/lib/types/settings";
 import { DiffStyle, Scheme, ThemeMode, ThemePalette } from "@/lib/types/theme";
 import type { TerminalSchemeChoice } from "@/lib/types/theme";
-import { DEFAULT_CONTEXT_HANDOFF_PERCENTAGE } from "@/lib/agent/context-level";
 
 export {
   SIDE_PANEL_DEFAULT_WIDTH,
