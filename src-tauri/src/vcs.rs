@@ -6,11 +6,7 @@
 //!
 //! One concern per submodule; this file holds only the shared plumbing (the
 //! `git` runner, the wire separators, the status-kind vocabulary).
-//!
-//! A future git-bisect pair (`vcs_bisect_start` / `vcs_bisect_step`) slots in
-//! behind `run_git`: start would `git bisect start <bad> <good>`, and step
-//! would mark the current revision good/bad and report the next one to test.
-//! Not implemented yet.
+//! `tracked` answers the watcher's questions about what a project tracks.
 
 pub(crate) mod branches;
 pub(crate) mod clone;
@@ -20,7 +16,10 @@ pub(crate) mod pull;
 pub(crate) mod remote;
 pub(crate) mod restore;
 pub(crate) mod status;
+mod tracked;
 pub(crate) mod worktree;
+
+pub(crate) use tracked::{head_file_text, tracked_set_indexes};
 
 use serde::Serialize;
 
@@ -121,55 +120,6 @@ pub(crate) fn git_in(directory: &std::path::Path) -> std::process::Command {
     command
 }
 
-/// How deep under `.git/modules` a nested submodule's git folder may sit.
-const SUBMODULE_SEARCH_DEPTH: usize = 4;
-
-/// The git index files that record what a project tracks: its own, then each
-/// submodule's (git keeps those under `.git/modules/<name>/`). One of them
-/// changes whenever a tracked file is staged or committed anywhere in the
-/// project, submodules included - the stamp and watch target for anything
-/// counting tracked files. Empty outside a git checkout.
-pub(crate) fn tracked_set_indexes(project: &std::path::Path) -> Vec<std::path::PathBuf> {
-    let git_directory = project.join(".git");
-    let own = git_directory.join("index");
-    if !own.is_file() {
-        return Vec::new();
-    }
-
-    let mut indexes = vec![own];
-    collect_submodule_indexes(
-        &git_directory.join("modules"),
-        SUBMODULE_SEARCH_DEPTH,
-        &mut indexes,
-    );
-    indexes
-}
-
-fn collect_submodule_indexes(
-    directory: &std::path::Path,
-    depth_left: usize,
-    indexes: &mut Vec<std::path::PathBuf>,
-) {
-    let is_depth_exhausted = depth_left == 0;
-    if is_depth_exhausted {
-        return;
-    }
-    let Ok(entries) = std::fs::read_dir(directory) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if !path.is_dir() {
-            continue;
-        }
-        let index = path.join("index");
-        if index.is_file() {
-            indexes.push(index);
-        }
-        collect_submodule_indexes(&path, depth_left - 1, indexes);
-    }
-}
-
 /// Run Git inside one explicitly selected workspace. A Tauri process can host
 /// several windows at once, so the process working directory belongs to no one
 /// window and must never decide which repository a request reads or mutates.
@@ -215,22 +165,6 @@ fn run_git_into(cwd: &str, arguments: &[&str], file: std::fs::File) -> bool {
         .is_ok_and(|status| status.success())
 }
 
-/// Read a tracked file's committed text after it has disappeared from disk.
-/// Used only when the watcher first encounters a path as a deletion and therefore
-/// had no opportunity to capture the normal in-memory first-touch baseline.
-pub(crate) fn head_file_text(
-    cwd: &std::path::Path,
-    path: &std::path::Path,
-    maximum_bytes: u64,
-) -> Option<String> {
-    let relative = path.strip_prefix(cwd).ok()?;
-    let relative = relative.to_string_lossy().replace('\\', "/");
-    let object = format!("{HEAD_REFERENCE}:{relative}");
-    let text = run_git(&cwd.to_string_lossy(), &["show", "--no-textconv", &object]).ok()?;
-    let within_limit = u64::try_from(text.len()).ok()? <= maximum_bytes;
-    (within_limit && !text.contains('\0')).then_some(text)
-}
-
 /// How a working-tree path changed. Serializes to the exact lowercase wire
 /// strings the frontend reads - the one authoritative home for those literals.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -265,34 +199,12 @@ impl StatusKind {
 
 #[cfg(test)]
 mod tests {
-    use crate::vcs::{
-        head_file_text, into_text, run_git, tracked_set_indexes, NumstatRow, StatusKind,
-    };
+    use crate::vcs::{into_text, NumstatRow, StatusKind};
 
     #[test]
     fn git_text_keeps_valid_utf8_and_replaces_invalid_bytes() {
         assert_eq!(into_text("café".as_bytes().to_vec()), "café");
         assert_eq!(into_text(vec![b'a', 0xFF, b'b']), "a\u{FFFD}b");
-    }
-
-    #[test]
-    fn a_projects_tracked_set_includes_its_submodules_indexes() {
-        let project = std::env::temp_dir().join(format!("pade-tracked-set-{}", std::process::id()));
-        let submodule = project.join(".git").join("modules").join("companion");
-        std::fs::create_dir_all(&submodule).expect("test dirs");
-        std::fs::write(project.join(".git").join("index"), "").expect("own index");
-        std::fs::write(submodule.join("index"), "").expect("submodule index");
-
-        assert_eq!(
-            tracked_set_indexes(&project),
-            [project.join(".git").join("index"), submodule.join("index")]
-        );
-        assert_eq!(
-            tracked_set_indexes(&project.join("missing")),
-            Vec::<std::path::PathBuf>::new()
-        );
-
-        std::fs::remove_dir_all(&project).expect("cleanup");
     }
 
     #[test]
@@ -331,41 +243,5 @@ mod tests {
             serde_json::to_string(&kinds).expect("serialize kinds"),
             r#"["created","modified","deleted","renamed","untracked"]"#
         );
-    }
-
-    #[test]
-    fn head_file_text_recovers_a_first_sighting_deletion() {
-        let scratch = std::env::temp_dir().join(format!("pade-head-text-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&scratch);
-        std::fs::create_dir_all(&scratch).expect("create scratch repository");
-        let cwd = scratch.to_string_lossy();
-        if run_git(&cwd, &["init", "-q"]).is_err() {
-            let _ = std::fs::remove_dir_all(scratch);
-            return;
-        }
-
-        let file = scratch.join("deleted.txt");
-        std::fs::write(&file, "before deletion\n").expect("write tracked file");
-        run_git(&cwd, &["add", "deleted.txt"]).expect("stage tracked file");
-        run_git(
-            &cwd,
-            &[
-                "-c",
-                "user.name=PADE Test",
-                "-c",
-                "user.email=pade@example.invalid",
-                "commit",
-                "-qm",
-                "baseline",
-            ],
-        )
-        .expect("commit tracked file");
-        std::fs::remove_file(&file).expect("delete tracked file");
-
-        assert_eq!(
-            head_file_text(&scratch, &file, 1024).as_deref(),
-            Some("before deletion\n")
-        );
-        std::fs::remove_dir_all(scratch).expect("scratch cleanup");
     }
 }
