@@ -289,7 +289,7 @@ is checked, or not, further in.
      it belongs to (`agents/`, `editors/`, `languages/`, `frameworks/`,
      `formats/`, `tooling/`, `actions/`, `find/`, `layout/`, `panels/`,
      `status/`, `theme/`, `workspace/` - or a new one when none fits) and add its
-     name to `ICON_NAMES` in `Icon.svelte`, then reference it by name. The name
+     name to `ICON_NAMES` in `src/lib/icon-name.ts`, then reference it by name. The name
      is the file's base name wherever it sits, so it must be unique across all
      subfolders (the loader refuses a duplicate). (Bare typographic
      affordances like a `▾` disclosure caret or a `\` path separator are text, not
