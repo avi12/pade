@@ -25,6 +25,7 @@ import { z } from "@/lib/zod";
 
 export const AGENT_COMMANDS = {
   AGENTS_DETECT: "agents_detect",
+  AGENTS_REDETECT: "agents_redetect",
   AGENT_THEME_PUBLISH: "agent_theme_publish",
   AGENT_MODEL_OPTIONS: "agent_model_options",
   AGENT_APPLY_MODEL: "agent_apply_model",
@@ -51,6 +52,7 @@ export const AGENT_COMMANDS = {
 } as const;
 
 export const AGENT_EVENTS = {
+  AGENTS_DETECTED: "agents://detected",
   AGENT_MODEL_CHANGED: "agent-model://changed",
   AGENT_BUDDY_SPEECH_CHANGED: "agent-buddy://speech",
   AGENT_CONVERSATIONS_CHANGED: "agent-conversations://changed",
@@ -58,7 +60,11 @@ export const AGENT_EVENTS = {
 } as const;
 
 export interface AgentCommandProtocol {
+  /** The installed agents, from the backend's one cached detection. */
   [AGENT_COMMANDS.AGENTS_DETECT]: () => Agent[];
+  /** Probe for installed agents now; a changed list is also broadcast as
+   *  `agents://detected` to every window. */
+  [AGENT_COMMANDS.AGENTS_REDETECT]: () => Agent[];
   /** Re-theme every RUNNING session of a live-themed agent (Claude Code) by
    *  rewriting the theme definition it watches. Sent on every scheme flip: the
    *  agent repaints itself, so a conversation in flight never restarts to
@@ -181,6 +187,7 @@ export interface AgentCommandProtocol {
 
 export const AGENT_RESPONSE_SCHEMAS = {
   [AGENT_COMMANDS.AGENTS_DETECT]: z.array(Agent),
+  [AGENT_COMMANDS.AGENTS_REDETECT]: z.array(Agent),
   [AGENT_COMMANDS.AGENT_THEME_PUBLISH]: NO_REPLY,
   [AGENT_COMMANDS.AGENT_MODEL_OPTIONS]: z.array(ModelOption),
   [AGENT_COMMANDS.AGENT_APPLY_MODEL]: SwitchOutcome,
@@ -207,6 +214,8 @@ export const AGENT_RESPONSE_SCHEMAS = {
 } satisfies { [Key in keyof AgentCommandProtocol]: z.ZodType<ReturnType<AgentCommandProtocol[Key]>> };
 
 export interface AgentEventProtocol {
+  /** The installed agents changed (one was installed or removed). */
+  [AGENT_EVENTS.AGENTS_DETECTED]: (data: Agent[]) => void;
   /** A session's model or effort may have changed: the agent reported
    *  (`sessionId` is its conversation id), or a settings file every session of
    *  an agent reads changed (`sessionId` null). */
@@ -221,6 +230,7 @@ export interface AgentEventProtocol {
 }
 
 export const AGENT_PAYLOAD_SCHEMAS = {
+  [AGENT_EVENTS.AGENTS_DETECTED]: z.array(Agent),
   [AGENT_EVENTS.AGENT_MODEL_CHANGED]: RunningModelChanged,
   [AGENT_EVENTS.AGENT_BUDDY_SPEECH_CHANGED]: BuddySpeech,
   [AGENT_EVENTS.AGENT_CONVERSATIONS_CHANGED]: RecordedConversationsChanged,

@@ -6,37 +6,20 @@
   import { formatCount } from "@/lib/util/format";
   import AgentChips from "@/panels/picker/AgentChips.svelte";
 
-  // Default-agent section: owns its own agent list so it can re-detect
-  // (Reload) without needing a new prop from the parent. It's seeded from -
-  // and kept in sync with - the `agents` prop; a rescan flag drives the
-  // spinning refresh icon + skeleton chips. The default-agent choice persists
-  // through the parent via `onpick` and lands in the shared settings authority.
+  // Default-agent section: shows the window's one detected agent list (the
+  // `agents` prop); Reload asks the backend to probe again, and a changed list
+  // comes back through that same prop. A rescan flag drives the spinning
+  // refresh icon + skeleton chips. The default-agent choice persists through
+  // the parent via `onpick` and lands in the shared settings authority.
   const { agents, defaultAgent, onpick }: {
     agents: Agent[];
     defaultAgent: string | null;
     onpick: (agentId: string) => void;
   } = $props();
 
-  let agentList = $state<Agent[]>([]);
   let isScanning = $state(false);
-  // The exact `agents` prop reference we last adopted. A local rescan writes a
-  // fresh array into `agentList`; without this guard the effect would re-run
-  // whenever `scanning` (or any other read state) changes and clobber that
-  // result with the stale prop. Plain (non-reactive) bookkeeping so it neither
-  // registers as a dependency nor retriggers the effect. We adopt the prop only
-  // when its reference itself changes.
-  let lastAdopted: Agent[] | null = null;
-  $effect(() => {
-    const incoming = agents;
-    if (incoming === lastAdopted) {
-      return;
-    }
 
-    lastAdopted = incoming;
-    agentList = incoming;
-  });
-
-  const realAgents = $derived(toRealAgents(agentList));
+  const realAgents = $derived(toRealAgents(agents));
   const isSkeletonShown = $derived(isScanning && realAgents.length === 0);
   const isEmptyShown = $derived(!isScanning && realAgents.length === 0);
   const agentStatus = $derived(agentStatusText());
@@ -68,7 +51,7 @@
       onclick={async () => {
         isScanning = true;
         try {
-          agentList = await sendMessage(Command.AGENTS_DETECT);
+          await sendMessage(Command.AGENTS_REDETECT);
         } finally {
           isScanning = false;
         }

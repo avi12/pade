@@ -1,18 +1,17 @@
-import { onMount } from "svelte";
+import { onDestroy, onMount } from "svelte";
 
-import { Command, sendMessage } from "@/lib/ipc/messaging";
+import { Command, EventType, onMessage, sendMessage } from "@/lib/ipc/messaging";
 import { realAgents as toRealAgents } from "@/lib/types/agent";
 import type { Agent } from "@/lib/types/agent";
 import { settledValue } from "@/lib/util/async/settled";
 
 // Agent detection runs a subprocess per agent, so cap how long the boot waits
 // on it - a stall must never freeze the splash. An empty list just routes to
-// onboarding, and the redetect interval fills it in shortly after.
+// onboarding, and the backend's broadcast fills it in shortly after.
 const BOOT_DETECT_TIMEOUT_MS = 6_000;
-// The slow fallback poll behind the visibility-driven re-detect.
-const AGENT_REDETECT_INTERVAL_MS = 30_000;
 
-/** The installed agents, detected at boot and kept fresh afterwards. */
+/** The installed agents, read from the backend's one cached detection and kept
+ *  fresh by its broadcast, so no window probes on its own. */
 export function createAgentDetection() {
   let agents = $state<Agent[]>([]);
   // Agents excluding the always-present shell fallback - this count decides
@@ -21,6 +20,7 @@ export function createAgentDetection() {
   // Detection order is the registry's priority order, so the first real agent
   // is the best installed one; the shell fallback carries otherwise.
   const bestAgent = $derived(realAgents[0] ?? agents[0]);
+  let unlistenDetected: (() => void) | undefined;
 
   async function detectWithinBootBudget() {
     // Detection is best-effort: a rejection or a stall both yield an empty
@@ -34,25 +34,27 @@ export function createAgentDetection() {
     ]);
   }
 
-  // Re-detect installed agents so the picker reflects an agent the user just
-  // installed or removed - when the app becomes visible again (they switched back
-  // from installing one) and on a slow poll as a fallback. Detection spawns a
-  // process per agent, so it must stay off the drag path: page visibility never
-  // changes while dragging a window that stays on screen, unlike window focus
-  // which a title-bar drag churns and lagged. Best-effort and never rejecting -
-  // the poll and the visibility signal both fire it without awaiting - so a
+  // Ask the backend to probe again, so the picker reflects an agent the user
+  // just installed or removed - fired when the app becomes visible again (they
+  // switched back from installing one). Detection spawns a process per agent,
+  // so it must stay off the drag path: page visibility never changes while
+  // dragging a window that stays on screen, unlike window focus which a
+  // title-bar drag churns and lagged. A changed list also reaches every other
+  // window through the broadcast. Best-effort and never rejecting, so a
   // transient failure keeps the agents already on screen.
   async function redetectAgents() {
     agents = await settledValue({
-      promise: sendMessage(Command.AGENTS_DETECT),
+      promise: sendMessage(Command.AGENTS_REDETECT),
       fallback: agents
     });
   }
 
-  onMount(() => {
-    const interval = setInterval(() => redetectAgents(), AGENT_REDETECT_INTERVAL_MS);
-    return () => clearInterval(interval);
+  onMount(async () => {
+    unlistenDetected = await onMessage(EventType.AGENTS_DETECTED, ({ data }) => {
+      agents = data;
+    });
   });
+  onDestroy(() => unlistenDetected?.());
 
   return {
     get agents() {

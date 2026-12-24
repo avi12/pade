@@ -18,7 +18,6 @@ pub(crate) mod running_model;
 pub(crate) mod storage;
 pub(crate) mod transcripts;
 
-use crate::util::off_worker_or_default;
 use std::path::PathBuf;
 
 use serde::Serialize;
@@ -270,7 +269,7 @@ pub(crate) fn needs_light_console_fix(command: &str) -> bool {
     definition(command).is_some_and(|agent| agent.should_fix_light_console)
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Agent {
     id: String,
@@ -283,19 +282,10 @@ pub(crate) struct Agent {
     should_reorder_bidi: bool,
 }
 
-/// Every installed agent backend. The shell fallback is appended so the list is
-/// never empty (there is always something to launch).
-///
-/// Async + `spawn_blocking`: detection reads the live PATH and stats a few hundred
-/// candidate files, which is slow enough that running it synchronously would block
-/// Tauri's main thread - and the main thread also drives Windows' window move loop,
-/// so a sync detect fired on window-focus stalls dragging. Off-thread it can't.
-#[tauri::command]
-pub(crate) async fn agents_detect() -> Vec<Agent> {
-    off_worker_or_default(detect_installed).await
-}
-
-fn detect_installed() -> Vec<Agent> {
+/// Probe for every installed agent backend, with the shell fallback appended so
+/// the list is never empty (there is always something to launch). Blocking: the
+/// cached, broadcast detection in `registry::detection` is what callers use.
+pub(in crate::agents) fn detect_installed() -> Vec<Agent> {
     // One search path for the whole sweep - it costs a registry read to build.
     let directories = search_directories();
     // Each agent probes every directory on that path, so the agents overlap.
