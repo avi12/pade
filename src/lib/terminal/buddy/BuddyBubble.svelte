@@ -1,107 +1,135 @@
 <!--
-  Redraws the `/buddy` pet's speech bubble when Claude's own is painted over or has lost its frame.
-  `lib/terminal/buddy/buddy-bubble` decides when that is and what the bubble said;
-  this component only feeds it the screen and draws the answer. A pure overlay: the
+  Draws the `/buddy` pet's speech bubble whole, over Claude's own, which the
+  transcript can paint over or break. The words come as data from PADE's plugin
+  in that Claude session (`agents/buddy.rs`), never off the screen: the bubble
+  shows while the pet speaks and goes when it stops. A pure overlay: the
   terminal's buffer, selection and clicks are untouched.
 -->
 <script lang="ts">
-  import { createBubbleReader } from "@/lib/terminal/buddy/buddy-bubble";
-  import type { PlacedBubble } from "@/lib/terminal/buddy/buddy-bubble";
+  import { Command, EventType, onMessage, sendMessage } from "@/lib/ipc/messaging";
   import type { Terminal } from "@xterm/xterm";
 
   const {
     terminal,
+    conversationId,
     isEnabled
   }: {
     /** Undefined until the terminal has been built and attached. */
     terminal: Terminal | undefined;
+    /** The Claude conversation the pet speaks in. */
+    conversationId: string | undefined;
     /** This session's agent is the one that has a pet. */
     isEnabled: boolean;
   } = $props();
 
-  let bubble = $state.raw<PlacedBubble | null>(null);
+  // Claude's layout: the pet and its bubble share a region this wide at the
+  // pane's bottom-right, the pet in the rows under the bubble.
+  /** Columns of Claude's widest bubble, frame included. */
+  const BUBBLE_COLUMNS = 39;
+  /** Blank columns between the bubble and the pane's right edge. */
+  const TRAILING_COLUMNS = 2;
+  /** Rows the pet and its name take under the bubble. */
+  const PET_ROWS = 5;
+
+  let line = $state<string | null>(null);
+  let rows = $state(0);
+  let columns = $state(0);
   let cellWidth = $state(0);
   let cellHeight = $state(0);
   // Read back off the terminal, so the bubble's metrics are the ones xterm lays out with.
   let fontFamily = $state<string | undefined>();
   let fontSize = $state<number | undefined>();
 
-  // `onWriteParsed` fires at most once a frame, and for a hidden pane too - so a
-  // bubble first drawn in a background tab is still remembered.
   $effect(() => {
-    const attached = terminal;
-    if (!isEnabled || !attached) {
+    const conversation = conversationId;
+    if (!isEnabled || conversation === undefined) {
       return;
     }
 
-    const readBubble = createBubbleReader();
-    function readScreen(grid: Terminal) {
-      const buffer = grid.buffer.active;
-      // Kept in a constant: reading `bubble` back would make the effect depend on it,
-      // and every change would start a new reader that remembers nothing.
-      const placed = readBubble({
-        rows: grid.rows,
-        columns: grid.cols,
-        cellAt({ row, column }) {
-          const cell = buffer.getLine(buffer.viewportY + row)?.getCell(column);
-          return {
-            text: cell?.getChars() || " ",
-            isItalic: Boolean(cell?.isItalic())
-          };
+    let isCurrent = true;
+    let stopListening: (() => void) | undefined;
+    // Listening first, then reading what the pet already says (a reattached
+    // pane opens mid-bubble), so no line lands between the two.
+    async function follow(id: string) {
+      const stop = await onMessage(EventType.AGENT_BUDDY_SPEECH_CHANGED, ({ data }) => {
+        if (data.conversationId === id) {
+          line = data.line;
         }
       });
-      bubble = placed;
-      const size = grid.dimensions?.css.cell;
-      if (!placed || !size) {
+      if (!isCurrent) {
+        stop();
         return;
       }
 
-      cellWidth = size.width;
-      cellHeight = size.height;
+      stopListening = stop;
+      const speech = await sendMessage(Command.AGENT_BUDDY_SPEECH, { conversationId: id });
+      if (isCurrent) {
+        line = speech;
+      }
+    }
+
+    queueMicrotask(async () => await follow(conversation));
+    return () => {
+      isCurrent = false;
+      stopListening?.();
+      line = null;
+    };
+  });
+
+  $effect(() => {
+    const attached = terminal;
+    if (!attached || line === null) {
+      return;
+    }
+
+    function measure(grid: Terminal) {
+      rows = grid.rows;
+      columns = grid.cols;
+      const size = grid.dimensions?.css.cell;
+      cellWidth = size?.width ?? 0;
+      cellHeight = size?.height ?? 0;
       fontFamily = grid.options.fontFamily;
       fontSize = grid.options.fontSize;
     }
 
-    // Read what is already up at once: a quiet session may not paint again for long.
-    readScreen(attached);
-    const parsed = attached.onWriteParsed(() => readScreen(attached));
-    return () => {
-      parsed.dispose();
-      bubble = null;
-    };
+    measure(attached);
+    const resized = attached.onResize(() => measure(attached));
+    return () => resized.dispose();
   });
+
+  const hasRoom = $derived(columns >= BUBBLE_COLUMNS + TRAILING_COLUMNS && rows > PET_ROWS && cellHeight > 0);
 </script>
 
-{#if bubble}
+{#if line !== null && hasRoom}
   <!-- Decorative, as the pet itself: its speech is already in the terminal's own accessibility tree. -->
   <div
-    style:--bubble-left="{bubble.column * cellWidth}px"
-    style:--bubble-top="{bubble.row * cellHeight}px"
-    style:--bubble-width="{bubble.columns * cellWidth}px"
+    style:--bubble-left="{(columns - BUBBLE_COLUMNS - TRAILING_COLUMNS) * cellWidth}px"
+    style:--bubble-bottom="{(rows - PET_ROWS) * cellHeight}px"
+    style:--bubble-width="{BUBBLE_COLUMNS * cellWidth}px"
     style:--cell-height="{cellHeight}px"
     style:--cell-width="{cellWidth}px"
     style:--terminal-font-family={fontFamily}
     style:--terminal-font-size="{fontSize}px"
     class="buddy-bubble"
     aria-hidden="true"
+    dir="auto"
   >
-    {#each bubble.lines as line, i (i)}
-      <div class="line">{line}</div>
-    {/each}
+    {line}
   </div>
 {/if}
 
 <style>
-  /* Physical `top`/`left` on purpose: a cell grid has no writing mode. */
+  /* Physical `top`/`left` on purpose: a cell grid has no writing mode. The
+     bubble stands on the row above the pet and grows upwards as it wraps. */
   .buddy-bubble {
     position: absolute;
-    top: var(--bubble-top);
+    top: var(--bubble-bottom);
     left: var(--bubble-left);
     z-index: 3; /* over the right-to-left overlay, which draws the rows underneath */
     box-sizing: border-box;
     inline-size: var(--bubble-width);
     padding-block: calc(var(--cell-height) - 2px);
-    padding-inline: calc(var(--cell-width) * 2 - 2px) 0;
+    padding-inline: calc(var(--cell-width) * 2 - 2px);
     border: 2px solid var(--outline);
     border-radius: var(--radius-small);
     background: var(--code-background);
@@ -110,14 +138,9 @@
     font-style: italic;
     font-size: var(--terminal-font-size);
     line-height: var(--cell-height);
+    overflow-wrap: anywhere;
     pointer-events: none;
-
-    /* Claude already put right-to-left speech in the order it is read in. */
-    .line {
-      block-size: var(--cell-height);
-      white-space: pre;
-      unicode-bidi: isolate-override;
-      direction: ltr;
-    }
+    unicode-bidi: plaintext;
+    translate: 0 -100%;
   }
 </style>

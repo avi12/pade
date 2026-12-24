@@ -254,7 +254,11 @@
           isFocused={isKeyboardHere}
           terminal={attachedTerminal}
         />
-        <BuddyBubble isEnabled={session.agent.id === AgentId.CLAUDE} terminal={attachedTerminal} />
+        <BuddyBubble
+          conversationId={session.conversationId}
+          isEnabled={session.agent.id === AgentId.CLAUDE}
+          terminal={attachedTerminal}
+        />
       </div>
     </div>
     <TerminalFind

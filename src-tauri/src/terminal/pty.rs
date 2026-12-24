@@ -109,6 +109,7 @@ pub(crate) async fn pty_spawn(
 
     // The host starts the process, so whatever the app would have given it - its
     // working directory as the fallback cwd, its environment - travels along.
+    let environment = launch_environment(command.as_ref().map(PathText::as_str));
     let launch = SessionLaunch {
         command: command.map(String::from),
         cwd: cwd.map(String::from).or_else(app_directory),
@@ -118,7 +119,7 @@ pub(crate) async fn pty_spawn(
         scheme,
         conversation_id: conversation_id.map(String::from),
         model_choice,
-        environment: app_environment(),
+        environment,
     };
     host.spawn(id.as_str(), window.label(), launch)
         .await
@@ -130,6 +131,21 @@ fn app_directory() -> Option<String> {
     std::env::current_dir()
         .ok()
         .map(|directory| directory.to_string_lossy().into_owned())
+}
+
+/// The environment a session of `command` starts from: the app's, and for
+/// Claude what loads PADE's `/buddy` plugin. Assembled here, not in the host,
+/// so a host still running an older build passes it on all the same.
+fn launch_environment(command: Option<&str>) -> Vec<(String, String)> {
+    let mut environment = app_environment();
+    let Some(program) = command else {
+        return environment;
+    };
+    for (key, value) in crate::agents::buddy::launch_environment(program, &environment) {
+        environment.retain(|(existing, _)| !existing.eq_ignore_ascii_case(&key));
+        environment.push((key, value));
+    }
+    environment
 }
 
 /// The app's environment, which every session starts from. A variable that is

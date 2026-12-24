@@ -61,11 +61,19 @@ const UserPrompt = z.object({
 
 export type UserPrompt = z.infer<typeof UserPrompt>;
 
+/** What a session's `/buddy` pet says, null once its bubble is gone. */
+const BuddySpeech = z.object({
+  conversationId: z.string(),
+  line: z.string().nullable()
+});
+type BuddySpeech = z.infer<typeof BuddySpeech>;
+
 export const AGENT_COMMANDS = {
   AGENTS_DETECT: "agents_detect",
   AGENT_THEME_PUBLISH: "agent_theme_publish",
   AGENT_MODEL_OPTIONS: "agent_model_options",
   AGENT_APPLY_MODEL: "agent_apply_model",
+  AGENT_BUDDY_SPEECH: "agent_buddy_speech",
   AGENT_SET_PACING_CONTROL: "agent_set_pacing_control",
   AGENT_PACING_SPAWN_REFUSED: "agent_pacing_spawn_refused",
   PACING_REPORT: "pacing_report",
@@ -89,6 +97,7 @@ export const AGENT_COMMANDS = {
 
 export const AGENT_EVENTS = {
   AGENT_MODEL_CHANGED: "agent-model://changed",
+  AGENT_BUDDY_SPEECH_CHANGED: "agent-buddy://speech",
   AGENT_CONVERSATIONS_CHANGED: "agent-conversations://changed",
   MCP_CHANGED: "mcp://changed"
 } as const;
@@ -112,6 +121,9 @@ export interface AgentCommandProtocol {
     conversationId: string;
     choice: ModelChoice;
   }) => SwitchOutcome;
+  /** What the session's `/buddy` pet says now, null while it says nothing
+   *  (as PADE's plugin in that Claude session wrote it). */
+  [AGENT_COMMANDS.AGENT_BUDDY_SPEECH]: (data: { conversationId: string }) => string | null;
   /** Replace one part of a paced session's control, read by the agent's hook
    *  on every tool call: the model its subagents may spawn on (`cap`, null
    *  lifts it), whether it is being stopped (`stop`), when its rest ends
@@ -217,6 +229,7 @@ export const AGENT_RESPONSE_SCHEMAS = {
   [AGENT_COMMANDS.AGENT_THEME_PUBLISH]: NO_REPLY,
   [AGENT_COMMANDS.AGENT_MODEL_OPTIONS]: z.array(ModelOption),
   [AGENT_COMMANDS.AGENT_APPLY_MODEL]: SwitchOutcome,
+  [AGENT_COMMANDS.AGENT_BUDDY_SPEECH]: z.string().nullable(),
   [AGENT_COMMANDS.AGENT_SET_PACING_CONTROL]: NO_REPLY,
   [AGENT_COMMANDS.AGENT_PACING_SPAWN_REFUSED]: z.number().nullable(),
   [AGENT_COMMANDS.PACING_REPORT]: NO_REPLY,
@@ -243,6 +256,8 @@ export interface AgentEventProtocol {
    *  (`sessionId` is its conversation id), or a settings file every session of
    *  an agent reads changed (`sessionId` null). */
   [AGENT_EVENTS.AGENT_MODEL_CHANGED]: (data: RunningModelChanged) => void;
+  /** A session's `/buddy` pet started or stopped speaking. */
+  [AGENT_EVENTS.AGENT_BUDDY_SPEECH_CHANGED]: (data: BuddySpeech) => void;
   /** An agent's recorded conversations may have changed (started, renamed,
    *  grown, replaced) - throttled per project in the backend. */
   [AGENT_EVENTS.AGENT_CONVERSATIONS_CHANGED]: (data: RecordedConversationsChanged) => void;
@@ -252,6 +267,7 @@ export interface AgentEventProtocol {
 
 export const AGENT_PAYLOAD_SCHEMAS = {
   [AGENT_EVENTS.AGENT_MODEL_CHANGED]: RunningModelChanged,
+  [AGENT_EVENTS.AGENT_BUDDY_SPEECH_CHANGED]: BuddySpeech,
   [AGENT_EVENTS.AGENT_CONVERSATIONS_CHANGED]: RecordedConversationsChanged,
   [AGENT_EVENTS.MCP_CHANGED]: McpChange
 } satisfies { [Key in keyof AgentEventProtocol]: z.ZodType<Parameters<AgentEventProtocol[Key]>[0]> };

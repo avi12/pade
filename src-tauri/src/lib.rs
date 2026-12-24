@@ -143,6 +143,7 @@ pub fn run() {
             workspace::watcher::init(handle);
             agents::running_model::init(handle);
             agents::conversation_watch::init(handle);
+            agents::buddy::init(handle);
             update::init(handle);
             pacing::init(handle);
             presence::init(handle);
@@ -225,6 +226,7 @@ pub fn run() {
             agents::running_model::agent_running_model,
             agents::running_model::agent_model_options,
             agents::running_model::agent_apply_model,
+            agents::buddy::agent_buddy_speech,
             agents::running_model::pacing_control::agent_set_pacing_control,
             agents::running_model::pacing_control::hook_notes::agent_pacing_spawn_refused,
             agents::keybindings::claude_keybindings,

@@ -24,6 +24,23 @@
   },
   "overrides": [
     {
+      "files": ["src-tauri/src/agents/buddy/plugin/hooks/register.ts"],
+      "rules": {
+        "id-length": ["error", { "min": 3, "exceptions": ["_", "i", "j", "x", "y", "id", "to", "on", "ok", "T", "$"] }],
+        "naming/convention": [
+          "error",
+          {
+            "allowedNames": [
+              {
+                "reason": "Claude Code's plugin engine refuses a hook whose first parameter is not spelled $",
+                "names": ["$"]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "files": ["src/lib/terminal/input/terminal-keys.test.ts"],
       "rules": { "typescript/consistent-type-assertions": "off" }
     },
