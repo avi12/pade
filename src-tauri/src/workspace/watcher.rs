@@ -1,8 +1,19 @@
-//! Filesystem watcher feeding the Change Feed.
+//! Filesystem watches for an open project, feeding the Change Feed and the
+//! live panels.
 //!
-//! MVP: watches the opened project, ignores build/VCS noise, and turns each
-//! save into a `ChangeEvent` with a line-count delta and a heuristic summary.
-//! Later: real per-hunk diffs and agent-authored intent replace the heuristic.
+//! - `registry` / `arm`: per-window, per-project watch state, armed and
+//!   released as windows open and close projects
+//! - `events` / `change`: turn a raw notify event into a Change Feed entry
+//!   (kind, line delta, summary)
+//! - `feed`: the feed's commands - watch status, session-baseline diffs,
+//!   previews and ignore checks
+//! - `ignore`: which paths the feed skips (build output, gitignore, git
+//!   check-ignore)
+//! - `git_state`: HEAD and config changes, coalesced into one event
+//! - `languages`: tells the frontend when a project's language census may
+//!   have changed
+//! - `mcp`: restarts sessions when a project's declared MCP servers change
+//! - `directories`: directory-listing watches behind the file browser
 
 mod registry;
 pub(crate) use registry::release_watches_under;
