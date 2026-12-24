@@ -1,3 +1,6 @@
+// The window's live sync onto the persisted chat registry: the rail's memory
+// kept in step with the running sessions.
+
 import { untrack } from "svelte";
 
 import {
@@ -13,7 +16,7 @@ import { sessionLabel } from "@/lib/stores/session/sessionLabels.svelte";
 
 /** Every project's persisted chats (lib/session/chats/chat-registry) - the left
  *  rail's memory, loaded once and kept in sync with the live sessions. */
-export function createChatRegistry() {
+export function createLiveChatSync() {
   let registry = $state<StoredChatRegistry>(loadChatRegistry());
 
   function forgetChat({ project, chatId }: { project: string; chatId: string }) {
@@ -77,4 +80,4 @@ export function createChatRegistry() {
   };
 }
 
-export type ChatRegistry = ReturnType<typeof createChatRegistry>;
+export type LiveChatSync = ReturnType<typeof createLiveChatSync>;

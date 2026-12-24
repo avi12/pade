@@ -6,7 +6,7 @@ import { openWorkspace, sendSettingsMessage } from "@/lib/settings/settings-requ
 import { settings } from "@/lib/settings/settings.svelte";
 import type { createActiveRepository } from "@/lib/shell/activeRepository.svelte";
 import type { AgentDetection } from "@/lib/shell/app/agentDetection.svelte";
-import type { ChatRegistry } from "@/lib/shell/app/chatRegistry.svelte";
+import type { LiveChatSync } from "@/lib/shell/app/liveChatSync.svelte";
 import type { ScreenPhase } from "@/lib/shell/app/screenPhase.svelte";
 import type { WindowLeave } from "@/lib/shell/app/windowLeave.svelte";
 import type { WindowSessions } from "@/lib/shell/windowSessions.svelte";
@@ -26,7 +26,7 @@ export function createProjectFlow({
   windowSessions: WindowSessions;
   repository: ReturnType<typeof createActiveRepository>;
   screen: ScreenPhase;
-  registry: ChatRegistry;
+  registry: LiveChatSync;
   detection: AgentDetection;
   leave: WindowLeave;
 }) {

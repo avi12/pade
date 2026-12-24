@@ -5,7 +5,7 @@ import { effective } from "@/lib/settings/prefs.svelte";
 import { openWorkspace, sendSettingsMessage } from "@/lib/settings/settings-requests";
 import type { createActiveRepository } from "@/lib/shell/activeRepository.svelte";
 import type { AgentDetection } from "@/lib/shell/app/agentDetection.svelte";
-import type { ChatRegistry } from "@/lib/shell/app/chatRegistry.svelte";
+import type { LiveChatSync } from "@/lib/shell/app/liveChatSync.svelte";
 import type { ProjectFlow } from "@/lib/shell/app/projectFlow.svelte";
 import { Phase } from "@/lib/shell/app/screenPhase.svelte";
 import type { ScreenPhase } from "@/lib/shell/app/screenPhase.svelte";
@@ -20,7 +20,7 @@ export interface BootDependencies {
   windowSessions: WindowSessions;
   repository: ReturnType<typeof createActiveRepository>;
   screen: ScreenPhase;
-  registry: ChatRegistry;
+  registry: LiveChatSync;
   detection: AgentDetection;
   projectFlow: ProjectFlow;
   takeHandoffs: () => Promise<boolean>;

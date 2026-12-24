@@ -1,5 +1,5 @@
 import type { createBoardRoster } from "@/lib/dashboard/boardRoster.svelte";
-import type { ChatRegistry } from "@/lib/shell/app/chatRegistry.svelte";
+import type { LiveChatSync } from "@/lib/shell/app/liveChatSync.svelte";
 import type { ProjectFlow } from "@/lib/shell/app/projectFlow.svelte";
 import type { ScreenPhase } from "@/lib/shell/app/screenPhase.svelte";
 import { HandoffKind } from "@/lib/shell/handoff/window-handoff";
@@ -24,7 +24,7 @@ export function createChatActions({
   roster: ReturnType<typeof createBoardRoster>;
   handoffs: ReturnType<typeof createWindowHandoffs>;
   screen: ScreenPhase;
-  registry: ChatRegistry;
+  registry: LiveChatSync;
   projectFlow: ProjectFlow;
   /** The workspace screen while it is mounted - closing through its tab animates out. */
   workspaceScreen: () => WorkspaceScreen | undefined;

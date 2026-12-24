@@ -12,7 +12,7 @@
   import { createAgentDetection } from "@/lib/shell/app/agentDetection.svelte";
   import { startAppBoot } from "@/lib/shell/app/appBoot.svelte";
   import { createChatActions } from "@/lib/shell/app/chatActions.svelte";
-  import { createChatRegistry } from "@/lib/shell/app/chatRegistry.svelte";
+  import { createLiveChatSync } from "@/lib/shell/app/liveChatSync.svelte";
   import { createProjectFlow } from "@/lib/shell/app/projectFlow.svelte";
   import { createScreenPhase, Phase } from "@/lib/shell/app/screenPhase.svelte";
   import { createWindowLeave } from "@/lib/shell/app/windowLeave.svelte";
@@ -39,7 +39,7 @@
 
   const screen = createScreenPhase();
   const detection = createAgentDetection();
-  const registry = createChatRegistry();
+  const registry = createLiveChatSync();
   // The panes container, so a drop's pointer can be hit-tested against the panes.
   let elPanes = $state<HTMLElement>();
   let workspaceScreen = $state<WorkspaceScreen>();
