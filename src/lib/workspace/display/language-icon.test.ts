@@ -33,3 +33,19 @@ describe("languageIconOf", () => {
     expect(languageIconOf("Zig")).toBe("code");
   });
 });
+
+const EDITOR_REGISTRY_PATH = "/src-tauri/src/workspace/ide/editor_registry.rs";
+const EDITOR_REGISTRY: Record<string, string> = import.meta.glob("/src-tauri/src/workspace/ide/editor_registry.rs", {
+  query: "?raw",
+  import: "default",
+  eager: true
+});
+const RUST_KIND_ID = /Self::\w+ => "([^"]+)"/g;
+
+describe("ProjectKind", () => {
+  it("is the Rust kind registry's closed set", () => {
+    const source = EDITOR_REGISTRY[EDITOR_REGISTRY_PATH] ?? "";
+    const rustKinds = Array.from(source.matchAll(RUST_KIND_ID), ([, kind]) => kind);
+    expect(Object.values(ProjectKind).sort()).toEqual([...rustKinds].sort());
+  });
+});

@@ -1,7 +1,8 @@
 import type { IconName } from "@/lib/icon-name";
 
-// The editors PADE detects - mirrors the launcher ids in src-tauri/src/ide.rs, so
-// no bare editor-id string leaks into the icon map (enums over magic strings).
+// The editors PADE detects - mirrors the launcher ids in
+// src-tauri/src/workspace/ide/editor_registry.rs (held there by ide-icon.test.ts),
+// so no bare editor-id string leaks into the icon map (enums over magic strings).
 export const IdeId = {
   VS_CODE: "vscode",
   CURSOR: "cursor",

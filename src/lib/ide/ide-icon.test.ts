@@ -60,3 +60,19 @@ describe("ideBrand", () => {
     expect(ideBrand("something-else")).toBeUndefined();
   });
 });
+
+const EDITOR_REGISTRY_PATH = "/src-tauri/src/workspace/ide/editor_registry.rs";
+const EDITOR_REGISTRY: Record<string, string> = import.meta.glob("/src-tauri/src/workspace/ide/editor_registry.rs", {
+  query: "?raw",
+  import: "default",
+  eager: true
+});
+const RUST_EDITOR_ID = /\bid: "([^"]+)"/g;
+
+describe("IdeId", () => {
+  it("names only editors the Rust launcher registry detects", () => {
+    const source = EDITOR_REGISTRY[EDITOR_REGISTRY_PATH] ?? "";
+    const rustIds = new Set(Array.from(source.matchAll(RUST_EDITOR_ID), ([, id]) => id));
+    expect(Object.values(IdeId).filter(id => !rustIds.has(id))).toEqual([]);
+  });
+});
