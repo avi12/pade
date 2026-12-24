@@ -1,4 +1,4 @@
-import type { DropSide } from "@/lib/session/panes/reorder";
+import type { DropSide } from "@/lib/ui/drag/reorder/reorder-order";
 
 /** The direction items are laid out in, and the one the reorder tracks. */
 export const Axis = {

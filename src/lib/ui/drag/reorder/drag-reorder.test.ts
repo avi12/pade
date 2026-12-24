@@ -1,13 +1,13 @@
 // The drag engine (`drag-reorder.ts`) is DOM-driven, but the decision it makes on
 // release - what order to commit - is the pure `committedOrderOnDrop` in
-// `@/lib/session/panes/reorder`. These cover the regression it fixes: a below-threshold /
+// `@/lib/ui/drag/reorder/reorder-order`. These cover the regression it fixes: a below-threshold /
 // same-slot drop must commit the UNCHANGED full order (never a shorter list, never
 // nothing), so the caller's session list can't drift out of sync with the DOM the
 // engine moved and later drop the "dropped-in-place" tab.
 
 import { describe, expect, it } from "vitest";
 
-import { committedOrderOnDrop } from "@/lib/session/panes/reorder";
+import { committedOrderOnDrop } from "@/lib/ui/drag/reorder/reorder-order";
 
 describe("committedOrderOnDrop", () => {
   const ids = ["a", "b", "c"];

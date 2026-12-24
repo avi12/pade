@@ -1,4 +1,4 @@
-import { paneDropSide } from "@/lib/session/panes/reorder";
+import { paneDropSide } from "@/lib/ui/drag/reorder/reorder-order";
 import type { Point } from "@/lib/ui/drag/reorder/reorder-geometry";
 
 /** The panes are the one droppable-with-halves target: a tab dragged over the

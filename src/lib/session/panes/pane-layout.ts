@@ -2,11 +2,11 @@
 // exist, which are shown side by side (`paneIds`, always a subset of the
 // sessions) and which one is active. The shell's `windowSessions` owns that
 // reactive state and assigns what these return; the decisions themselves stay DOM-free and
-// unit-tested, next to the index math in `@/lib/session/panes/reorder`.
+// unit-tested, next to the index math in `@/lib/ui/drag/reorder/reorder-order`.
 
 import { sessionsOfProject } from "@/lib/session/chats/session-projects";
-import type { DropSide } from "@/lib/session/panes/reorder";
-import { paneDropSide, paneInsertIndex } from "@/lib/session/panes/reorder";
+import type { DropSide } from "@/lib/ui/drag/reorder/reorder-order";
+import { paneDropSide, paneInsertIndex } from "@/lib/ui/drag/reorder/reorder-order";
 import type { AgentSession } from "@/lib/types/agent";
 
 /** The workspace's tab and pane state, as the shell's `windowSessions` holds it. */

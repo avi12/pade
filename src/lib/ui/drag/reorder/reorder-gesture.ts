@@ -6,7 +6,7 @@
 
 import { tick } from "svelte";
 
-import { committedOrderOnDrop, insertionIndex } from "@/lib/session/panes/reorder";
+import { committedOrderOnDrop, insertionIndex } from "@/lib/ui/drag/reorder/reorder-order";
 import { axisCenter, measureSiblings, reflowSiblings, slotTranslate } from "@/lib/ui/drag/reorder/reorder-geometry";
 import type { Point, Sibling } from "@/lib/ui/drag/reorder/reorder-geometry";
 import { hitElementAt, isOverOutsideZone, resolveDropTarget } from "@/lib/ui/drag/reorder/reorder-hit-test";
