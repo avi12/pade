@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Serialize, Serializer};
 
-use crate::calendar::secret::{ClientId, ClientSecret};
+use crate::calendar::auth::secret::{ClientId, ClientSecret};
 use crate::workspace::store::config_directory;
 
 const FILE_NAME: &str = ".env";
@@ -21,9 +21,9 @@ const BYTE_ORDER_MARK: char = '\u{feff}';
 const COMMENT: char = '#';
 const QUOTES: [char; 2] = ['"', '\''];
 
-pub(super) struct Client {
-    pub(super) client_id: ClientId,
-    pub(super) client_secret: ClientSecret,
+pub(in crate::calendar) struct Client {
+    pub(in crate::calendar) client_id: ClientId,
+    pub(in crate::calendar) client_secret: ClientSecret,
 }
 
 /// The two keys read, written to a window by their `.env` names.
@@ -49,7 +49,7 @@ impl Serialize for ClientKey {
 }
 
 /// The keys that are unset or unusable.
-pub(super) type MissingKeys = Vec<ClientKey>;
+pub(in crate::calendar) type MissingKeys = Vec<ClientKey>;
 
 /// A value as written after `=`: quoted up to its closing quote, else up to a
 /// comment. Anything else after a closing quote, or no closing quote, is no
@@ -138,15 +138,15 @@ fn files() -> impl Iterator<Item = PathBuf> {
 }
 
 /// The client as this user set it.
-pub(super) fn client_of_this_user() -> Result<Client, MissingKeys> {
+pub(in crate::calendar) fn client_of_this_user() -> Result<Client, MissingKeys> {
     let texts: Vec<String> = files().filter_map(|path| read(&path)).collect();
     client_from(&texts)
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::calendar::client::*;
-    use crate::calendar::secret::Expose;
+    use crate::calendar::auth::client::*;
+    use crate::calendar::auth::secret::Expose;
 
     fn id_of(text: &str) -> Option<String> {
         value_of(text, ClientKey::ClientId.name())

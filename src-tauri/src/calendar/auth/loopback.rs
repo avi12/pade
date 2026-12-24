@@ -7,8 +7,8 @@ use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use crate::calendar::redirect::{redirect_of, Redirect, RedirectUri};
-use crate::calendar::secret::{AuthorizationCode, SignInState};
+use crate::calendar::auth::redirect::{redirect_of, Redirect, RedirectUri};
+use crate::calendar::auth::secret::{AuthorizationCode, SignInState};
 
 const ACCEPT_PAUSE: Duration = Duration::from_millis(100);
 /// How long one connection has to send its request.
@@ -23,7 +23,7 @@ const IGNORED_PAGE: &str = "Nothing here";
 
 /// Why the wait ended without a code.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum WaitError {
+pub(in crate::calendar) enum WaitError {
     Cancelled,
     TimedOut,
     /// The user, or an administrator's policy, said no.
@@ -83,13 +83,13 @@ fn serve(mut stream: TcpStream, state: &SignInState) -> Option<Redirect> {
     redirect
 }
 
-pub(super) struct Loopback {
+pub(in crate::calendar) struct Loopback {
     listener: TcpListener,
     port: u16,
 }
 
 impl Loopback {
-    pub(super) fn bind() -> Result<Self, WaitError> {
+    pub(in crate::calendar) fn bind() -> Result<Self, WaitError> {
         let listener =
             TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).map_err(|_| WaitError::Listener)?;
         listener
@@ -102,12 +102,12 @@ impl Loopback {
         Ok(Self { listener, port })
     }
 
-    pub(super) fn redirect_uri(&self) -> RedirectUri {
+    pub(in crate::calendar) fn redirect_uri(&self) -> RedirectUri {
         RedirectUri::on_port(self.port)
     }
 
     /// Block until the code arrives, `wait` runs out or `is_cancelled` is set.
-    pub(super) fn wait_for_code(
+    pub(in crate::calendar) fn wait_for_code(
         &self,
         state: &SignInState,
         wait: Duration,

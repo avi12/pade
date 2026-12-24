@@ -21,7 +21,7 @@ fn check_secret(value: &str) -> Result<(), Refusal> {
 }
 
 /// The one way to a value's text, for the request or the check that needs it.
-pub(super) trait Expose {
+pub(in crate::calendar) trait Expose {
     fn expose(&self) -> &str;
 }
 
@@ -63,7 +63,7 @@ secret_types!(
 
 #[cfg(test)]
 mod tests {
-    use crate::calendar::secret::*;
+    use crate::calendar::auth::secret::*;
 
     #[test]
     fn blank_spaced_or_oversized_values_are_refused() {

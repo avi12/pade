@@ -7,11 +7,11 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::calendar::client::Client;
-use crate::calendar::grant::Grant;
-use crate::calendar::redirect::RedirectUri;
-use crate::calendar::secret::Expose;
-use crate::calendar::secret::{
+use crate::calendar::auth::client::Client;
+use crate::calendar::auth::grant::Grant;
+use crate::calendar::auth::redirect::RedirectUri;
+use crate::calendar::auth::secret::Expose;
+use crate::calendar::auth::secret::{
     AccessToken, AuthorizationCode, ClientId, ClientSecret, CodeVerifier, RefreshToken, SignInState,
 };
 use crate::calendar::web::{accepted, oauth_error, CalendarProblem, Form, OAuthError, Web};
@@ -138,15 +138,15 @@ fn random_text() -> String {
 }
 
 /// The one-time values of one sign-in.
-pub(super) struct Attempt {
+pub(in crate::calendar) struct Attempt {
     /// 64 characters, inside the 43 to 128 PKCE allows.
     verifier: CodeVerifier,
-    pub(super) state: SignInState,
+    pub(in crate::calendar) state: SignInState,
 }
 
 impl Attempt {
     /// `None` only if the generator's text were unusable, which hex never is.
-    pub(super) fn new() -> Option<Self> {
+    pub(in crate::calendar) fn new() -> Option<Self> {
         Some(Self {
             verifier: CodeVerifier::try_from(random_text() + &random_text()).ok()?,
             state: SignInState::try_from(random_text()).ok()?,
@@ -154,7 +154,7 @@ impl Attempt {
     }
 
     /// The page the system browser opens.
-    pub(super) fn authorization_url(
+    pub(in crate::calendar) fn authorization_url(
         &self,
         client: &Client,
         redirect_uri: &RedirectUri,
@@ -180,7 +180,7 @@ fn parsed<T: DeserializeOwned>(body: &str) -> Result<T, CalendarProblem> {
 }
 
 /// Trade the code Google redirected with for the refresh token.
-pub(super) fn exchange_code(
+pub(in crate::calendar) fn exchange_code(
     web: &impl Web,
     client: &Client,
     code: &AuthorizationCode,
@@ -201,7 +201,7 @@ pub(super) fn exchange_code(
 }
 
 /// A fresh access token.
-pub(super) fn access_token(
+pub(in crate::calendar) fn access_token(
     web: &impl Web,
     client: &Client,
     grant: &Grant,
@@ -218,7 +218,7 @@ pub(super) fn access_token(
 
 /// End the grant on Google's side; false when Google did not confirm. A grant
 /// Google no longer knows is already ended.
-pub(super) fn revoke(web: &impl Web, grant: &Grant) -> bool {
+pub(in crate::calendar) fn revoke(web: &impl Web, grant: &Grant) -> bool {
     let Ok(form) = Form::encode(&RevokeRequest {
         token: &grant.refresh_token,
     }) else {

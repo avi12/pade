@@ -5,14 +5,14 @@ use std::time::Duration;
 
 use tauri::{AppHandle, Manager};
 
-use crate::calendar::client::client_of_this_user;
+use crate::calendar::auth::client::client_of_this_user;
+use crate::calendar::auth::grant::{GrantStore, Stored};
+use crate::calendar::auth::oauth::access_token;
 use crate::calendar::connection::{Calendar, Connection};
-use crate::calendar::event_link::{read_event_link, EventLink};
-use crate::calendar::free_busy::read_busy;
-use crate::calendar::grant::{GrantStore, Stored};
-use crate::calendar::oauth::access_token;
-use crate::calendar::profile::{read_profile, Profile};
-use crate::calendar::schedule::keeps_busy_times;
+use crate::calendar::read::event_link::{read_event_link, EventLink};
+use crate::calendar::read::free_busy::read_busy;
+use crate::calendar::read::profile::{read_profile, Profile};
+use crate::calendar::read::schedule::keeps_busy_times;
 use crate::calendar::status::announce;
 use crate::calendar::web::{CalendarProblem, Https};
 use crate::presence::busy::BusyTimes;
@@ -153,7 +153,7 @@ fn look(app: &AppHandle) -> Option<Duration> {
     Some(Duration::ZERO)
 }
 
-pub(super) async fn run(app: AppHandle) {
+pub(in crate::calendar) async fn run(app: AppHandle) {
     loop {
         let worker = app.clone();
         let next = match tauri::async_runtime::spawn_blocking(move || look(&worker)).await {

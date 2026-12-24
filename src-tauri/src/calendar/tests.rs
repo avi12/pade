@@ -7,18 +7,18 @@ use std::net::TcpStream;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
-use crate::calendar::client::Client;
-use crate::calendar::event_link::{read_event_link, EventLink};
-use crate::calendar::free_busy::read_busy;
-use crate::calendar::grant::Grant;
-use crate::calendar::loopback::{Loopback, WaitError};
-use crate::calendar::oauth::{access_token, exchange_code, revoke, Attempt};
-use crate::calendar::profile::{read_profile, Profile};
-use crate::calendar::redirect::RedirectUri;
-use crate::calendar::schedule::keeps_busy_times;
-use crate::calendar::secret::{
+use crate::calendar::auth::client::Client;
+use crate::calendar::auth::grant::Grant;
+use crate::calendar::auth::loopback::{Loopback, WaitError};
+use crate::calendar::auth::oauth::{access_token, exchange_code, revoke, Attempt};
+use crate::calendar::auth::redirect::RedirectUri;
+use crate::calendar::auth::secret::{
     AccessToken, AuthorizationCode, ClientId, ClientSecret, Expose, RefreshToken, SignInState,
 };
+use crate::calendar::read::event_link::{read_event_link, EventLink};
+use crate::calendar::read::free_busy::read_busy;
+use crate::calendar::read::profile::{read_profile, Profile};
+use crate::calendar::read::schedule::keeps_busy_times;
 use crate::calendar::web::{CalendarProblem, Form, Json, Reply, Unreachable, Web};
 use crate::presence::busy::{BusyInterval, BusyTimes};
 

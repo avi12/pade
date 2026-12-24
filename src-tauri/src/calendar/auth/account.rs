@@ -8,11 +8,11 @@ use serde::Serialize;
 use tauri::{AppHandle, Manager};
 use tauri_plugin_opener::OpenerExt;
 
-use crate::calendar::client::client_of_this_user;
+use crate::calendar::auth::client::client_of_this_user;
+use crate::calendar::auth::grant::{GrantStore, Stored};
+use crate::calendar::auth::oauth::revoke;
+use crate::calendar::auth::sign_in::{sign_in, ConnectOutcome};
 use crate::calendar::connection::{Calendar, Connection};
-use crate::calendar::grant::{GrantStore, Stored};
-use crate::calendar::oauth::revoke;
-use crate::calendar::sign_in::{sign_in, ConnectOutcome};
 use crate::calendar::status::announce;
 use crate::calendar::web::Https;
 use crate::presence::busy::BusyTimes;
@@ -61,7 +61,7 @@ fn sign_in_and_keep(app: &AppHandle, is_cancelled: &AtomicBool) -> ConnectOutcom
 
 /// Connect, cancelling a sign-in already waiting. Returns once the browser came
 /// back, the wait ran out or it was cancelled.
-pub(super) fn connect(app: &AppHandle) -> ConnectOutcome {
+pub(in crate::calendar) fn connect(app: &AppHandle) -> ConnectOutcome {
     let is_cancelled: Arc<AtomicBool> = app.state::<Calendar>().state().begin_sign_in();
     announce(app);
     let outcome = sign_in_and_keep(app, &is_cancelled);
@@ -83,7 +83,7 @@ pub(super) fn connect(app: &AppHandle) -> ConnectOutcome {
 
 /// Forget the connection here, then revoke it at Google; the files are gone
 /// whether or not Google confirms.
-pub(super) fn disconnect(app: &AppHandle) -> DisconnectOutcome {
+pub(in crate::calendar) fn disconnect(app: &AppHandle) -> DisconnectOutcome {
     let Some(store) = GrantStore::of_this_user() else {
         return DisconnectOutcome::NotDeleted;
     };

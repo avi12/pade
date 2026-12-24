@@ -5,10 +5,10 @@ use std::time::Duration;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
-use crate::calendar::client::{client_of_this_user, MissingKeys};
+use crate::calendar::auth::client::{client_of_this_user, MissingKeys};
 use crate::calendar::connection::{Calendar, Connection};
-use crate::calendar::profile::Profile;
-use crate::calendar::schedule::Schedule;
+use crate::calendar::read::profile::Profile;
+use crate::calendar::read::schedule::Schedule;
 use crate::calendar::web::CalendarProblem;
 use crate::presence::busy::BusyInterval;
 use crate::presence::Presence;

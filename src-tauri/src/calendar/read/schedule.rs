@@ -40,7 +40,7 @@ fn doubled(first: Duration, failures: u32, longest: Duration) -> Duration {
 }
 
 #[derive(Debug, Default)]
-pub(super) struct Schedule {
+pub(in crate::calendar) struct Schedule {
     is_syncing: bool,
     is_asked: bool,
     /// When the last sync ended, however it went.
@@ -53,20 +53,20 @@ pub(super) struct Schedule {
 }
 
 impl Schedule {
-    pub(super) fn is_syncing(&self) -> bool {
+    pub(in crate::calendar) fn is_syncing(&self) -> bool {
         self.is_syncing
     }
 
-    pub(super) fn synced_at(&self) -> Option<Duration> {
+    pub(in crate::calendar) fn synced_at(&self) -> Option<Duration> {
         self.synced_at
     }
 
-    pub(super) fn ended_at(&self) -> Option<Duration> {
+    pub(in crate::calendar) fn ended_at(&self) -> Option<Duration> {
         self.ended_at
     }
 
     /// Until when a rate limit holds everything back.
-    pub(super) fn backoff_until(&self) -> Option<Duration> {
+    pub(in crate::calendar) fn backoff_until(&self) -> Option<Duration> {
         let is_rate_limited = self.problem == Some(CalendarProblem::RateLimited);
         self.ended_at
             .filter(|_| is_rate_limited)
@@ -100,7 +100,11 @@ impl Schedule {
 
     /// Take a due sync: `boundary` is the first start or end of a busy stretch
     /// after the last sync. Never while one runs.
-    pub(super) fn begin_if_due(&mut self, now: Moment, boundary: Option<Duration>) -> bool {
+    pub(in crate::calendar) fn begin_if_due(
+        &mut self,
+        now: Moment,
+        boundary: Option<Duration>,
+    ) -> bool {
         let has_woken = self.has_woken(now);
         let can_start = !self.is_syncing
             && !self.is_backing_off(now.wall)
@@ -120,7 +124,11 @@ impl Schedule {
     }
 
     /// How long to sleep before looking again.
-    pub(super) fn sleep_for(&self, now: Duration, boundary: Option<Duration>) -> Duration {
+    pub(in crate::calendar) fn sleep_for(
+        &self,
+        now: Duration,
+        boundary: Option<Duration>,
+    ) -> Duration {
         let held_until = self.backoff_until().unwrap_or_default();
         [self.timer_due(), boundary]
             .into_iter()
@@ -133,7 +141,7 @@ impl Schedule {
     }
 
     /// The user pressed "Sync now".
-    pub(super) fn ask(&mut self, now: Duration) -> SyncRequest {
+    pub(in crate::calendar) fn ask(&mut self, now: Duration) -> SyncRequest {
         if self.is_syncing {
             return SyncRequest::AlreadySyncing;
         }
@@ -150,7 +158,7 @@ impl Schedule {
     }
 
     /// The running sync ended.
-    pub(super) fn finish(&mut self, now: Duration, problem: Option<CalendarProblem>) {
+    pub(in crate::calendar) fn finish(&mut self, now: Duration, problem: Option<CalendarProblem>) {
         self.is_syncing = false;
         self.ended_at = Some(now);
         self.problem = problem;
@@ -163,13 +171,13 @@ impl Schedule {
     }
 
     /// The running sync's answer no longer applies.
-    pub(super) fn abandon(&mut self) {
+    pub(in crate::calendar) fn abandon(&mut self) {
         self.is_syncing = false;
     }
 
     /// The connection changed: start over, due at once. A sync still running
     /// stays counted, so nothing overlaps it.
-    pub(super) fn restart(&mut self) {
+    pub(in crate::calendar) fn restart(&mut self) {
         *self = Self {
             is_syncing: self.is_syncing,
             last_look: self.last_look,
@@ -181,13 +189,13 @@ impl Schedule {
 /// Whether the busy times already read still count after this problem. Being
 /// asked to slow down says nothing against them; everything else means PADE
 /// behaves as if not connected.
-pub(super) fn keeps_busy_times(problem: CalendarProblem) -> bool {
+pub(in crate::calendar) fn keeps_busy_times(problem: CalendarProblem) -> bool {
     problem == CalendarProblem::RateLimited
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::calendar::schedule::*;
+    use crate::calendar::read::schedule::*;
 
     const MINUTE: Duration = Duration::from_secs(60);
     const START: Duration = Duration::from_hours(1_000);

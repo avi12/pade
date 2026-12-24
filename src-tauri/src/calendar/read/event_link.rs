@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-use crate::calendar::free_busy::{Rfc3339, Timestamp};
-use crate::calendar::secret::AccessToken;
+use crate::calendar::auth::secret::AccessToken;
+use crate::calendar::read::free_busy::{Rfc3339, Timestamp};
 use crate::calendar::web::{accepted, CalendarProblem, Form, Web};
 use crate::presence::busy::BusyInterval;
 
@@ -21,9 +21,9 @@ const EVENTS_ASKED_FOR: &str = "10";
 
 /// The event the card links to: the one starting where its busy stretch does.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct EventLink {
-    pub(super) start: Duration,
-    pub(super) address: String,
+pub(in crate::calendar) struct EventLink {
+    pub(in crate::calendar) start: Duration,
+    pub(in crate::calendar) address: String,
 }
 
 /// Each occurrence of a repeating event on its own.
@@ -108,7 +108,7 @@ fn address_of(body: &str, stretch: BusyInterval) -> Option<EventLink> {
 /// The link for `stretch`: `Ok(None)` when no event of it has an address, the
 /// problem when Google would not answer - a grant made before events were asked
 /// for has no right to them, so the card falls back to the day.
-pub(super) fn read_event_link(
+pub(in crate::calendar) fn read_event_link(
     web: &impl Web,
     token: &AccessToken,
     stretch: BusyInterval,

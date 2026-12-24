@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-use crate::calendar::secret::{AccessToken, Expose};
+use crate::calendar::auth::secret::{AccessToken, Expose};
 use crate::util::percent_encode;
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);

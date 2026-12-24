@@ -7,7 +7,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use crate::calendar::secret::RefreshToken;
+use crate::calendar::auth::secret::RefreshToken;
 use crate::util::{pade_data_directory, write_atomically};
 
 const GRANT_DIRECTORY_NAME: &str = "google-calendar";
@@ -16,12 +16,12 @@ const GRANT_FILE_NAME: &str = "grant.bin";
 /// The user's consent, as Google hands it out.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct Grant {
-    pub(super) refresh_token: RefreshToken,
+pub(in crate::calendar) struct Grant {
+    pub(in crate::calendar) refresh_token: RefreshToken,
 }
 
 /// What is on disk.
-pub(super) enum Stored {
+pub(in crate::calendar) enum Stored {
     Nothing,
     /// A file this user can't open, or that no longer holds a grant.
     Damaged,
@@ -30,11 +30,11 @@ pub(super) enum Stored {
 
 /// Where the grant is kept.
 #[derive(Debug)]
-pub(super) struct GrantStore(PathBuf);
+pub(in crate::calendar) struct GrantStore(PathBuf);
 
 impl GrantStore {
     /// The one under PADE's data folder.
-    pub(super) fn of_this_user() -> Option<Self> {
+    pub(in crate::calendar) fn of_this_user() -> Option<Self> {
         pade_data_directory().map(|directory| Self(directory.join(GRANT_DIRECTORY_NAME)))
     }
 
@@ -43,11 +43,11 @@ impl GrantStore {
     }
 
     /// Whether anything is kept, without opening it.
-    pub(super) fn is_kept(&self) -> bool {
+    pub(in crate::calendar) fn is_kept(&self) -> bool {
         self.file().exists()
     }
 
-    pub(super) fn load(&self) -> Stored {
+    pub(in crate::calendar) fn load(&self) -> Stored {
         let sealed = match std::fs::read(self.file()) {
             Ok(sealed) => sealed,
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Stored::Nothing,
@@ -59,7 +59,7 @@ impl GrantStore {
             .map_or(Stored::Damaged, Stored::Grant)
     }
 
-    pub(super) fn save(&self, grant: &Grant) -> io::Result<()> {
+    pub(in crate::calendar) fn save(&self, grant: &Grant) -> io::Result<()> {
         let plain = serde_json::to_vec(grant).map_err(io::Error::other)?;
         let sealed = data_protection::protect(&plain)
             .map_err(|error| io::Error::other(format!("{error:?}")))?;
@@ -68,7 +68,7 @@ impl GrantStore {
     }
 
     /// Remove everything kept; nothing there is already removed.
-    pub(super) fn delete(&self) -> io::Result<()> {
+    pub(in crate::calendar) fn delete(&self) -> io::Result<()> {
         match std::fs::remove_dir_all(&self.0) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
             _ => Ok(()),
@@ -76,16 +76,16 @@ impl GrantStore {
     }
 
     #[cfg(test)]
-    pub(super) fn in_directory(directory: PathBuf) -> Self {
+    pub(in crate::calendar) fn in_directory(directory: PathBuf) -> Self {
         Self(directory)
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::calendar::grant::*;
+    use crate::calendar::auth::grant::*;
     #[cfg(windows)]
-    use crate::calendar::secret::Expose;
+    use crate::calendar::auth::secret::Expose;
 
     #[cfg(windows)]
     #[test]

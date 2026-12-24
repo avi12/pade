@@ -5,26 +5,26 @@ use std::net::Ipv4Addr;
 
 use serde::Serialize;
 
-use crate::calendar::secret::{AuthorizationCode, Expose, SignInState};
+use crate::calendar::auth::secret::{AuthorizationCode, Expose, SignInState};
 use crate::util::percent_decode;
 
 /// `http://127.0.0.1:port`, built only from a port.
 #[derive(Serialize)]
-pub(super) struct RedirectUri(String);
+pub(in crate::calendar) struct RedirectUri(String);
 
 impl RedirectUri {
-    pub(super) fn on_port(port: u16) -> Self {
+    pub(in crate::calendar) fn on_port(port: u16) -> Self {
         Self(format!("http://{}:{port}", Ipv4Addr::LOCALHOST))
     }
 
     #[cfg(test)]
-    pub(super) fn expose(&self) -> &str {
+    pub(in crate::calendar) fn expose(&self) -> &str {
         &self.0
     }
 }
 
 /// What Google said.
-pub(super) enum Redirect {
+pub(in crate::calendar) enum Redirect {
     Code(AuthorizationCode),
     /// The user, or an administrator's policy, said no.
     Declined,
@@ -39,7 +39,7 @@ fn parameter<'query>(query: &'query str, name: &str) -> Option<&'query str> {
 
 /// The redirect in a request, as `GET <target> HTTP/1.1`; `None` for anything
 /// but this sign-in's answer.
-pub(super) fn redirect_of(request: &str, state: &SignInState) -> Option<Redirect> {
+pub(in crate::calendar) fn redirect_of(request: &str, state: &SignInState) -> Option<Redirect> {
     let mut line = request.lines().next()?.split(' ');
     let is_get = line.next() == Some("GET");
     let (_, query) = line.next()?.split_once('?')?;
@@ -57,7 +57,7 @@ pub(super) fn redirect_of(request: &str, state: &SignInState) -> Option<Redirect
 
 #[cfg(test)]
 mod tests {
-    use crate::calendar::redirect::*;
+    use crate::calendar::auth::redirect::*;
 
     fn state() -> SignInState {
         SignInState::try_from(String::from("ours")).expect("a state")

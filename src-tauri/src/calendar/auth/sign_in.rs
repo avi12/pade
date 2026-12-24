@@ -6,10 +6,10 @@ use std::time::Duration;
 
 use serde::Serialize;
 
-use crate::calendar::client::Client;
-use crate::calendar::grant::Grant;
-use crate::calendar::loopback::{Loopback, WaitError};
-use crate::calendar::oauth::{exchange_code, Attempt};
+use crate::calendar::auth::client::Client;
+use crate::calendar::auth::grant::Grant;
+use crate::calendar::auth::loopback::{Loopback, WaitError};
+use crate::calendar::auth::oauth::{exchange_code, Attempt};
 use crate::calendar::web::{CalendarProblem, Web};
 
 /// How long the browser has to come back.
@@ -55,7 +55,7 @@ impl From<CalendarProblem> for ConnectOutcome {
     }
 }
 
-pub(super) fn sign_in(
+pub(in crate::calendar) fn sign_in(
     web: &impl Web,
     client: &Client,
     open_browser: impl FnOnce(String) -> bool,

@@ -4,10 +4,10 @@ use std::sync::atomic::Ordering;
 
 use tauri::{AppHandle, Manager};
 
-use crate::calendar::account::{connect, disconnect, DisconnectOutcome};
+use crate::calendar::auth::account::{connect, disconnect, DisconnectOutcome};
+use crate::calendar::auth::sign_in::ConnectOutcome;
 use crate::calendar::connection::{Calendar, Connection};
-use crate::calendar::schedule::SyncRequest;
-use crate::calendar::sign_in::ConnectOutcome;
+use crate::calendar::read::schedule::SyncRequest;
 use crate::calendar::status::{current_status, CalendarStatus};
 use crate::util::{off_worker, since_unix_epoch};
 

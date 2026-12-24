@@ -5,10 +5,10 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use tokio::sync::Notify;
 
-use crate::calendar::event_link::EventLink;
-use crate::calendar::grant::GrantStore;
-use crate::calendar::profile::Profile;
-use crate::calendar::schedule::Schedule;
+use crate::calendar::auth::grant::GrantStore;
+use crate::calendar::read::event_link::EventLink;
+use crate::calendar::read::profile::Profile;
+use crate::calendar::read::schedule::Schedule;
 use crate::calendar::web::CalendarProblem;
 
 /// Where the connection stands.

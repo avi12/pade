@@ -5,7 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::calendar::secret::AccessToken;
+use crate::calendar::auth::secret::AccessToken;
 use crate::calendar::web::{accepted, Web};
 use crate::util::base64_encode;
 
@@ -20,9 +20,9 @@ const PNG_START: [u8; 4] = [0x89, 0x50, 0x4E, 0x47];
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Profile {
-    pub(super) name: String,
+    pub(in crate::calendar) name: String,
     /// A `data:` address, `None` when the account has no readable picture.
-    pub(super) picture: Option<String>,
+    pub(in crate::calendar) picture: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -61,7 +61,7 @@ fn profile_of(web: &impl Web, body: &str) -> Option<Profile> {
 /// The connected account's profile, `None` when it can't be read - a grant made
 /// before the profile was asked for has no right to it, so reading it fails
 /// until the user connects again.
-pub(super) fn read_profile(web: &impl Web, token: &AccessToken) -> Option<Profile> {
+pub(in crate::calendar) fn read_profile(web: &impl Web, token: &AccessToken) -> Option<Profile> {
     let body = accepted(web.get_json(USER_INFO_URL, token)).ok()?;
     profile_of(web, &body)
 }
