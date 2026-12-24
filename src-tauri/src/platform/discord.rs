@@ -7,18 +7,21 @@
 //! isn't running the socket simply isn't there, every op fails fast, and the UI
 //! never sees more than an ignored error. `lib.rs` manages one [`DiscordState`]
 //! and wires the two commands; nothing else touches the socket.
+//! The frame codec and handshake live in `frame`.
 
-use std::io::{Read, Write};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::Mutex;
 use std::thread;
 
-use serde_json::{json, Value};
+use serde::Serialize;
 use tauri::State;
 
 use crate::util::validated::{check_length, checked_text, Refusal};
 use crate::util::{now_milliseconds, since_unix_epoch};
+
+mod frame;
+use frame::{handshake, read_frame, write_frame, DuplexStream, Opcode};
 
 /// PADE's **public** Discord application (client) id - the VS-Code-extension model:
 /// one app registered once by the maintainer, its id shipped in the binary, so
@@ -39,40 +42,6 @@ const ART_ASSET_CAPTION: &str = "PADE";
 /// The one presence command PADE sends - set (or, with a null activity, clear)
 /// the current activity. Named once so the two payload builders agree (DRY).
 const SET_ACTIVITY: &str = "SET_ACTIVITY";
-
-/// Every IPC frame is an 8-byte header (opcode + length, both little-endian u32)
-/// followed by the JSON payload.
-const FRAME_HEADER_LENGTH: usize = 8;
-
-/// Reject a response frame claiming more than this many payload bytes - Discord's
-/// frames are small, so an absurd length means a desynced/garbage pipe, not a
-/// real message worth allocating for.
-const MAXIMUM_FRAME_PAYLOAD: u64 = 64 * 1024;
-
-/// IPC frame opcodes. Only the two PADE sends are modelled; the protocol's `Close`
-/// (2) is never written (dropping the socket is enough), so it isn't represented.
-#[derive(Debug, Clone, Copy)]
-enum Opcode {
-    Handshake,
-    Frame,
-}
-
-impl Opcode {
-    /// The on-the-wire numeric code - kept as the enum's one authoritative mapping
-    /// so no bare `0`/`1` leaks into the framing.
-    const fn code(self) -> u32 {
-        match self {
-            Opcode::Handshake => 0,
-            Opcode::Frame => 1,
-        }
-    }
-}
-
-/// A duplex byte stream to the Discord IPC socket. Unifying the Windows named pipe
-/// (a `std::fs::File`) and the Unix domain socket behind one trait keeps the
-/// framing/handshake logic platform-agnostic; only [`connect`] is `cfg`-gated.
-trait DuplexStream: Read + Write + Send {}
-impl<T: Read + Write + Send> DuplexStream for T {}
 
 /// What can go wrong talking to Discord. A real error type (not a bare `String`)
 /// so `?` composes and callers could branch on it; the command boundary maps it
@@ -246,7 +215,7 @@ impl Presence {
     /// Send one command frame and drain its reply. Any I/O failure means Discord
     /// closed the pipe (quit or restarted), so the connection and start time are
     /// dropped - the next `set_activity` reconnects cleanly.
-    fn exchange(&mut self, payload: &str) -> Result<(), DiscordError> {
+    fn exchange(&mut self, payload: &SetActivity) -> Result<(), DiscordError> {
         let outcome = self.write_command(payload);
         if outcome.is_err() {
             self.connection = None;
@@ -255,7 +224,7 @@ impl Presence {
         outcome
     }
 
-    fn write_command(&mut self, payload: &str) -> Result<(), DiscordError> {
+    fn write_command(&mut self, payload: &SetActivity) -> Result<(), DiscordError> {
         let stream = self.connection.as_mut().ok_or(DiscordError::Unavailable)?;
         write_frame(&mut **stream, Opcode::Frame, payload)?;
         read_frame(&mut **stream)
@@ -283,10 +252,54 @@ struct ActivityFields<'a> {
     started_at: u64,
 }
 
-/// Build the `SET_ACTIVITY` JSON for a live activity. `details`/`state`/the small
-/// overlay are omitted when `None`; the PADE large asset and the run's start
-/// timestamp are always included.
-fn activity_payload(fields: ActivityFields) -> String {
+/// The one command PADE sends: set the activity, or clear it with `None`.
+#[derive(Serialize)]
+struct SetActivity<'a> {
+    cmd: &'static str,
+    nonce: &'a str,
+    args: SetActivityArgs<'a>,
+}
+
+/// Whose activity it is (this process) and what it shows; `None` serializes as
+/// the null activity that clears presence.
+#[derive(Serialize)]
+struct SetActivityArgs<'a> {
+    pid: u32,
+    activity: Option<Activity<'a>>,
+}
+
+/// A live activity: two optional status lines, the art assets and the start time.
+#[derive(Serialize)]
+struct Activity<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    details: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    state: Option<&'a str>,
+    assets: Assets<'a>,
+    timestamps: Timestamps,
+}
+
+/// The PADE large image with its caption, and the optional small overlay.
+#[derive(Serialize)]
+struct Assets<'a> {
+    large_image: &'static str,
+    large_text: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    small_image: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    small_text: Option<&'a str>,
+}
+
+/// When the run started, in Unix seconds.
+#[derive(Serialize)]
+struct Timestamps {
+    start: u64,
+}
+
+/// Build the `SET_ACTIVITY` command for a live activity. `details`/`state`/the
+/// small overlay are omitted when `None`; the PADE large asset and the run's
+/// start timestamp are always included.
+fn activity_payload(fields: ActivityFields<'_>) -> SetActivity<'_> {
     let ActivityFields {
         nonce,
         details,
@@ -295,94 +308,34 @@ fn activity_payload(fields: ActivityFields) -> String {
         caption,
         started_at,
     } = fields;
-
-    let mut activity = serde_json::Map::new();
-    if let Some(details) = details {
-        activity.insert("details".to_owned(), Value::from(details));
-    }
-    if let Some(state) = state {
-        activity.insert("state".to_owned(), Value::from(state));
-    }
-
-    let mut assets = serde_json::Map::new();
-    assets.insert("large_image".to_owned(), Value::from(ART_ASSET_KEY));
-    assets.insert("large_text".to_owned(), Value::from(ART_ASSET_CAPTION));
-    if let Some(image) = image {
-        assets.insert("small_image".to_owned(), Value::from(image));
-    }
-    if let Some(caption) = caption {
-        assets.insert("small_text".to_owned(), Value::from(caption));
-    }
-    activity.insert("assets".to_owned(), Value::Object(assets));
-    activity.insert("timestamps".to_owned(), json!({ "start": started_at }));
-
-    json!({
-        "cmd": SET_ACTIVITY,
-        "nonce": nonce,
-        "args": { "pid": std::process::id(), "activity": Value::Object(activity) },
-    })
-    .to_string()
+    let activity = Activity {
+        details,
+        state,
+        assets: Assets {
+            large_image: ART_ASSET_KEY,
+            large_text: ART_ASSET_CAPTION,
+            small_image: image,
+            small_text: caption,
+        },
+        timestamps: Timestamps { start: started_at },
+    };
+    set_activity_command(nonce, Some(activity))
 }
 
-/// Build the `SET_ACTIVITY` JSON that clears presence (a null activity).
-fn clear_payload(nonce: &str) -> String {
-    json!({
-        "cmd": SET_ACTIVITY,
-        "nonce": nonce,
-        "args": { "pid": std::process::id(), "activity": Value::Null },
-    })
-    .to_string()
+/// Build the `SET_ACTIVITY` command that clears presence (a null activity).
+fn clear_payload(nonce: &str) -> SetActivity<'_> {
+    set_activity_command(nonce, None)
 }
 
-/// Perform the opening handshake and drain the READY dispatch that follows, so the
-/// pipe buffer doesn't fill before the first command.
-fn handshake(stream: &mut dyn DuplexStream) -> Result<(), DiscordError> {
-    let payload = json!({ "v": 1, "client_id": APPLICATION_ID }).to_string();
-    write_frame(stream, Opcode::Handshake, &payload)?;
-    read_frame(stream)
-}
-
-/// Frame `payload` under `opcode` and write it out.
-fn write_frame(
-    stream: &mut dyn DuplexStream,
-    opcode: Opcode,
-    payload: &str,
-) -> Result<(), DiscordError> {
-    let frame = encode_frame(opcode, payload.as_bytes())?;
-    stream.write_all(&frame)?;
-    stream.flush()?;
-    Ok(())
-}
-
-/// Encode one IPC frame: little-endian `opcode` and `length` headers followed by
-/// the payload bytes.
-fn encode_frame(opcode: Opcode, payload: &[u8]) -> Result<Vec<u8>, DiscordError> {
-    let length = u32::try_from(payload.len()).map_err(|_| DiscordError::OversizedFrame)?;
-    let mut frame = Vec::with_capacity(FRAME_HEADER_LENGTH + payload.len());
-    frame.extend_from_slice(&opcode.code().to_le_bytes());
-    frame.extend_from_slice(&length.to_le_bytes());
-    frame.extend_from_slice(payload);
-    Ok(frame)
-}
-
-/// Read exactly one response frame and discard it - PADE never inspects Discord's
-/// replies, it only needs to keep the stream drained.
-fn read_frame(stream: &mut dyn DuplexStream) -> Result<(), DiscordError> {
-    let mut header = [0u8; FRAME_HEADER_LENGTH];
-    stream.read_exact(&mut header)?;
-    let [_, _, _, _, length @ ..] = header;
-    let length = u64::from(u32::from_le_bytes(length));
-    let is_payload_too_long = length > MAXIMUM_FRAME_PAYLOAD;
-    if is_payload_too_long {
-        return Err(DiscordError::OversizedFrame);
+fn set_activity_command<'a>(nonce: &'a str, activity: Option<Activity<'a>>) -> SetActivity<'a> {
+    SetActivity {
+        cmd: SET_ACTIVITY,
+        nonce,
+        args: SetActivityArgs {
+            pid: std::process::id(),
+            activity,
+        },
     }
-    // Drained into a sink: the reply is never inspected, so it needs no buffer.
-    let drained = std::io::copy(&mut stream.take(length), &mut std::io::sink())?;
-    let has_more_to_drain = drained < length;
-    if has_more_to_drain {
-        return Err(std::io::Error::from(std::io::ErrorKind::UnexpectedEof).into());
-    }
-    Ok(())
 }
 
 static NONCE_COUNTER: AtomicU64 = AtomicU64::new(0);

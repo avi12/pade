@@ -1,7 +1,5 @@
-use crate::platform::discord::{
-    activity_payload, encode_frame, read_frame, ActivityFields, DiscordError, Opcode,
-    FRAME_HEADER_LENGTH,
-};
+use crate::platform::discord::frame::{encode_frame, read_frame, Opcode, FRAME_HEADER_LENGTH};
+use crate::platform::discord::{activity_payload, ActivityFields, DiscordError};
 
 const PARTIAL_PAYLOAD_BYTES: usize = 4;
 const SAMPLE_START_SECONDS: u64 = 1_700_000_000;
@@ -75,7 +73,7 @@ fn activity_payload_omits_absent_fields_and_carries_the_start_time() {
         caption: None,
         started_at: SAMPLE_START_SECONDS,
     });
-    let value: serde_json::Value = serde_json::from_str(&payload).expect("valid json");
+    let value: serde_json::Value = serde_json::to_value(&payload).expect("valid json");
     assert_eq!(value["cmd"], serde_json::json!("SET_ACTIVITY"));
     let activity = &value["args"]["activity"];
     assert_eq!(activity["details"], serde_json::json!("Working on pade"));
@@ -99,7 +97,7 @@ fn activity_payload_carries_the_language_overlay_when_given() {
         caption: Some("Rust"),
         started_at: SAMPLE_START_SECONDS,
     });
-    let value: serde_json::Value = serde_json::from_str(&payload).expect("valid json");
+    let value: serde_json::Value = serde_json::to_value(&payload).expect("valid json");
     let assets = &value["args"]["activity"]["assets"];
     assert_eq!(assets["large_image"], serde_json::json!("pade"));
     assert_eq!(assets["small_image"], serde_json::json!("rust"));
@@ -109,7 +107,7 @@ fn activity_payload_carries_the_language_overlay_when_given() {
 #[test]
 fn clear_payload_sends_a_null_activity() {
     let payload = crate::platform::discord::clear_payload("nonce-2");
-    let value: serde_json::Value = serde_json::from_str(&payload).expect("valid json");
+    let value: serde_json::Value = serde_json::to_value(&payload).expect("valid json");
     assert_eq!(value["cmd"], serde_json::json!("SET_ACTIVITY"));
     assert_eq!(value["args"]["activity"], serde_json::Value::Null);
 }
