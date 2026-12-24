@@ -6,11 +6,11 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::agents::boundary::AgentCommand;
-use crate::agents::conversations::records::TranscriptRecord;
-use crate::agents::conversations::{user_turn, UserTurn, USER_RECORD};
+use crate::agents::registry::boundary::AgentCommand;
 use crate::agents::running_model::{copilot_event_log, reported_transcript};
-use crate::agents::session_context::claude_session_log;
+use crate::agents::transcripts::conversations::records::TranscriptRecord;
+use crate::agents::transcripts::conversations::{user_turn, UserTurn, USER_RECORD};
+use crate::agents::transcripts::session_context::claude_session_log;
 use crate::agents::{ID_CLAUDE, ID_CODEX, ID_COPILOT};
 use crate::util::lenient::{known_items, known_or_none};
 use crate::util::validated::Identifier;
@@ -187,7 +187,7 @@ fn copilot_prompt(line: &str) -> Option<UserPrompt> {
 
 #[cfg(test)]
 mod tests {
-    use crate::agents::user_prompts::*;
+    use crate::agents::transcripts::user_prompts::*;
 
     const ASKED_AT: &str = "2026-12-02T18:42:10.795Z";
 

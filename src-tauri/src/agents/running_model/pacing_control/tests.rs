@@ -1,4 +1,4 @@
-use crate::agents::boundary::ModelId;
+use crate::agents::registry::boundary::ModelId;
 use crate::agents::running_model::hook_report::HookReport;
 use crate::agents::running_model::pacing_control::{
     capped_input, decide, hold_through_rest, is_above_cap, spawn_cap, ControlPart,

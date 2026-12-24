@@ -27,18 +27,18 @@ use std::time::SystemTime;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 
-use crate::agents::conversation_watch::remember_listed_project;
+use crate::agents::transcripts::conversation_watch::remember_listed_project;
 use crate::util::joined;
 use crate::util::validated::PathText;
 
 mod claude;
 mod codex;
 mod copilot;
-pub(super) mod records;
+pub(in crate::agents) mod records;
 
-pub(super) use claude::{claude_transcript_title, user_turn, UserTurn, USER_RECORD};
-pub(super) use codex::{codex_rollout_cwd, codex_titles, CODEX_SESSION_INDEX};
-pub(super) use copilot::{
+pub(in crate::agents) use claude::{claude_transcript_title, user_turn, UserTurn, USER_RECORD};
+pub(in crate::agents) use codex::{codex_rollout_cwd, codex_titles, CODEX_SESSION_INDEX};
+pub(in crate::agents) use copilot::{
     copilot_workspace_cwd, copilot_workspace_summary, COPILOT_WORKSPACE_FILE,
 };
 
@@ -53,7 +53,7 @@ const MAXIMUM_CONVERSATIONS: usize = 50;
 /// How many of the newest files of each agent are inspected, so a long history
 /// never turns one listing into a full scan.
 const NEWEST_FILES_INSPECTED: usize = 256;
-pub(super) const TRANSCRIPT_EXTENSION: &str = "jsonl";
+pub(in crate::agents) const TRANSCRIPT_EXTENSION: &str = "jsonl";
 
 /// One recorded conversation, as the sidebar lists and reopens it.
 #[derive(Debug, Clone, Serialize)]

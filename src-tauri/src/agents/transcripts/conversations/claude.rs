@@ -7,14 +7,14 @@ use std::io::{BufReader, Read, Seek, SeekFrom};
 use std::path::Path;
 use std::sync::LazyLock;
 
-use crate::agents::parsed_files::ParsedFiles;
+use crate::agents::transcripts::parsed_files::ParsedFiles;
 use crate::agents::{claude_projects_directory, ID_CLAUDE};
 use crate::util::encode_project;
 use crate::util::lenient::Lenient;
 use crate::util::milliseconds_since_unix_epoch;
 
-use crate::agents::conversations::records::{MessageContent, TranscriptRecord};
-use crate::agents::conversations::{
+use crate::agents::transcripts::conversations::records::{MessageContent, TranscriptRecord};
+use crate::agents::transcripts::conversations::{
     listed_modified_time, newest, non_blank, records, RecordedConversation, TRANSCRIPT_EXTENSION,
 };
 

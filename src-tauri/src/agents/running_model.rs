@@ -53,7 +53,7 @@ use serde::{Deserialize, Serialize};
 use std::path::Path;
 use tauri::{AppHandle, Manager};
 
-use crate::agents::boundary::AgentCommand;
+use crate::agents::registry::boundary::AgentCommand;
 use crate::agents::{ID_CLAUDE, ID_CODEX, ID_COPILOT, ID_OPENCODE};
 use crate::util::validated::Identifier;
 use crate::util::{days_since_epoch, milliseconds_since_unix_epoch};

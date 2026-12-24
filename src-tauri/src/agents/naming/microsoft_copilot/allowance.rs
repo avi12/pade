@@ -124,7 +124,7 @@ pub(crate) fn naming_pause() -> Option<NamingPause> {
 
 #[cfg(test)]
 mod tests {
-    use crate::agents::copilot::allowance::*;
+    use crate::agents::naming::microsoft_copilot::allowance::*;
 
     const NOW: &str = "2026-10-21T15:00:00Z";
 

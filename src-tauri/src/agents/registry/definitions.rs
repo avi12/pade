@@ -9,42 +9,42 @@ use crate::agents::{
 };
 use crate::terminal::theming::ThemeConfig;
 
-pub(super) struct AgentDefinition {
-    pub(super) id: &'static str,
-    pub(super) label: &'static str,
+pub(in crate::agents) struct AgentDefinition {
+    pub(in crate::agents) id: &'static str,
+    pub(in crate::agents) label: &'static str,
     /// The executable to look for and run - the name the CLI's own docs use, and
     /// the one PADE stores and shows.
-    pub(super) command: &'static str,
+    pub(in crate::agents) command: &'static str,
     /// Other executable names the same CLI is installed under. Installers don't
     /// agree: npm, Homebrew and cargo all drop a plain `codex`, but winget's
     /// portable package unpacks the vendor's release binary under its raw
     /// target-triple name and never creates a `codex.exe` at all. Without the
     /// alias, a real install is invisible.
-    pub(super) aliases: &'static [&'static str],
+    pub(in crate::agents) aliases: &'static [&'static str],
     /// Args that make the CLI answer one prompt non-interactively and exit, with
     /// the prompt appended as the final arg (used for auto-naming). `None` = no
     /// headless mode we can drive.
-    pub(super) oneshot: Option<&'static [&'static str]>,
+    pub(in crate::agents) oneshot: Option<&'static [&'static str]>,
     /// Args that launch an *interactive* session in the CLI's "skip every
     /// permission prompt" / yolo mode, so PADE drives the agent autonomously -
     /// no per-tool, per-edit approval stops. Empty for a CLI with no such flag.
     /// Distinct from `oneshot` (headless) and from the first-run trust gate,
     /// which these flags do NOT dismiss (PADE accepts that separately - see the
     /// frontend's initial-prompt delivery).
-    pub(super) session_arguments: &'static [&'static str],
+    pub(in crate::agents) session_arguments: &'static [&'static str],
     /// How to force this agent's own UI theme to PADE's scheme - the terminal
     /// protocol can't carry it through `ConPTY` (see `theming.rs`). `None` for a
     /// CLI with no known theme setting.
-    pub(super) theme_config: Option<ThemeConfig>,
+    pub(in crate::agents) theme_config: Option<ThemeConfig>,
     /// The flag that binds a session to a caller-chosen conversation id
     /// (`claude --session-id <uuid>`): it creates a fresh conversation with that
     /// id, and a later spawn with the same id *resumes* that exact one -
     /// non-interactively. That is what lets PADE terminate a specific session and
     /// bring back ITS conversation (e.g. after the project's `.mcp.json` changed),
     /// not merely the most recent. `None` for a CLI with no equivalent.
-    pub(super) session_id_flag: Option<SessionIdFlag>,
+    pub(in crate::agents) session_id_flag: Option<SessionIdFlag>,
     /// Environment the CLI needs to render the way PADE embeds it. Empty for most.
-    pub(super) environment: &'static [(&'static str, &'static str)],
+    pub(in crate::agents) environment: &'static [(&'static str, &'static str)],
     /// Whether this CLI paints its own UI (its input composer box) from the
     /// *detected* terminal background and so needs PADE's Windows light-console
     /// workaround. Under `ConPTY` the detected background is the pseudoconsole's
@@ -53,7 +53,7 @@ pub(super) struct AgentDefinition {
     /// child-side console write) only for these agents, only on Windows, only when
     /// the scheme is light. `true` for Codex; `false` for CLIs whose box follows a
     /// config/env theme (Claude, aider, cursor) or that inherit the palette.
-    pub(super) should_fix_light_console: bool,
+    pub(in crate::agents) should_fix_light_console: bool,
     /// Whether this CLI runs the Unicode bidirectional algorithm over its OWN
     /// output, so the Arabic and Hebrew that reaches the terminal is already in
     /// **visual** order rather than the logical order a program normally writes.
@@ -68,7 +68,7 @@ pub(super) struct AgentDefinition {
     ///
     /// Measured, never assumed - the running app's buffer read against the
     /// agent's own transcript (see `docs/terminal-rendering.md`).
-    pub(super) should_reorder_bidi: bool,
+    pub(in crate::agents) should_reorder_bidi: bool,
 }
 
 /// The PADE-owned Claude theme. Claude Code watches its user theme directory and
@@ -118,7 +118,7 @@ const OPENCODE_DARK_TUI_CONFIG: &str =
 /// no safe per-launch override (only a slash command or a user-global settings
 /// file), so PADE leaves them as-is; aider is a line-oriented REPL with no fullscreen
 /// mode; cursor-agent's rendering is undocumented - none of those three is forced.
-pub(super) const REGISTRY: &[AgentDefinition] = &[
+pub(in crate::agents) const REGISTRY: &[AgentDefinition] = &[
     AgentDefinition {
         id: ID_CLAUDE,
         label: "Claude Code",

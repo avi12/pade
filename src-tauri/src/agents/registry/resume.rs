@@ -13,16 +13,16 @@ use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 
-use crate::agents::boundary::AgentCommand;
+use crate::agents::registry::boundary::AgentCommand;
 use crate::agents::{codex_home, program, ID_CODEX, ID_OPENCODE};
 use crate::util::validated::{Identifier, PathText};
 use crate::util::{command, json_string_field, same_path};
 
 /// The folder under Codex's home that holds its rollout files.
-pub(super) const CODEX_SESSIONS_DIRECTORY: &str = "sessions";
+pub(in crate::agents) const CODEX_SESSIONS_DIRECTORY: &str = "sessions";
 /// The rollout file extension and the `session_meta` fields read off its first
 /// line.
-pub(super) const ROLLOUT_EXTENSION: &str = "jsonl";
+pub(in crate::agents) const ROLLOUT_EXTENSION: &str = "jsonl";
 const SOURCE_FIELD: &str = "source";
 const CWD_FIELD: &str = "cwd";
 const SESSION_ID_FIELD: &str = "session_id";
@@ -55,7 +55,7 @@ fn codex_session_for_cwd(cwd: &str) -> Option<String> {
 }
 
 /// Every rollout `.jsonl` under the sessions tree, with its modified time.
-pub(super) fn rollout_files(directory: &Path) -> Vec<(std::time::SystemTime, PathBuf)> {
+pub(in crate::agents) fn rollout_files(directory: &Path) -> Vec<(std::time::SystemTime, PathBuf)> {
     let mut found = Vec::new();
     let Ok(entries) = std::fs::read_dir(directory) else {
         return found;
@@ -84,7 +84,7 @@ pub(super) fn rollout_files(directory: &Path) -> Vec<(std::time::SystemTime, Pat
     found
 }
 
-pub(super) fn first_line(path: &Path) -> Option<String> {
+pub(in crate::agents) fn first_line(path: &Path) -> Option<String> {
     let file = File::open(path).ok()?;
     let mut line = String::new();
     BufReader::new(file).read_line(&mut line).ok()?;
@@ -94,7 +94,7 @@ pub(super) fn first_line(path: &Path) -> Option<String> {
 /// The working directory a JSON record names in its `cwd` field - where any
 /// Codex rollout ran (oneshot or interactive, off its `session_meta` line), or
 /// a Claude transcript (off any of its records).
-pub(super) fn recorded_cwd(metadata_line: &str) -> Option<String> {
+pub(in crate::agents) fn recorded_cwd(metadata_line: &str) -> Option<String> {
     Some(json_string_field(metadata_line, CWD_FIELD)?.replace("\\\\", "\\"))
 }
 
@@ -103,7 +103,7 @@ pub(super) fn recorded_cwd(metadata_line: &str) -> Option<String> {
 /// drags in the entire base-instructions prompt, and two string fields don't
 /// justify a serde model of Codex's private schema.
 #[derive(Clone)]
-pub(super) struct InteractiveSession {
+pub(in crate::agents) struct InteractiveSession {
     cwd: String,
     session_id: String,
 }
@@ -112,7 +112,7 @@ impl InteractiveSession {
     /// `None` for a line that is no interactive session's - a `codex exec`
     /// oneshot has `"source":"exec"` and cannot be resumed into a TUI
     /// conversation.
-    pub(super) fn from_metadata_line(metadata_line: &str) -> Option<Self> {
+    pub(in crate::agents) fn from_metadata_line(metadata_line: &str) -> Option<Self> {
         let is_oneshot = json_string_field(metadata_line, SOURCE_FIELD)
             .is_some_and(|source| source == EXEC_SOURCE);
         if is_oneshot {
@@ -126,19 +126,22 @@ impl InteractiveSession {
     }
 
     /// The working directory the session ran in.
-    pub(super) fn cwd(&self) -> &str {
+    pub(in crate::agents) fn cwd(&self) -> &str {
         &self.cwd
     }
 
     /// The session id, when the session ran in the wanted working directory.
-    pub(super) fn id_in(&self, wanted_cwd: &str) -> Option<String> {
+    pub(in crate::agents) fn id_in(&self, wanted_cwd: &str) -> Option<String> {
         same_path(&self.cwd, wanted_cwd).then(|| self.session_id.clone())
     }
 }
 
 /// Pull the session id out of one `session_meta` line - only when it records an
 /// interactive session in the wanted working directory.
-pub(super) fn interactive_session_id(metadata_line: &str, wanted_cwd: &str) -> Option<String> {
+pub(in crate::agents) fn interactive_session_id(
+    metadata_line: &str,
+    wanted_cwd: &str,
+) -> Option<String> {
     InteractiveSession::from_metadata_line(metadata_line)?.id_in(wanted_cwd)
 }
 
@@ -260,7 +263,7 @@ pub(crate) async fn agent_resume_args(
 
 #[cfg(test)]
 mod tests {
-    use crate::agents::resume::interactive_session_id;
+    use crate::agents::registry::resume::interactive_session_id;
     use crate::util::json_string_field;
 
     const META: &str = r#"{"timestamp":"t","type":"session_meta","payload":{"session_id":"019f-abc","id":"019f-abc","cwd":"C:\\repositories\\avi\\proj","originator":"codex_exec","cli_version":"0.144.5","source":"exec"}}"#;
@@ -311,7 +314,9 @@ mod tests {
     #[test]
     fn an_opencode_database_row_yields_its_session_id() {
         assert_eq!(
-            crate::agents::resume::opencode_session_id("id\nses_24440494dffekcRK8jTX3XCccC\n"),
+            crate::agents::registry::resume::opencode_session_id(
+                "id\nses_24440494dffekcRK8jTX3XCccC\n"
+            ),
             Some("ses_24440494dffekcRK8jTX3XCccC".to_string())
         );
     }
@@ -320,10 +325,16 @@ mod tests {
     fn an_opencode_database_result_without_a_row_yields_nothing() {
         // Header only (no session recorded), empty output, and an error blurb
         // must all read as "nothing to resume", never as a session id.
-        assert_eq!(crate::agents::resume::opencode_session_id("id\n"), None);
-        assert_eq!(crate::agents::resume::opencode_session_id(""), None);
         assert_eq!(
-            crate::agents::resume::opencode_session_id("Error: Unexpected error"),
+            crate::agents::registry::resume::opencode_session_id("id\n"),
+            None
+        );
+        assert_eq!(
+            crate::agents::registry::resume::opencode_session_id(""),
+            None
+        );
+        assert_eq!(
+            crate::agents::registry::resume::opencode_session_id("Error: Unexpected error"),
             None
         );
     }

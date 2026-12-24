@@ -1,4 +1,4 @@
-use crate::agents::conversations::{
+use crate::agents::transcripts::conversations::{
     first_typed_prompt, transcript_title, user_turn, yaml_value, UserTurn,
 };
 

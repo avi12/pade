@@ -125,7 +125,9 @@ impl<'a> Session<'a> {
                     .and_then(|state| state.transcript.as_ref())
                     .map(PathBuf::from)
                     .or_else(|| {
-                        crate::agents::session_context::claude_transcript(self.conversation_id)
+                        crate::agents::transcripts::session_context::claude_transcript(
+                            self.conversation_id,
+                        )
                     })
             })
             .as_deref()
@@ -179,7 +181,8 @@ impl<'a> Session<'a> {
 /// The level a session's newest `/effort` set, and when (epoch ms) - read from
 /// its own transcript, so it is that session's and no other's.
 fn effort_set_in(conversation_id: &str) -> Option<(String, u64)> {
-    let transcript = crate::agents::session_context::claude_transcript(conversation_id)?;
+    let transcript =
+        crate::agents::transcripts::session_context::claude_transcript(conversation_id)?;
     crate::util::newest_in_tail(&transcript, newest_effort_set)
 }
 
@@ -283,7 +286,7 @@ fn newest_ultracode_entry(lines: &str) -> Option<&'static str> {
 /// A session launched before PADE attached its hooks: the newest turn Claude's
 /// own log records.
 fn logged_turn(conversation_id: &str) -> Option<RunningModel> {
-    let turn = crate::agents::session_context::logged_claude_turn(conversation_id)?;
+    let turn = crate::agents::transcripts::session_context::logged_claude_turn(conversation_id)?;
     Some(RunningModel {
         model: turn.model,
         effort: turn.effort,

@@ -1,4 +1,4 @@
-use crate::agents::copilot::NoReply;
+use crate::agents::naming::microsoft_copilot::NoReply;
 use crate::agents::naming::{named_from, sanitize, SessionName};
 
 #[test]

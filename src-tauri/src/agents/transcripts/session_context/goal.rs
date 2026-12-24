@@ -3,7 +3,7 @@
 
 use serde::Deserialize;
 
-use crate::agents::session_context::USER_ENTRY_KIND;
+use crate::agents::transcripts::session_context::USER_ENTRY_KIND;
 
 /// How Claude records a typed slash command in its log.
 const GOAL_COMMAND_NAME: &str = "<command-name>/goal</command-name>";

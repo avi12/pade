@@ -13,9 +13,9 @@
 
 use std::sync::LazyLock;
 
-use crate::agents::boundary::AgentCommand;
 use crate::agents::naming::{first_agent_reply, readable_transcript, tail};
-use crate::agents::session_context::session_links;
+use crate::agents::registry::boundary::AgentCommand;
+use crate::agents::transcripts::session_context::session_links;
 use crate::platform::window::foreground::is_dashboard_in_front;
 use crate::util::off_worker_or_default;
 use crate::util::validated::Identifier;
@@ -84,7 +84,9 @@ pub(crate) async fn session_summarize(
             &prompt,
             &Sources {
                 is_watched: &is_watched,
-                copilot: &|prompt| crate::agents::copilot::run_chat_if(prompt, &is_watched),
+                copilot: &|prompt| {
+                    crate::agents::naming::microsoft_copilot::run_chat_if(prompt, &is_watched)
+                },
                 agent: &|prompt| first_agent_reply(agent.as_str(), prompt, tidy_summary),
                 tidy: &tidy_summary,
             },
@@ -207,7 +209,9 @@ fn after_visible_characters(text: &str, budget: usize) -> Option<usize> {
 
 #[cfg(test)]
 mod tests {
-    use crate::agents::summary::{summary_prompt, tidy_summary, MAXIMUM_SUMMARY_LENGTH};
+    use crate::agents::transcripts::summary::{
+        summary_prompt, tidy_summary, MAXIMUM_SUMMARY_LENGTH,
+    };
 
     const REPEATED_WORDS: usize = 200;
 

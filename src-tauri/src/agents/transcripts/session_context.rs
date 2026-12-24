@@ -33,7 +33,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use crate::agents::boundary::AgentCommand;
+use crate::agents::registry::boundary::AgentCommand;
 use crate::agents::ID_CLAUDE;
 use crate::util::validated::Identifier;
 use crate::util::{json_string_field, newest_in_tail};
@@ -48,7 +48,7 @@ use links::{addresses_in, is_conversation_entry};
 
 /// The kind of log entry the user's own turns are - shared by the readers that
 /// tell a conversation's own entries from the app's furniture.
-pub(super) const USER_ENTRY_KIND: &str = "user";
+pub(in crate::agents) const USER_ENTRY_KIND: &str = "user";
 
 /// The live model catalog. Public, unauthenticated JSON: provider → model id →
 /// `limit.context` (the window in tokens).
@@ -77,40 +77,40 @@ struct CatalogLimit {
 /// the turn's model and effort live in. Every other field is ignored. Shared
 /// with `token_burn`, which sums the same accounting over a recent window.
 #[derive(Debug, Deserialize)]
-pub(super) struct LogLine {
-    pub(super) message: Option<LogMessage>,
+pub(in crate::agents) struct LogLine {
+    pub(in crate::agents) message: Option<LogMessage>,
     /// The reasoning effort the session runs at, stamped beside every turn.
     effort: Option<String>,
     /// When the line was written, RFC 3339 UTC.
-    pub(super) timestamp: Option<String>,
+    pub(in crate::agents) timestamp: Option<String>,
     /// The API request a reply came back on - with the message id, what tells
     /// one reply apart from the repeated lines of its content blocks.
     #[serde(rename = "requestId")]
-    pub(super) request_id: Option<String>,
+    pub(in crate::agents) request_id: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
-pub(super) struct LogMessage {
-    pub(super) id: Option<String>,
-    pub(super) model: Option<String>,
-    pub(super) usage: Option<TokenUsage>,
+pub(in crate::agents) struct LogMessage {
+    pub(in crate::agents) id: Option<String>,
+    pub(in crate::agents) model: Option<String>,
+    pub(in crate::agents) usage: Option<TokenUsage>,
 }
 
 /// Claude's placeholder model on turns it writes itself (an API error, an
 /// interrupt) - not a model anything ran on.
-pub(super) const SYNTHETIC_MODEL: &str = "<synthetic>";
+pub(in crate::agents) const SYNTHETIC_MODEL: &str = "<synthetic>";
 
 /// The token accounting an assistant turn records. Every count is optional
 /// because the same log carries other message shapes. The wire names all carry
 /// a `_tokens` suffix this struct drops - the type already says what they count.
 #[derive(Debug, Deserialize)]
-pub(super) struct TokenUsage {
+pub(in crate::agents) struct TokenUsage {
     #[serde(rename = "input_tokens")]
-    pub(super) input: Option<u64>,
+    pub(in crate::agents) input: Option<u64>,
     #[serde(rename = "output_tokens")]
-    pub(super) output: Option<u64>,
+    pub(in crate::agents) output: Option<u64>,
     #[serde(rename = "cache_read_input_tokens")]
-    pub(super) cache_read: Option<u64>,
+    pub(in crate::agents) cache_read: Option<u64>,
     #[serde(rename = "cache_creation_input_tokens")]
     cache_written: Option<u64>,
     /// The cache writes split by how long they live - priced differently.
@@ -131,7 +131,7 @@ impl TokenUsage {
     /// The turn's cache writes as (five-minute, one-hour) tokens. A log with no
     /// split, or a split short of the total, counts the rest as five-minute
     /// writes - the lifetime a cache write gets unless asked for longer.
-    pub(super) fn cache_writes(&self) -> (u64, u64) {
+    pub(in crate::agents) fn cache_writes(&self) -> (u64, u64) {
         let total = self.cache_written.unwrap_or_default();
         let one_hour = self
             .cache_written_by_lifetime
@@ -234,7 +234,10 @@ pub(crate) fn claude_transcript(conversation_id: &str) -> Option<PathBuf> {
 /// so the project directory is matched by scanning rather than by re-deriving
 /// Claude's path encoding. The one place this file is located; see the module
 /// note on why only Claude is resolved.
-pub(super) fn claude_session_log(command: &str, conversation_id: Option<&str>) -> Option<PathBuf> {
+pub(in crate::agents) fn claude_session_log(
+    command: &str,
+    conversation_id: Option<&str>,
+) -> Option<PathBuf> {
     let is_other_command = command != ID_CLAUDE;
     if is_other_command {
         return None;

@@ -27,11 +27,11 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use crate::agents::conversations::{
+use crate::agents::registry::resume::{first_line, recorded_cwd};
+use crate::agents::transcripts::conversations::{
     claude_transcript_title, codex_titles, copilot_workspace_cwd, copilot_workspace_summary,
     CODEX_SESSION_INDEX, COPILOT_WORKSPACE_FILE,
 };
-use crate::agents::resume::{first_line, recorded_cwd};
 use crate::agents::{codex_home, ID_CLAUDE, ID_CODEX, ID_COPILOT};
 use crate::util::validated::PathText;
 use crate::util::{json_string_field, now_milliseconds};

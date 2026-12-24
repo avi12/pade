@@ -34,11 +34,13 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::agents::boundary::AgentCommand;
-use crate::agents::conversations::TRANSCRIPT_EXTENSION;
+use crate::agents::registry::boundary::AgentCommand;
 use crate::agents::running_model::pacing_control::EpochMilliseconds;
 use crate::agents::running_model::{modified_milliseconds, timestamp_milliseconds};
-use crate::agents::session_context::{claude_session_log, LogLine, TokenUsage, SYNTHETIC_MODEL};
+use crate::agents::transcripts::conversations::TRANSCRIPT_EXTENSION;
+use crate::agents::transcripts::session_context::{
+    claude_session_log, LogLine, TokenUsage, SYNTHETIC_MODEL,
+};
 use crate::util::lenient::{known_or_none, read_as};
 use crate::util::map_then_in_order;
 use crate::util::validated::Identifier;

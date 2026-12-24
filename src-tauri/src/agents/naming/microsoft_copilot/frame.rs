@@ -2,7 +2,7 @@
 
 use serde::Deserialize;
 
-use crate::agents::copilot::allowance::ResetTime;
+use crate::agents::naming::microsoft_copilot::allowance::ResetTime;
 use crate::util::lenient::{is_present, known_items, known_or_none};
 
 /// One `SignalR` message from the hub.

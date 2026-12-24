@@ -11,7 +11,7 @@
 //! or the day's allowance spent, nothing is renamed - no coding agent's usage is
 //! ever spent on a name.
 
-use crate::agents::copilot::{naming_pause, NamingPause, NoReply};
+use crate::agents::naming::microsoft_copilot::{naming_pause, NamingPause, NoReply};
 use crate::agents::{oneshot_invocation, program};
 use crate::util::off_worker_or_default;
 use std::path::Path;
@@ -93,7 +93,7 @@ fn session_name(transcript: &str) -> Option<SessionName> {
         return None;
     }
 
-    let reply = crate::agents::copilot::suggest_session_name(&readable);
+    let reply = microsoft_copilot::suggest_session_name(&readable);
     // A spent allowance is learnt from the very chat that is refused.
     if naming_pause().is_some() {
         return Some(SessionName::AllowanceSpent);
@@ -189,7 +189,7 @@ fn autoname(path: &str) -> Option<String> {
     if files.is_empty() {
         return None;
     }
-    let reply = crate::agents::copilot::run_chat(&naming_prompt(&files)).ok()?;
+    let reply = microsoft_copilot::run_chat(&naming_prompt(&files)).ok()?;
     sanitize(&reply)
 }
 
@@ -333,6 +333,8 @@ fn is_within_word(character: char) -> bool {
             | '\u{3099}' | '\u{309a}'
     )
 }
+
+pub(crate) mod microsoft_copilot;
 
 #[cfg(test)]
 mod tests;

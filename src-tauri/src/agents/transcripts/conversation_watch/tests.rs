@@ -1,4 +1,4 @@
-use crate::agents::conversation_watch::*;
+use crate::agents::transcripts::conversation_watch::*;
 
 const INTERVAL_QUARTER: u32 = 4;
 const STEP_END: u32 = 5;

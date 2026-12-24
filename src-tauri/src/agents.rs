@@ -4,29 +4,19 @@
 //! the user launch, switch, and combine them. Adding a backend is one entry in
 //! REGISTRY - nothing else in the app hard-codes "claude".
 //!
-//! The submodules hold everything else that speaks to a running agent: naming
-//! a session or project (`naming`, with `copilot` as a name source), reopening
-//! its conversation (`resume`), reading its live model and effort
-//! (`running_model`), its context fill (`session_context`) and the tokens it
-//! and its subagents spent lately (`token_burn`).
+//! The submodules hold everything else that speaks to a running agent, by
+//! concern: `registry` (what PADE knows about each CLI and how to reopen its
+//! conversation), `transcripts` (reading what an agent recorded: its
+//! conversations, prompts, context fill, token burn and summary), `naming`
+//! (naming a session or project, with Microsoft Copilot as a name source),
+//! `running_model` (its live model and effort), `buddy` and `storage`.
 
-mod boundary;
 pub(crate) mod buddy;
-pub(crate) mod compaction;
-pub(crate) mod conversation_watch;
-pub(crate) mod conversations;
-pub(crate) mod copilot;
-mod definitions;
-pub(crate) mod keybindings;
 pub(crate) mod naming;
-pub(crate) mod parsed_files;
-pub(crate) mod resume;
+pub(crate) mod registry;
 pub(crate) mod running_model;
-pub(crate) mod session_context;
 pub(crate) mod storage;
-pub(crate) mod summary;
-pub(crate) mod token_burn;
-pub(crate) mod user_prompts;
+pub(crate) mod transcripts;
 
 use crate::util::off_worker_or_default;
 use std::path::PathBuf;
@@ -35,7 +25,7 @@ use serde::Serialize;
 
 use crate::terminal::theming::ThemeConfig;
 use crate::util::{find_in, map_concurrently, search_directories};
-use definitions::{AgentDefinition, REGISTRY};
+use registry::definitions::{AgentDefinition, REGISTRY};
 
 /// Canonical registry ids - the one authoritative spelling of each agent's id
 /// (`session.agent.id`). The REGISTRY entries below read from these, as do the

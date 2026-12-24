@@ -9,16 +9,16 @@ use std::path::Path;
 use std::sync::LazyLock;
 use std::time::SystemTime;
 
-use crate::agents::parsed_files::ParsedFiles;
-use crate::agents::resume::{
+use crate::agents::registry::resume::{
     first_line, rollout_files, InteractiveSession, CODEX_SESSIONS_DIRECTORY,
 };
 use crate::agents::running_model::session_resume_arguments;
+use crate::agents::transcripts::parsed_files::ParsedFiles;
 use crate::agents::{codex_home, ID_CODEX};
 use crate::util::milliseconds_since_unix_epoch;
 
-use crate::agents::conversations::records::ThreadNameRecord;
-use crate::agents::conversations::{
+use crate::agents::transcripts::conversations::records::ThreadNameRecord;
+use crate::agents::transcripts::conversations::{
     modified_time, newest, non_blank, records, RecordedConversation,
 };
 

@@ -49,7 +49,7 @@ impl TryFrom<String> for ModelId {
 
 #[cfg(test)]
 mod tests {
-    use crate::agents::boundary::{AgentCommand, ModelId};
+    use crate::agents::registry::boundary::{AgentCommand, ModelId};
 
     #[test]
     fn a_command_may_be_empty_but_never_holds_a_nul() {

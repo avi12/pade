@@ -2,7 +2,7 @@
 //! account Windows is already signed in to.
 //!
 //!   1. A token comes from Microsoft's `msalruntime.dll` (Git for Windows ships
-//!      it), silently, through a PowerShell helper (`copilot_token.ps1`): this
+//!      it), silently, through a PowerShell helper (`microsoft_copilot_token.ps1`): this
 //!      crate forbids `unsafe`, so it never calls the DLL itself. The token is
 //!      cached for a while, so a burst of calls pays the PowerShell start once.
 //!   2. The chat is the `SignalR` socket on `substrate.office.com` that
@@ -65,7 +65,7 @@ const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/
 /// What the hub expects after each `SignalR` message.
 const RECORD_END: char = '\u{1e}';
 /// The helper that prints a token, run by PowerShell.
-const TOKEN_SCRIPT: &str = include_str!("copilot_token.ps1");
+const TOKEN_SCRIPT: &str = include_str!("microsoft_copilot_token.ps1");
 /// The environment variable that names `msalruntime.dll`, for the helper and
 /// for overriding where this looks for it.
 const MSAL_RUNTIME_VARIABLE: &str = "PADE_MSALRUNTIME";
@@ -435,7 +435,7 @@ fn lost(is_asked: bool) -> ChatError {
 
 #[cfg(test)]
 mod tests {
-    use crate::agents::copilot::*;
+    use crate::agents::naming::microsoft_copilot::*;
     use std::net::TcpListener;
 
     #[test]

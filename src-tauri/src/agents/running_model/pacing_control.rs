@@ -46,7 +46,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::Duration;
 
-use crate::agents::boundary::{AgentCommand, ModelId};
+use crate::agents::registry::boundary::{AgentCommand, ModelId};
 use crate::agents::running_model::hook_report::HookReport;
 use crate::agents::running_model::{is_plain_id, write_json};
 use crate::agents::{ID_CLAUDE, ID_OPENCODE};
@@ -343,7 +343,7 @@ fn runs_above_cap(control: &PacingControl, report: &HookReport) -> bool {
     let Some((subagent, log)) = subagent.zip(log) else {
         return false;
     };
-    crate::agents::token_burn::subagent_model(std::path::Path::new(log), subagent)
+    crate::agents::transcripts::token_burn::subagent_model(std::path::Path::new(log), subagent)
         .is_some_and(|model| is_above_cap(cap, &model))
 }
 

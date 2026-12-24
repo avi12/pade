@@ -1,4 +1,4 @@
-use crate::agents::session_context::{
+use crate::agents::transcripts::session_context::{
     addresses_in, is_conversation_entry, model_field, newest_goal_in, newest_occupied_in,
     newest_turn_in, CatalogProvider, TurnProfile,
 };

@@ -1,4 +1,4 @@
-use crate::agents::token_burn::*;
+use crate::agents::transcripts::token_burn::*;
 use std::io::Cursor;
 
 const INPUT_TOKENS_PER_REPLY: u64 = 10;

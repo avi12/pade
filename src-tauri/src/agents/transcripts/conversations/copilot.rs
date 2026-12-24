@@ -3,13 +3,13 @@
 
 use std::sync::LazyLock;
 
-use crate::agents::parsed_files::ParsedFiles;
 use crate::agents::running_model::copilot_session_root;
+use crate::agents::transcripts::parsed_files::ParsedFiles;
 use crate::agents::ID_COPILOT;
 use crate::util::milliseconds_since_unix_epoch;
 use crate::util::same_path;
 
-use crate::agents::conversations::{modified_time, newest, RecordedConversation};
+use crate::agents::transcripts::conversations::{modified_time, newest, RecordedConversation};
 
 /// Each workspace file's parse, kept until the file is written again.
 static COPILOT_WORKSPACES: LazyLock<ParsedFiles<Option<CopilotWorkspace>>> =

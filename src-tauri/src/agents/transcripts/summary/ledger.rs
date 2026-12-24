@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::{Mutex, TryLockError};
 
-use crate::agents::copilot::NoReply;
+use crate::agents::naming::microsoft_copilot::NoReply;
 
 /// What asking for a summary came to.
 #[derive(Debug, Default, PartialEq, Eq, serde::Serialize)]
@@ -88,8 +88,8 @@ impl SummaryLedger {
 mod tests {
     use std::cell::Cell;
 
-    use crate::agents::copilot::NoReply;
-    use crate::agents::summary::ledger::{Sources, SummaryLedger, SummaryReply};
+    use crate::agents::naming::microsoft_copilot::NoReply;
+    use crate::agents::transcripts::summary::ledger::{Sources, SummaryLedger, SummaryReply};
 
     const SUMMARY: &str = "Fixed the toast wording";
 

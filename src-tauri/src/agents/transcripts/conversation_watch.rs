@@ -32,12 +32,12 @@ use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
-use crate::agents::conversations::{
+use crate::agents::registry::resume::{CODEX_SESSIONS_DIRECTORY, ROLLOUT_EXTENSION};
+use crate::agents::running_model::copilot_session_root;
+use crate::agents::transcripts::conversations::{
     codex_rollout_cwd, copilot_workspace_cwd, CODEX_SESSION_INDEX, COPILOT_WORKSPACE_FILE,
     TRANSCRIPT_EXTENSION,
 };
-use crate::agents::resume::{CODEX_SESSIONS_DIRECTORY, ROLLOUT_EXTENSION};
-use crate::agents::running_model::copilot_session_root;
 use crate::agents::{claude_projects_directory, codex_home};
 use crate::util::{encode_project, same_path};
 
@@ -54,7 +54,7 @@ static LISTED_PROJECTS: LazyLock<Mutex<Arc<HashSet<String>>>> = LazyLock::new(De
 
 /// Remember that a window lists `project`, so a change in its Claude folder
 /// can be announced under the path the window knows it by.
-pub(super) fn remember_listed_project(project: &str) {
+pub(in crate::agents) fn remember_listed_project(project: &str) {
     let mut listed = LISTED_PROJECTS
         .lock()
         .unwrap_or_else(PoisonError::into_inner);
