@@ -46,7 +46,18 @@ fn each_agent_gets_its_own_launch_flags_for_a_choice() {
         ),
         ["-m", "openai/gpt-5.6-sol"]
     );
-    assert_eq!(launch_arguments("aider", &picked), Vec::<String>::new());
+    assert_eq!(
+        launch_arguments("agy", &choice(Some("gemini-4-neon"), Some("xhigh"))),
+        ["--model", "gemini-4-neon", "--effort", "xhigh"]
+    );
+    assert_eq!(
+        launch_arguments("aider", &picked),
+        ["--model", "claude-sonnet-5-5", "--reasoning-effort", "low"]
+    );
+    assert_eq!(
+        launch_arguments("cursor-agent", &picked),
+        Vec::<String>::new()
+    );
 }
 
 #[test]

@@ -159,7 +159,7 @@ export const ModelOption = z.object({
 export type ModelOption = z.infer<typeof ModelOption>;
 
 /** How a picked model reaches a running session (see `agent_apply_model`). */
-export const SwitchOutcome = z.enum(["applied", "needsRestart"]);
+export const SwitchOutcome = z.enum(["applied", "needsRestart", "nextLaunch"]);
 
 export type SwitchOutcome = z.infer<typeof SwitchOutcome>;
 

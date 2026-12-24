@@ -75,7 +75,9 @@ export interface AgentCommandProtocol {
   [AGENT_COMMANDS.AGENT_MODEL_OPTIONS]: (data: { command: string }) => ModelOption[];
   /** Apply a model / effort picked from the tab to the running session.
    *  `applied`: switched in place (Claude). `needsRestart`: the agent only
-   *  takes a model at launch - relaunch it on its conversation. */
+   *  takes a model at launch - relaunch it on its conversation. `nextLaunch`:
+   *  it can't resume its conversation either, so the pick waits for its next
+   *  launch. */
   [AGENT_COMMANDS.AGENT_APPLY_MODEL]: (data: {
     sessionId: string;
     command: string;

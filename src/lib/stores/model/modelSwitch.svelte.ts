@@ -6,6 +6,8 @@
 // at launch, so its session is relaunched on its own conversation with the
 // choice as launch flags the moment it is quiet: idle, and no background work
 // it is still waiting on. Either way the pick applies to this session alone.
+// An agent that can't resume its conversation keeps it: the pick waits for
+// the session's next launch.
 //
 // It must not collide with an auto-handoff: the handoff scan holds back while a
 // switch is being applied (`isModelSwitchApplying`), and a pick made while a
@@ -106,7 +108,7 @@ export interface ModelSwitchHost {
    *  remembered choice). Resolves once the relaunch has been started. */
   relaunch: (id: string) => Promise<void>;
   isOpen: (id: string) => boolean;
-  /** Tell the user a switch failed. */
+  /** Tell the user a switch failed, or waits for the next launch. */
   report: (message: string) => void;
 }
 
@@ -157,6 +159,11 @@ export function createModelSwitcher(host: ModelSwitchHost) {
     });
 
     if (outcome === SwitchOutcome.enum.applied) {
+      return;
+    }
+
+    if (outcome === SwitchOutcome.enum.nextLaunch) {
+      host.report(`${session.agent.label} can't resume this chat, so the new model starts with its next session`);
       return;
     }
 

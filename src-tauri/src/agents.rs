@@ -139,6 +139,12 @@ fn definition(command: &str) -> Option<&'static AgentDefinition> {
     REGISTRY.iter().find(|agent| agent.command == command)
 }
 
+/// The registry id of the agent `command` launches (`agy` is Antigravity),
+/// `None` for a command the registry doesn't know.
+pub(crate) fn id_for_command(command: &str) -> Option<&'static str> {
+    definition(command).map(|agent| agent.id)
+}
+
 /// The executable the registry launches the agent `id` with (`cursor` runs
 /// `cursor-agent`), so a hint telling the user which CLI to run names the real
 /// one. `None` for an id the registry doesn't know.

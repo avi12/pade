@@ -1,6 +1,6 @@
 //! The watch that tells every window a session's model or effort may have
 //! moved: PADE's own per-session state files, each agent's shared settings
-//! folder and Copilot's session folders, each place told apart so a changed
+//! folder, Copilot's session folders and Antigravity's session logs, each place told apart so a changed
 //! path names the session it speaks for.
 
 use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher};
@@ -11,7 +11,7 @@ use std::time::{Duration, SystemTime};
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::agents::running_model::{
-    claude, codex, copilot, hook_sink, state_directory, STATE_FILE_EXTENSION,
+    antigravity, claude, codex, copilot, hook_sink, state_directory, STATE_FILE_EXTENSION,
 };
 
 /// Tells every window a session's model or effort may have changed. The payload
@@ -37,6 +37,11 @@ pub(crate) fn init(app: &AppHandle) {
         return;
     }
     prune_expired(&states);
+    if let Some(logs) = antigravity::log_directory() {
+        // Created up front so the watch can start before the first launch.
+        let _ = std::fs::create_dir_all(&logs);
+        prune_expired(&logs);
+    }
 
     let places = watched_places(states);
     let emitter = app.clone();
@@ -97,6 +102,8 @@ enum WatchedPlace {
     SharedSettings,
     /// An agent's own per-session folders (Copilot's session-state).
     SessionFolders,
+    /// One log file per session, named by its conversation (Antigravity).
+    SessionLogs,
 }
 
 impl WatchedPlace {
@@ -122,6 +129,9 @@ fn watched_places(session_states: PathBuf) -> Vec<(PathBuf, WatchedPlace)> {
     if let Some(root) = copilot::session_root() {
         places.push((root, WatchedPlace::SessionFolders));
     }
+    if let Some(logs) = antigravity::log_directory() {
+        places.push((logs, WatchedPlace::SessionLogs));
+    }
     places
 }
 
@@ -145,6 +155,12 @@ fn changed_payload(path: &Path, places: &[(PathBuf, WatchedPlace)]) -> Option<Ch
         }
         WatchedPlace::SessionFolders => {
             let session_id = copilot::session_of_event_log(path)?;
+            Some(ChangedPayload {
+                session_id: Some(session_id),
+            })
+        }
+        WatchedPlace::SessionLogs => {
+            let session_id = antigravity::session_of_log(path)?;
             Some(ChangedPayload {
                 session_id: Some(session_id),
             })

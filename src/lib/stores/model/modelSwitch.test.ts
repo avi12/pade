@@ -3,8 +3,12 @@ import { describe, expect, it, vi } from "vitest";
 import { SessionStatus } from "@/lib/types/agent";
 import type { AgentSession } from "@/lib/types/agent";
 
-const switching: { finish: () => void } = vi.hoisted(() => ({
-  finish: () => undefined
+const switching: {
+  finish: () => void;
+  outcome: string;
+} = vi.hoisted(() => ({
+  finish: () => undefined,
+  outcome: "applied"
 }));
 
 vi.mock("@/lib/ipc/messaging", () => ({
@@ -15,7 +19,7 @@ vi.mock("@/lib/ipc/messaging", () => ({
     await new Promise<void>(resolve => {
       switching.finish = resolve;
     });
-    return "applied";
+    return switching.outcome;
   }
 }));
 
@@ -116,5 +120,47 @@ describe("a switch requested while the session starts up", () => {
     switching.finish();
     await request;
     expect(isModelSwitchApplying("b")).toBe(false);
+  });
+});
+
+describe("a switch for an agent that can't resume its chat", () => {
+  it("never relaunches the session, and says the pick waits", async () => {
+    const relaunched: string[] = [];
+    const reports: string[] = [];
+    const session = {
+      ...SESSION,
+      id: "c",
+      agent: {
+        ...SESSION.agent,
+        label: "Grok Build",
+        command: "grok"
+      }
+    };
+    setSessionStatus({
+      id: "c",
+      status: SessionStatus.enum.ready
+    });
+    switching.outcome = "nextLaunch";
+    const request = createModelSwitcher({
+      isHandingOff: () => false,
+      rememberChoice: () => undefined,
+      async relaunch(id) {
+        relaunched.push(id);
+      },
+      isOpen: () => true,
+      report: message => reports.push(message)
+    }).request({
+      session,
+      choice: {
+        model: "grok-4.6"
+      }
+    });
+    await Promise.resolve();
+    switching.finish();
+    await request;
+    switching.outcome = "applied";
+
+    expect(relaunched).toEqual([]);
+    expect(reports).toHaveLength(1);
   });
 });

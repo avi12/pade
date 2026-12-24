@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 use crate::agents::running_model::hook_report::HookReport;
-use crate::agents::running_model::ModelChoice;
+use crate::agents::running_model::{ModelChoice, RunningModel};
 use crate::util::now_milliseconds;
 
 /// PADE's data subfolder holding one state file per session, and that file's
@@ -146,6 +146,29 @@ pub(super) fn record_choice(conversation_id: &str, choice: &ModelChoice) {
     }
     if let Err(error) = write_json(&path, &state) {
         eprintln!("pade: could not record the model choice: {error}");
+    }
+}
+
+/// The model and effort PADE launched or switched the session on, for an agent
+/// that reports nothing of its own.
+pub(super) fn recorded_model(conversation_id: &str) -> Option<RunningModel> {
+    let state = read_session_state(conversation_id)?;
+    Some(RunningModel {
+        model: state.model?,
+        effort: state.effort,
+    })
+}
+
+/// Record the agent's own id for the session, read from somewhere the next
+/// launch overwrites (Antigravity's log).
+pub(super) fn record_agent_session(conversation_id: &str, agent_session: &str) {
+    let Some(path) = state_file(conversation_id) else {
+        return;
+    };
+    let mut state = read_state(&path).unwrap_or_default();
+    state.agent_session = Some(agent_session.to_string());
+    if let Err(error) = write_json(&path, &state) {
+        eprintln!("pade: could not record the agent's session id: {error}");
     }
 }
 

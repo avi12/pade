@@ -24,12 +24,15 @@
 //!   * Copilot - its own per-session event log, found by the id PADE pins at
 //!     launch (`copilot`);
 //!   * `OpenCode` - a per-launch plugin selected through its environment
-//!     (`opencode`).
+//!     (`opencode`);
+//!   * Antigravity - a per-launch log file, plus `agy models` for the catalog
+//!     (`antigravity`).
 //!
-//! The other registered agents (Grok, Antigravity, Cursor, aider) expose no
-//! per-session source PADE could use without editing the user's own global
-//! config, so they report nothing yet.
+//! Grok Build, Muse Code, Qwen Code and aider take a model by launch flag
+//! only (`launch_flags`): a tab shows the model PADE launched it on. Cursor's
+//! CLI documents no model or effort flag PADE could verify, so it has none.
 
+mod antigravity;
 mod claude;
 mod codex;
 mod copilot;
@@ -37,6 +40,7 @@ pub(crate) use copilot::event_log as copilot_event_log;
 pub(crate) use copilot::session_root as copilot_session_root;
 mod hook_report;
 mod hook_sink;
+mod launch_flags;
 mod opencode;
 pub(crate) mod pacing_control;
 mod sink;
@@ -54,13 +58,13 @@ use std::path::Path;
 use tauri::{AppHandle, Manager};
 
 use crate::agents::registry::boundary::AgentCommand;
-use crate::agents::{ID_CLAUDE, ID_CODEX, ID_COPILOT, ID_OPENCODE};
+use crate::agents::{ID_ANTIGRAVITY, ID_CLAUDE, ID_CODEX, ID_COPILOT, ID_OPENCODE};
 use crate::util::validated::Identifier;
 use crate::util::{days_since_epoch, milliseconds_since_unix_epoch};
 use sink::{hook_command, HookShell};
 use state::{
-    is_plain_id, newer, read_session_state, record_choice, state_directory, state_file, write_json,
-    Saved, SessionState, STATE_FILE_EXTENSION,
+    is_plain_id, newer, read_session_state, record_choice, recorded_model, state_directory,
+    state_file, write_json, Saved, SessionState, STATE_FILE_EXTENSION,
 };
 
 const MILLISECOND_DIGITS: usize = 3;
@@ -83,6 +87,7 @@ const OPENCODE_MODEL_FLAG: &str = "-m";
 /// How Codex and `OpenCode` take the session id to resume.
 const CODEX_RESUME_SUBCOMMAND: &str = "resume";
 const OPENCODE_SESSION_FLAG: &str = "--session";
+const ANTIGRAVITY_CONVERSATION_FLAG: &str = "--conversation";
 
 /// A session's model and effort as the agent reported them.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -153,6 +158,9 @@ pub(crate) enum SwitchOutcome {
     /// The agent can't switch in place; relaunch it on its conversation with
     /// the choice as launch flags (`attach`) once it is idle.
     NeedsRestart,
+    /// The agent can neither switch in place nor resume its conversation, so a
+    /// relaunch would lose it: the choice waits for the session's next launch.
+    NextLaunch,
 }
 
 /// What a session runs, plus the session-wide mode that rides on its effort.
@@ -198,19 +206,21 @@ pub(crate) async fn agent_running_model(
 /// reads files.
 #[tauri::command]
 pub(crate) async fn agent_model_options(command: AgentCommand) -> Vec<ModelOption> {
-    off_worker_or_default(move || match command.as_str() {
+    off_worker_or_default(move || match agent_of(command.as_str()) {
         ID_CLAUDE => claude::options(),
         ID_CODEX => codex::options(),
         ID_COPILOT => copilot::options(),
         ID_OPENCODE => opencode::options(),
-        _ => Vec::new(),
+        ID_ANTIGRAVITY => antigravity::options(),
+        other => launch_flags::options(other).unwrap_or_default(),
     })
     .await
 }
 
 /// Apply a model and effort picked from the tab to a running session. Claude
 /// switches in place (typed commands, confirmed through its settings file);
-/// every other agent answers `NeedsRestart`. Off the UI thread: it types,
+/// an agent that resumes its conversation answers `NeedsRestart`, any other
+/// `NextLaunch`. Off the UI thread: it types,
 /// waits on a file, and restores the user's saved default.
 #[tauri::command]
 pub(crate) async fn agent_apply_model(
@@ -223,7 +233,12 @@ pub(crate) async fn agent_apply_model(
 ) -> Result<SwitchOutcome, String> {
     let can_switch_in_place = command.as_str() == ID_CLAUDE;
     if !can_switch_in_place {
-        return Ok(SwitchOutcome::NeedsRestart);
+        let outcome = if can_resume(command.as_str()) {
+            SwitchOutcome::NeedsRestart
+        } else {
+            SwitchOutcome::NextLaunch
+        };
+        return Ok(outcome);
     }
     let is_rejected_request = !choice.is_well_formed() || !is_plain_id(conversation_id.as_str());
     if is_rejected_request {
@@ -275,10 +290,11 @@ pub(crate) fn attach(
         CONVERSATION_VARIABLE.to_string(),
         conversation_id.to_string(),
     )];
-    match program {
+    match agent_of(program) {
         ID_CLAUDE => claude::attach(arguments),
         ID_CODEX => codex::attach(arguments),
         ID_OPENCODE => environment.extend(opencode::attach(conversation_id)),
+        ID_ANTIGRAVITY => antigravity::attach(conversation_id, arguments),
         _ => {}
     }
     environment
@@ -289,8 +305,23 @@ pub(crate) fn attach(
 /// guessing the newest conversation in the working directory. `None` when the
 /// agent pins sessions by PADE's id already (Claude, Copilot) or never reported.
 pub(crate) fn resume_arguments(command: &str, conversation_id: &str) -> Option<Vec<String>> {
-    let agent_session = read_session_state(conversation_id)?.agent_session?;
-    session_resume_arguments(command, agent_session)
+    session_resume_arguments(command, agent_session(command, conversation_id)?)
+}
+
+/// The agent's own id for PADE's conversation: Antigravity's log names it,
+/// every other agent's hooks or plugin report it.
+fn agent_session(command: &str, conversation_id: &str) -> Option<String> {
+    let is_antigravity = agent_of(command) == ID_ANTIGRAVITY;
+    let logged = is_antigravity
+        .then(|| antigravity::conversation(conversation_id))
+        .flatten();
+    logged.or_else(|| read_session_state(conversation_id)?.agent_session)
+}
+
+/// The registry id of the agent `command` runs (`agy` is Antigravity). Every
+/// other agent's command is its id.
+fn agent_of(command: &str) -> &str {
+    crate::agents::id_for_command(command).unwrap_or(command)
 }
 
 /// The id `command` itself resumes PADE's conversation `conversation_id` by:
@@ -301,7 +332,7 @@ pub(crate) fn resumable_conversation_id(command: &str, conversation_id: &str) ->
     if is_pinned_to_pade {
         return Some(conversation_id.to_string());
     }
-    read_session_state(conversation_id)?.agent_session
+    agent_session(command, conversation_id)
 }
 
 /// The arguments that reopen `command`'s session `agent_session` by the
@@ -311,23 +342,35 @@ pub(crate) fn session_resume_arguments(
     command: &str,
     agent_session: String,
 ) -> Option<Vec<String>> {
-    match command {
-        ID_CODEX => Some(vec![CODEX_RESUME_SUBCOMMAND.to_string(), agent_session]),
-        ID_OPENCODE => Some(vec![OPENCODE_SESSION_FLAG.to_string(), agent_session]),
+    Some(vec![resume_flag(command)?.to_string(), agent_session])
+}
+
+/// The flag (or subcommand) that reopens `command`'s session by its own id.
+fn resume_flag(command: &str) -> Option<&'static str> {
+    match agent_of(command) {
+        ID_CODEX => Some(CODEX_RESUME_SUBCOMMAND),
+        ID_OPENCODE => Some(OPENCODE_SESSION_FLAG),
+        ID_ANTIGRAVITY => Some(ANTIGRAVITY_CONVERSATION_FLAG),
         _ => None,
     }
+}
+
+/// Whether a relaunch of `command` can come back to the same conversation.
+fn can_resume(command: &str) -> bool {
+    crate::agents::session_id_flag(command).is_some() || resume_flag(command).is_some()
 }
 
 fn read(command: &str, conversation_id: &str) -> Option<RunningModel> {
     if !is_plain_id(conversation_id) {
         return None;
     }
-    match command {
+    match agent_of(command) {
         ID_CLAUDE => claude::read(conversation_id),
         ID_CODEX => codex::read(conversation_id),
         ID_COPILOT => copilot::read(conversation_id),
         ID_OPENCODE => opencode::read(conversation_id),
-        _ => None,
+        ID_ANTIGRAVITY => antigravity::read(conversation_id),
+        _ => recorded_model(conversation_id),
     }
 }
 
@@ -348,8 +391,8 @@ fn is_token_character(character: char) -> bool {
 fn launch_arguments(program: &str, choice: &ModelChoice) -> Vec<String> {
     let model = choice.model.as_deref();
     let effort = choice.effort.as_deref();
-    let flag_pairs = match program {
-        ID_CLAUDE | ID_COPILOT => model_and_effort_flags(model, effort),
+    let flag_pairs = match agent_of(program) {
+        ID_CLAUDE | ID_COPILOT | ID_ANTIGRAVITY => model_and_effort_flags(model, effort),
         ID_CODEX => codex::choice_overrides(model, effort),
         // OpenCode's TUI takes no effort flag; the variant follows the model's
         // own default until picked inside it.
@@ -357,7 +400,7 @@ fn launch_arguments(program: &str, choice: &ModelChoice) -> Vec<String> {
             .map(|model| (OPENCODE_MODEL_FLAG, model.to_string()))
             .into_iter()
             .collect(),
-        _ => Vec::new(),
+        other => launch_flags::launch_flags(other, model, effort).unwrap_or_default(),
     };
 
     flag_pairs
