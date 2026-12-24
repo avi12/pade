@@ -11,7 +11,7 @@ import {
   saveChatRegistry
 } from "@/lib/session/chats/chat-registry";
 import type { StoredChatRegistry } from "@/lib/session/chats/chat-registry";
-import type { WindowSessions } from "@/lib/shell/windowSessions.svelte";
+import type { WindowSessions } from "@/lib/shell/sessions/windowSessions.svelte";
 import { sessionLabel } from "@/lib/stores/session/sessionLabels.svelte";
 
 /** Every project's persisted chats (lib/session/chats/chat-registry) - the left

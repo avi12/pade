@@ -20,14 +20,14 @@
   import BootSplash from "@/lib/shell/screen/BootSplash.svelte";
   import { animatePaneIn } from "@/lib/shell/screen/pane-dom";
   import WorkspaceScreen from "@/lib/shell/screen/WorkspaceScreen.svelte";
-  import { createSessionAutomation } from "@/lib/shell/sessionAutomation.svelte";
+  import { createSessionAutomation } from "@/lib/shell/sessions/sessionAutomation.svelte";
+  import { createWindowSessions } from "@/lib/shell/sessions/windowSessions.svelte";
   import { registerSessionShortcuts } from "@/lib/shell/shortcuts/session-shortcuts";
   import { Side } from "@/lib/shell/side-panels";
   import ProjectSidebar from "@/lib/shell/sidebar/ProjectSidebar.svelte";
   import { syncWindowAddress } from "@/lib/shell/window/windowAddress.svelte";
   import WindowEvents from "@/lib/shell/window/WindowEvents.svelte";
   import { startWindowServices } from "@/lib/shell/window/windowServices.svelte";
-  import { createWindowSessions } from "@/lib/shell/windowSessions.svelte";
   import { stopAllRunners } from "@/lib/stores/tasks/runners.svelte";
   import OverflowTooltipLayer from "@/lib/ui/tooltip/OverflowTooltipLayer.svelte";
   import { isTemporaryWorkspace, shortDisplayName } from "@/lib/util/paths";
@@ -59,7 +59,7 @@
   }
 
   // This window's sessions - from every project it holds - and their pane
-  // layout (lib/shell/windowSessions).
+  // layout (lib/shell/sessions/windowSessions).
   const windowSessions = createWindowSessions({
     animateIn: id => animatePaneIn({
       elPanes,
@@ -133,7 +133,7 @@
   followIdeBridge(windowSessions);
 
   // Handoff, model switching, usage resume and pacing, API-error retry, MCP
-  // restarts and tab attention (lib/shell/sessionAutomation).
+  // restarts and tab attention (lib/shell/sessions/sessionAutomation).
   const automation = createSessionAutomation({
     windowSessions,
     availableAgents: () => detection.realAgents,

@@ -12,7 +12,7 @@ import { createDefaultFollower } from "@/lib/model/default-follower";
 import { mcpRestartTargets } from "@/lib/session/lifecycle/session-restart";
 import { effective } from "@/lib/settings/prefs.svelte";
 import { settings } from "@/lib/settings/settings.svelte";
-import type { WindowSessions } from "@/lib/shell/windowSessions.svelte";
+import type { WindowSessions } from "@/lib/shell/sessions/windowSessions.svelte";
 import { backgroundAgentCount } from "@/lib/stores/agent/agentActivity.svelte";
 import { createApiErrorRetry } from "@/lib/stores/agent/apiErrorRetry.svelte";
 import { refreshClaudeCompaction } from "@/lib/stores/agent/claudeCompaction.svelte";
@@ -30,7 +30,7 @@ import { createUsageResume } from "@/lib/stores/usage/usageResume.svelte";
 import { SessionStatus } from "@/lib/types/agent";
 import type { Agent, AgentSession } from "@/lib/types/agent";
 import { HeadroomResource } from "@/lib/types/system-load";
-import { isPacingOn } from "@/lib/usage/pacing/engine/pacing-policy";
+import { isPacingOn } from "@/lib/usage/pacing/engine/steps/pacing-policy";
 
 export function createSessionAutomation({
   windowSessions,

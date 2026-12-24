@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Command, sendMessage } from "@/lib/ipc/messaging";
 import type * as messagingModule from "@/lib/ipc/messaging";
 import { forgetSession, rekeySession } from "@/lib/session/lifecycle/session-scope";
-import { createWindowSessions } from "@/lib/shell/windowSessions.svelte";
+import { createWindowSessions } from "@/lib/shell/sessions/windowSessions.svelte";
 import type { Agent } from "@/lib/types/agent";
 
 const PROJECT = "C:\\work\\one";
@@ -26,7 +26,7 @@ vi.mock("@/lib/session/lifecycle/session-scope", () => ({
   forgetSession: vi.fn(),
   rekeySession: vi.fn()
 }));
-vi.mock("@/lib/shell/session-launch", () => ({
+vi.mock("@/lib/shell/sessions/session-launch", () => ({
   newSession: ({
     options,
     project
@@ -44,7 +44,7 @@ vi.mock("@/lib/shell/session-launch", () => ({
   })
 }));
 const seedNaming = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/shell/windowSessionNaming.svelte", () => ({
+vi.mock("@/lib/shell/sessions/windowSessionNaming.svelte", () => ({
   createSessionNaming: () => ({
     namesWithAi: () => false,
     seedNaming

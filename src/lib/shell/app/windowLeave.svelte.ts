@@ -1,8 +1,8 @@
 import { onMount } from "svelte";
 
 import { onWindowCloseRequested } from "@/lib/ipc/platform";
+import type { WindowSessions } from "@/lib/shell/sessions/windowSessions.svelte";
 import { clearDiscordPresence } from "@/lib/shell/window/discord-presence";
-import type { WindowSessions } from "@/lib/shell/windowSessions.svelte";
 import { stopAllRunners } from "@/lib/stores/tasks/runners.svelte";
 
 /** Deliberate leaves of the window's workspace: switching project, going back

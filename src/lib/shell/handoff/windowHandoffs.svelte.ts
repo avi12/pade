@@ -20,7 +20,7 @@ import {
   parseHandoffs
 } from "@/lib/shell/handoff/window-handoff";
 import type { SessionsHandoff, WindowHandoff } from "@/lib/shell/handoff/window-handoff";
-import type { WindowSessions } from "@/lib/shell/windowSessions.svelte";
+import type { WindowSessions } from "@/lib/shell/sessions/windowSessions.svelte";
 import { showToast } from "@/lib/stores/ui/toast.svelte";
 import type { AgentSession } from "@/lib/types/agent";
 import { WindowMode } from "@/lib/types/window";

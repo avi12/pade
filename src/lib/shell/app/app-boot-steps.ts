@@ -9,8 +9,8 @@ import type { LiveChatSync } from "@/lib/shell/app/liveChatSync.svelte";
 import type { ProjectFlow } from "@/lib/shell/app/projectFlow.svelte";
 import { Phase } from "@/lib/shell/app/screenPhase.svelte";
 import type { ScreenPhase } from "@/lib/shell/app/screenPhase.svelte";
+import type { WindowSessions } from "@/lib/shell/sessions/windowSessions.svelte";
 import { WindowRoute, windowRouteFor } from "@/lib/shell/window/window-route";
-import type { WindowSessions } from "@/lib/shell/windowSessions.svelte";
 import { initNewProjectDetection } from "@/lib/stores/workspace/active-project/new-project-detection";
 import { StartMode } from "@/lib/types/settings";
 

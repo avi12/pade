@@ -5,7 +5,7 @@
 // workspace stays with the shell (`onEmptied`).
 
 import type { PaneLayout } from "@/lib/session/panes/pane-layout";
-import type { LaunchOptions } from "@/lib/shell/session-launch";
+import type { LaunchOptions } from "@/lib/shell/sessions/session-launch";
 import {
   adoptSessions,
   closeAllGracefully,
@@ -15,15 +15,15 @@ import {
   removeHandedOff,
   restartSessions,
   sessionExited
-} from "@/lib/shell/window-session-lifecycle";
-import type { WindowSessionsHost } from "@/lib/shell/window-session-lifecycle";
-import { layoutAccessors, WindowLayout } from "@/lib/shell/windowLayout.svelte";
-import { createSessionNaming } from "@/lib/shell/windowSessionNaming.svelte";
+} from "@/lib/shell/sessions/session-lifecycle";
+import type { WindowSessionsHost } from "@/lib/shell/sessions/session-lifecycle";
+import { sessionStateAccessors, SessionState } from "@/lib/shell/sessions/sessionState.svelte";
+import { createSessionNaming } from "@/lib/shell/sessions/windowSessionNaming.svelte";
 import { createAgentRetheme } from "@/lib/stores/agent/agentRetheme.svelte";
 import type { AgentSession } from "@/lib/types/agent";
 
 export function createWindowSessions(host: WindowSessionsHost) {
-  const layout = new WindowLayout();
+  const layout = new SessionState();
   const { namesWithAi, seedNaming } = createSessionNaming({ sessions: () => layout.sessions });
   const context = {
     layout,
@@ -49,7 +49,7 @@ export function createWindowSessions(host: WindowSessionsHost) {
   $effect(() => agentRetheme.recordSpawnSchemes());
   $effect(() => agentRetheme.followSchemeChange());
 
-  return Object.assign(layoutAccessors(layout), {
+  return Object.assign(sessionStateAccessors(layout), {
     /** Point the window at `project` while no session of it is in front yet -
      *  entering it, or going back to the picker (empty). */
     enter(project: string) {
@@ -79,7 +79,7 @@ export function createWindowSessions(host: WindowSessionsHost) {
       }),
     closeAllGracefully: () => closeAllGracefully(layout),
     restart,
-    applyResumeArgs: (resume: Parameters<WindowLayout["applyResumeArgs"]>[0]) => layout.applyResumeArgs(resume),
+    applyResumeArgs: (resume: Parameters<SessionState["applyResumeArgs"]>[0]) => layout.applyResumeArgs(resume),
     isOpen: (id: string) => layout.isOpen(id),
     /** Re-attach the sessions a reload orphaned, stamped as launched-now so one
      *  that dies right after reads as a failed start (no respawn loop). */

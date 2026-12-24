@@ -1,14 +1,14 @@
 // The steps of a session's life in a window - launch, close, self-exit, in-place
 // restart, graceful leave, adoption and hand-off - each acting on the one
-// `WindowLayout` and reporting to the shell through its host.
+// `SessionState` and reporting to the shell through its host.
 
 import { Command, sendMessage } from "@/lib/ipc/messaging";
 import { didFailToStart } from "@/lib/session/lifecycle/session-exit";
 import { rekeyLayout } from "@/lib/session/lifecycle/session-restart";
 import { rekeySession } from "@/lib/session/lifecycle/session-scope";
-import { newSession } from "@/lib/shell/session-launch";
-import type { LaunchOptions } from "@/lib/shell/session-launch";
-import type { WindowLayout } from "@/lib/shell/windowLayout.svelte";
+import { newSession } from "@/lib/shell/sessions/session-launch";
+import type { LaunchOptions } from "@/lib/shell/sessions/session-launch";
+import type { SessionState } from "@/lib/shell/sessions/sessionState.svelte";
 import { setPendingPrompt } from "@/lib/stores/session/pendingPrompts.svelte";
 import { setNaming } from "@/lib/stores/session/sessionNaming.svelte";
 import { isSessionIdle, whenSessionIdle } from "@/lib/stores/session/sessions.svelte";
@@ -34,7 +34,7 @@ export interface WindowSessionsHost {
 }
 
 export interface LifecycleContext {
-  layout: WindowLayout;
+  layout: SessionState;
   host: WindowSessionsHost;
   namesWithAi: (project: string) => boolean;
   seedNaming: (session: AgentSession) => void;
@@ -91,7 +91,7 @@ export function launchSession({ context, options }: { context: LifecycleContext;
 
 // Kill these sessions' PTYs and detach them, claiming each exit event as a
 // hand-close so the exit handler never respawns or re-routes over it.
-export async function closeSessions({ layout, ids }: { layout: WindowLayout; ids: readonly string[] }) {
+export async function closeSessions({ layout, ids }: { layout: SessionState; ids: readonly string[] }) {
   for (const id of ids) {
     layout.closingByHand.add(id);
   }
@@ -113,7 +113,7 @@ export async function closeSessions({ layout, ids }: { layout: WindowLayout; ids
 // stay alive and the next boot re-attaches them (session-restore). Each PTY
 // is then killed, reaping its child so the old workspace's cwd lock is
 // released.
-export async function closeAllGracefully(layout: WindowLayout) {
+export async function closeAllGracefully(layout: SessionState) {
   const hasBusySession = layout.sessions.some(session => !isSessionIdle(session.id));
   if (hasBusySession) {
     showToast("Waiting for the agent to finish before leaving…");
@@ -164,7 +164,7 @@ export async function closeSession({ context, session }: { context: LifecycleCon
 }
 
 // A self-exit right after launch is a failed start, never respawned into a loop.
-function isFailedStart({ layout, id }: { layout: WindowLayout; id: string }) {
+function isFailedStart({ layout, id }: { layout: SessionState; id: string }) {
   return didFailToStart({
     launchedAt: layout.sessionLaunchedAt.get(id) ?? 0,
     now: Date.now()

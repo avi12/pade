@@ -11,7 +11,7 @@ import { SvelteMap } from "svelte/reactivity";
 import { deliverIdeBridgeSubmit } from "@/lib/ide/ide-bridge-delivery";
 import { loadOpenedFolders, rememberOpenedFolder } from "@/lib/ide/opened-folders";
 import { Command, EventType, onMessage, sendMessage } from "@/lib/ipc/messaging";
-import type { WindowSessions } from "@/lib/shell/windowSessions.svelte";
+import type { WindowSessions } from "@/lib/shell/sessions/windowSessions.svelte";
 import { isCodingAgentSession } from "@/lib/types/agent";
 import type { AgentSession } from "@/lib/types/agent";
 import type { IdeBridgeDelivery } from "@/lib/types/editor";

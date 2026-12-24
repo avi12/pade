@@ -1,7 +1,7 @@
 // The one owner of a window's session state: which sessions exist, which are
 // shown side by side, which is active, and the bookkeeping kept per session
 // (launch time, hand-close claims, collapsing split panes). The lifecycle steps
-// in `window-session-lifecycle` and the `windowSessions` facade only read and
+// in `session-lifecycle` and the `windowSessions` facade only read and
 // write it through here.
 
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
@@ -12,7 +12,7 @@ import { layoutWithoutSession, layoutWithoutSessions, wrappedIndex } from "@/lib
 import type { PaneLayout } from "@/lib/session/panes/pane-layout";
 import type { AgentSession } from "@/lib/types/agent";
 
-export class WindowLayout {
+export class SessionState {
   sessions = $state<AgentSession[]>([]);
   // Which sessions are shown side by side in the terminal area. One id = the
   // classic single pane; more = a split view. Always a subset of `sessions`.
@@ -186,7 +186,7 @@ export class WindowLayout {
 
 /** The state half of the public `windowSessions` object, read and written
  *  straight through to the layout. */
-export function layoutAccessors(layout: WindowLayout) {
+export function sessionStateAccessors(layout: SessionState) {
   return {
     get sessions() {
       return layout.sessions;

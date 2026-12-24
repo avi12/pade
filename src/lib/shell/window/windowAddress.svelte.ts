@@ -9,8 +9,8 @@ import { Command, sendMessage } from "@/lib/ipc/messaging";
 import { setWindowTitle } from "@/lib/ipc/platform";
 import { saveSessionSnapshot } from "@/lib/session/lifecycle/session-restore";
 import { settings } from "@/lib/settings/settings.svelte";
+import type { WindowSessions } from "@/lib/shell/sessions/windowSessions.svelte";
 import { windowQueryFor } from "@/lib/shell/window/window-route";
-import type { WindowSessions } from "@/lib/shell/windowSessions.svelte";
 import { displayName } from "@/lib/util/paths";
 
 export function syncWindowAddress({

@@ -5,9 +5,9 @@ import type { ScreenPhase } from "@/lib/shell/app/screenPhase.svelte";
 import { HandoffKind } from "@/lib/shell/handoff/window-handoff";
 import type { createWindowHandoffs } from "@/lib/shell/handoff/windowHandoffs.svelte";
 import type WorkspaceScreen from "@/lib/shell/screen/WorkspaceScreen.svelte";
+import type { WindowSessions } from "@/lib/shell/sessions/windowSessions.svelte";
 import { runChatClick } from "@/lib/shell/sidebar/chats/chat-click";
 import type { ChatClickHost, ChatPick, ConversationPick } from "@/lib/shell/sidebar/chats/chat-click";
-import type { WindowSessions } from "@/lib/shell/windowSessions.svelte";
 import type { AgentSession } from "@/lib/types/agent";
 
 /** The left rail's actions on chats: switch, start, resume, stop and delete. */

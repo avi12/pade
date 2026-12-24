@@ -12,10 +12,10 @@
   import ShellChrome from "@/lib/shell/screen/ShellChrome.svelte";
   import ShellToast from "@/lib/shell/screen/ShellToast.svelte";
   import TerminalPanes from "@/lib/shell/screen/TerminalPanes.svelte";
-  import type { createSessionAutomation } from "@/lib/shell/sessionAutomation.svelte";
+  import type { createSessionAutomation } from "@/lib/shell/sessions/sessionAutomation.svelte";
+  import type { WindowSessions } from "@/lib/shell/sessions/windowSessions.svelte";
   import type { Side } from "@/lib/shell/side-panels";
   import ProjectSidebar from "@/lib/shell/sidebar/ProjectSidebar.svelte";
-  import type { WindowSessions } from "@/lib/shell/windowSessions.svelte";
   import { activeMemberIn } from "@/lib/stores/workspace/active-project/workspaceMembers.svelte";
   import SendSelectionButton from "@/lib/terminal/input/SendSelectionButton.svelte";
   import type { Agent, AgentSession } from "@/lib/types/agent";

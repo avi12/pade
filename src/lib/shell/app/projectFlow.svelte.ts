@@ -9,7 +9,7 @@ import type { AgentDetection } from "@/lib/shell/app/agentDetection.svelte";
 import type { LiveChatSync } from "@/lib/shell/app/liveChatSync.svelte";
 import type { ScreenPhase } from "@/lib/shell/app/screenPhase.svelte";
 import type { WindowLeave } from "@/lib/shell/app/windowLeave.svelte";
-import type { WindowSessions } from "@/lib/shell/windowSessions.svelte";
+import type { WindowSessions } from "@/lib/shell/sessions/windowSessions.svelte";
 import { setSessionLabel } from "@/lib/stores/session/sessionLabels.svelte";
 import { armNewProjectDetection } from "@/lib/stores/workspace/active-project/new-project-detection";
 import type { OpenTarget } from "@/lib/types/window";
