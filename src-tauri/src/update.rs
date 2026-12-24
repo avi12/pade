@@ -28,9 +28,6 @@ const FEED_URL: &str = "https://raw.githubusercontent.com/avi12/pade/main/docs/u
 /// Points the check at a stand-in manifest, for trying the notice without a release.
 const FEED_URL_VARIABLE: &str = "PADE_UPDATE_FEED";
 
-/// The frontend-owned preference that turns the check off (opt-out).
-const AUTO_UPDATE_PREFERENCE: &str = "autoUpdate";
-
 /// Announced once a newer release is found.
 const AVAILABLE_EVENT: &str = "update://available";
 
@@ -139,12 +136,7 @@ fn is_published_executable() -> bool {
 }
 
 fn is_wanted() -> bool {
-    let is_turned_off = crate::workspace::load()
-        .prefs
-        .passthrough
-        .get(AUTO_UPDATE_PREFERENCE)
-        == Some(&serde_json::Value::Bool(false));
-    !is_turned_off
+    crate::workspace::load().prefs.auto_update != Some(false)
 }
 
 fn feed_url() -> String {

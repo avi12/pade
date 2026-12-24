@@ -43,11 +43,7 @@ pub(crate) fn configure() {
     // interaction stalls on the commits. `--disable-gpu` renders on the CPU
     // instead, decoupling PADE from the GPU queue entirely - slower frames in
     // absolute terms, but immune to GPU contention.
-    let is_software_render_preferred = crate::workspace::load()
-        .prefs
-        .passthrough
-        .get("softwareRender")
-        == Some(&serde_json::Value::Bool(true));
+    let is_software_render_preferred = crate::workspace::load().prefs.software_render == Some(true);
     let should_render_in_software =
         is_software_render_preferred || is_switch_on("PADE_SOFTWARE_RENDER");
     if should_render_in_software {

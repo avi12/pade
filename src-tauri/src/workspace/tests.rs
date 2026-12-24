@@ -545,3 +545,16 @@ fn repository_serializes_concurrent_updates_without_losing_fields() {
     assert_eq!(settings.pinned_projects, ["project"]);
     std::fs::remove_file(path).expect("clean settings fixture");
 }
+
+#[test]
+fn rust_read_preferences_round_trip_without_adding_absent_keys() {
+    let raw = serde_json::json!({ "softwareRender": true, "themeMode": "dark" });
+    let prefs: Prefs = serde_json::from_value(raw.clone()).expect("parse prefs");
+
+    assert_eq!(prefs.software_render, Some(true));
+    assert_eq!(prefs.auto_update, None);
+    let saved = serde_json::to_value(&prefs).expect("serialize prefs");
+    assert_eq!(saved["softwareRender"], raw["softwareRender"]);
+    assert_eq!(saved["themeMode"], raw["themeMode"]);
+    assert!(saved.get("autoUpdate").is_none());
+}

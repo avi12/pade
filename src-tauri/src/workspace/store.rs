@@ -126,6 +126,13 @@ pub(crate) struct Prefs {
     /// together pass this many megabytes; absent sets no total.
     #[serde(default)]
     pub chat_storage_limit_megabytes: Option<u32>,
+    /// Render the webview on the CPU (`--disable-gpu`), read once at launch so
+    /// the UI stays responsive while another process saturates the GPU.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub software_render: Option<bool>,
+    /// Whether PADE checks for updates: absent means yes, only `false` opts out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_update: Option<bool>,
     /// Frontend-owned preferences Rust never acts on, kept verbatim so they
     /// survive a load/save round-trip. `flatten` captures every key not named
     /// above; the TS zod schema is their single source of truth.
