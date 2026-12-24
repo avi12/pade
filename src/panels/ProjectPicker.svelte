@@ -3,6 +3,7 @@
   import { updatePrefs } from "@/lib/settings/prefs.svelte";
   import { addRoot as requestAddRoot, sendSettingsMessage } from "@/lib/settings/settings-requests";
   import { settings } from "@/lib/settings/settings.svelte";
+  import { showToast } from "@/lib/stores/ui/toast.svelte";
   import type { Agent } from "@/lib/types/agent";
   import type { Settings } from "@/lib/types/settings";
   import type { OpenTarget } from "@/lib/types/window";
@@ -139,9 +140,18 @@
   // The page shouldn't go stale while it's open: a workspace deleted in Explorer
   // or from a terminal has to leave the list too. Re-armed whenever the watched
   // list changes; the backend replaces the previous set. Nothing downstream
-  // waits on it, so it's a genuine fire-and-forget.
+  // waits on it, so a failure only costs liveness: the list still refreshes on
+  // its own actions, and the toast says the watch is off.
+  async function watchFolders(dirs: string[]) {
+    try {
+      await sendMessage(Command.WATCH_DIRS, { dirs });
+    } catch (error) {
+      showToast(`Folder watch unavailable - ${String(error)}`);
+    }
+  }
+
   $effect(() => {
-    sendMessage(Command.WATCH_DIRS, { dirs: watchedDirectories(settings) });
+    watchFolders(watchedDirectories(settings));
   });
 
   // The filesystem answers in bursts (one delete lands as several events), so the
@@ -175,7 +185,7 @@
     unlistenWindows?.();
     // Let the folders go: nothing should hold a handle on them once the picker is
     // no longer on screen.
-    sendMessage(Command.WATCH_DIRS, { dirs: [] });
+    watchFolders([]);
   });
 </script>
 

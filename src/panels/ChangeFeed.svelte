@@ -93,9 +93,9 @@
         now = Date.now();
       }
     }, AGE_LABEL_REFRESH_MS);
-    unlistenGitState = await onMessage(EventType.GIT_STATE, ({ data: { root } }) => {
+    unlistenGitState = await onMessage(EventType.GIT_STATE, async ({ data: { root } }) => {
       if (root === project) {
-        loadRemote(project);
+        await loadRemote(project);
       }
     });
   });
