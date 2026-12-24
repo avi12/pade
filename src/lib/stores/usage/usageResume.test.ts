@@ -4,11 +4,11 @@ import {
   assessLimit,
   isUsageLimitStop,
   LimitVerdict,
-  LimitWindow,
   nextOccurrence,
   parseLimitHit,
   parseResetClock
 } from "@/lib/stores/usage/usageResume.svelte";
+import { PacedWindowKind } from "@/lib/types/pacing";
 import { CreditsState, UsageWindowKind } from "@/lib/types/usage";
 import type { AccountUsage } from "@/lib/types/usage";
 
@@ -26,7 +26,7 @@ describe("parseLimitHit", () => {
       text: "5-hour limit reached ∙ resets 3pm",
       now: NOW
     });
-    expect(hit?.window).toBe(LimitWindow.SESSION);
+    expect(hit?.window).toBe(PacedWindowKind.enum.session);
     expect(hit?.resetAt).toBe(new Date(2026, 6, 17, 15, 0, 0, 0).getTime());
   });
 
@@ -35,7 +35,7 @@ describe("parseLimitHit", () => {
       text: "⎿  You've hit your session limit · resets 5:30pm (Asia/Jerusalem)",
       now: NOW
     });
-    expect(hit?.window).toBe(LimitWindow.SESSION);
+    expect(hit?.window).toBe(PacedWindowKind.enum.session);
     expect(hit?.resetAt).toBe(new Date(2026, 6, 17, 17, 30, 0, 0).getTime());
   });
 
@@ -45,7 +45,7 @@ describe("parseLimitHit", () => {
       text,
       now: NOW
     });
-    expect(hit?.window).toBe(LimitWindow.SESSION);
+    expect(hit?.window).toBe(PacedWindowKind.enum.session);
     expect(hit?.resetAt).toBe(new Date(2026, 6, 17, 17, 30, 0, 0).getTime());
   });
 
@@ -55,7 +55,7 @@ describe("parseLimitHit", () => {
         text: "⚠ Usage limit reached · continuing automatically at 5:30pm · esc to cancel",
         now: NOW
       })?.window
-    ).toBe(LimitWindow.SESSION);
+    ).toBe(PacedWindowKind.enum.session);
     expect(
       parseLimitHit({
         text: "Agent terminated early due to an API error (error type rate_limit, HTTP 429)",
@@ -70,14 +70,14 @@ describe("parseLimitHit", () => {
         text: "You've hit your weekly limit · resets Sep 19",
         now: NOW
       })?.window
-    ).toBe(LimitWindow.WEEKLY);
+    ).toBe(PacedWindowKind.enum.weekly);
     // A frame mentioning the weekly limit elsewhere is still a session stop.
     expect(
       parseLimitHit({
         text: "You've hit your session limit · /low-priority uses your weekly limit",
         now: NOW
       })?.window
-    ).toBe(LimitWindow.SESSION);
+    ).toBe(PacedWindowKind.enum.session);
   });
 
   it("matches a spend-capped stop as the session window it names", () => {
@@ -85,7 +85,7 @@ describe("parseLimitHit", () => {
       text: "You've hit your monthly spend limit · raise it at claude.ai/settings/usage · your session limit resets 5:30pm (Asia/Jerusalem)",
       now: NOW
     });
-    expect(hit?.window).toBe(LimitWindow.SESSION);
+    expect(hit?.window).toBe(PacedWindowKind.enum.session);
     expect(hit?.resetAt).toBe(new Date(2026, 6, 17, 17, 30, 0, 0).getTime());
   });
 
@@ -101,7 +101,7 @@ describe("parseLimitHit", () => {
       text: "Claude usage limit reached. Your limit will reset at 3pm.",
       now: NOW
     });
-    expect(hit?.window).toBe(LimitWindow.SESSION);
+    expect(hit?.window).toBe(PacedWindowKind.enum.session);
   });
 
   it("reads a weekly stop as the weekly window", () => {
@@ -109,7 +109,7 @@ describe("parseLimitHit", () => {
       text: "weekly limit reached ∙ resets Oct 14",
       now: NOW
     });
-    expect(hit?.window).toBe(LimitWindow.WEEKLY);
+    expect(hit?.window).toBe(PacedWindowKind.enum.weekly);
     expect(hit?.resetAt).toBeNull(); // a date, not a clock - API supplies it
   });
 
@@ -159,7 +159,7 @@ describe("assessLimit", () => {
   }
 
   const waiting = {
-    window: LimitWindow.SESSION,
+    window: PacedWindowKind.enum.session,
     resetAt,
     isConfirmed: true
   };

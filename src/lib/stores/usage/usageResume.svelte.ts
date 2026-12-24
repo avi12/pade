@@ -25,15 +25,9 @@ import { PROMPT_SUBMIT } from "@/lib/terminal/input/terminal-input";
 import { stripAnsi } from "@/lib/terminal/output/ansi";
 import { SessionStatus } from "@/lib/types/agent";
 import type { AgentSession } from "@/lib/types/agent";
+import { PacedWindowKind } from "@/lib/types/pacing";
 import { CreditsState } from "@/lib/types/usage";
 import type { AccountUsage } from "@/lib/types/usage";
-
-/** The usage windows an agent CLI can exhaust - which one names the reset time. */
-export const LimitWindow = {
-  SESSION: "session",
-  WEEKLY: "weekly"
-} as const;
-type LimitWindow = (typeof LimitWindow)[keyof typeof LimitWindow];
 
 /** What the account says about a session stopped on a usage limit. */
 export const LimitVerdict = {
@@ -90,7 +84,7 @@ const LAST_MINUTE = 59;
 const AFTERNOON_MERIDIEM = "pm";
 
 interface LimitHit extends RecoveryHit {
-  window: LimitWindow;
+  window: PacedWindowKind;
   /** The best-known reset instant: the account's to-the-second stamp once read,
    *  else the clock the CLI message printed, else null. */
   resetAt: number | null;
@@ -166,9 +160,9 @@ export function parseLimitHit({ text, now }: { text: string; now: number }) {
   }
 
   const windowName = stop.groups?.reachedWindow ?? stop.groups?.hitWindow ?? "";
-  const isWeekly = windowName.toLowerCase() === LimitWindow.WEEKLY;
+  const isWeekly = windowName.toLowerCase() === PacedWindowKind.enum.weekly;
   return {
-    window: isWeekly ? LimitWindow.WEEKLY : LimitWindow.SESSION,
+    window: isWeekly ? PacedWindowKind.enum.weekly : PacedWindowKind.enum.session,
     resetAt: parseResetClock({
       text: plain,
       now
