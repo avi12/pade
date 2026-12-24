@@ -5,6 +5,8 @@ import type { Register } from "claude-code";
 
 const BUDDY_PLUGIN = "cc-plugin-buddy";
 const UNWRITTEN = Symbol("unwritten");
+/** The pet's prop that holds its speech while the bubble is up. */
+const SPEECH_PROP = "line";
 
 let written: string | null | typeof UNWRITTEN = UNWRITTEN;
 
@@ -64,21 +66,141 @@ function lineIn(tree: unknown) {
   return null;
 }
 
+/** A drawn element's props with the pet's speech taken out, or the same props
+ *  when they carry none. */
+function silenced(props: unknown) {
+  if (speechOf(props) === null) {
+    return props;
+  }
+
+  const isObject = typeof props === "object" && props !== null && "props" in props;
+  if (!isObject) {
+    return props;
+  }
+
+  const { props: sent } = props;
+  const isSent = typeof sent === "object" && sent !== null;
+  if (!isSent) {
+    return props;
+  }
+
+  return {
+    ...props,
+    props: Object.fromEntries(Object.entries(sent).filter(([key]) => key !== SPEECH_PROP))
+  };
+}
+
+/** An element that holds others. */
+interface Parent {
+  readonly children: unknown;
+}
+
+/** One step down from a parent: the child at `index` of its children, or its
+ *  only child while `index` is null. */
+interface Step {
+  readonly parent: Parent;
+  readonly index: number | null;
+}
+
+/** Each child of a parent, with the step that reaches it. */
+function stepsInto(parent: Parent) {
+  const { children } = parent;
+  if (Array.isArray(children)) {
+    return children.map((node, index) => ({
+      node,
+      trail: [
+        {
+          parent,
+          index
+        }
+      ]
+    }));
+  }
+
+  return [
+    {
+      node: children,
+      trail: [
+        {
+          parent,
+          index: null
+        }
+      ]
+    }
+  ];
+}
+
+/** The tree with the pet left silent: PADE draws its speech above it, so
+ *  Claude no longer paints the bubble over the chat. Only the path down to the
+ *  pet's element is copied; the rest is the tree as drawn. */
+function withoutSpeech(tree: unknown) {
+  const root: Parent = {
+    children: tree
+  };
+  const pending: {
+    node: unknown;
+    trail: readonly Step[];
+  }[] = [];
+  pending.push(...stepsInto(root));
+  while (pending.length > 0) {
+    const visit = pending.pop();
+    const node = visit?.node;
+    const isObject = typeof node === "object" && node !== null;
+    if (visit === undefined || !isObject) {
+      continue;
+    }
+
+    const isPet = "props" in node && speechOf(node.props) !== null;
+    if (isPet) {
+      let rebuilt: unknown = {
+        ...node,
+        props: silenced(node.props)
+      };
+      for (const { parent, index } of visit.trail.toReversed()) {
+        const { children } = parent;
+        const isListed = index !== null && Array.isArray(children);
+        const replaced = isListed ? children.with(index, rebuilt) : rebuilt;
+        const isRoot = parent === root;
+        rebuilt = isRoot
+          ? replaced
+          : {
+              ...parent,
+              children: replaced
+            };
+      }
+
+      return rebuilt;
+    }
+
+    if ("children" in node) {
+      pending.push(
+        ...stepsInto(node).map(next => ({
+          node: next.node,
+          trail: [...visit.trail, ...next.trail]
+        }))
+      );
+    }
+  }
+
+  return tree;
+}
+
 export function register(on: Parameters<Register>[0]) {
   on("ui.render", { component: "BesidePrompt" }, async ($, event, next) => {
     const tree = await next(event);
     const line = lineIn(tree);
-    if (line === written) {
+    const directory = await $.env.get("PADE_BUDDY_SPEECH");
+    const conversation = await $.env.get("PADE_CONVERSATION_ID");
+    const isWatched = Boolean(directory && conversation);
+    if (!isWatched) {
       return tree;
     }
 
-    const directory = await $.env.get("PADE_BUDDY_SPEECH");
-    const conversation = await $.env.get("PADE_CONVERSATION_ID");
-    if (directory && conversation) {
+    if (line !== written) {
       written = line;
       await $.fs.write(`${directory}/${conversation}.json`, JSON.stringify({ line }));
     }
 
-    return tree;
+    return line === null ? tree : withoutSpeech(tree);
   });
 }

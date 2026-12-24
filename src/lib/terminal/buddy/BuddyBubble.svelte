@@ -1,14 +1,13 @@
 <!--
-  Draws the `/buddy` pet's speech bubble whole, over Claude's own, which the
-  transcript can paint over or break. The words come as data from PADE's plugin
-  in that Claude session (`agents/buddy.rs`), never off the screen: the bubble
-  shows while the pet speaks and goes when it stops. A pure overlay: the
-  terminal's buffer, selection and clicks are untouched.
+  Draws the `/buddy` pet's speech bubble above the pet. PADE's plugin in that
+  Claude session (`agents/buddy.rs`) hands over the words as data and keeps
+  Claude from painting its own bubble over the chat, so the transcript under
+  this one stays whole: it fades while the pointer is over it. The bubble shows
+  while the pet speaks and goes when it stops. A pure overlay: the terminal's
+  buffer, selection and clicks are untouched.
 -->
 <script lang="ts">
   import { Command, EventType, onMessage, sendMessage } from "@/lib/ipc/messaging";
-  import { locateBubble } from "@/lib/terminal/buddy/buddy-placement";
-  import type { BubbleBox } from "@/lib/terminal/buddy/buddy-placement";
   import type { Terminal } from "@xterm/xterm";
 
   const {
@@ -34,8 +33,9 @@
   const PET_ROWS = 5;
 
   let line = $state<string | null>(null);
-  /** Where Claude's bubble was last seen, null until it has been. */
-  let seen = $state.raw<BubbleBox | null>(null);
+  let elBubble = $state<HTMLDivElement>();
+  /** The pointer is over the bubble: it fades so the chat under it reads. */
+  let isPointerOver = $state(false);
   let rows = $state(0);
   let columns = $state(0);
   let cellWidth = $state(0);
@@ -82,8 +82,7 @@
 
   $effect(() => {
     const attached = terminal;
-    const speech = line;
-    if (!attached || speech === null) {
+    if (!attached || line === null) {
       return;
     }
 
@@ -97,74 +96,57 @@
       fontSize = grid.options.fontSize;
     }
 
-    // Where Claude drew these words now, so PADE's bubble lies exactly over
-    // its own; where none can be read, the last place they were seen.
-    function place(grid: Terminal) {
-      const buffer = grid.buffer.active;
-      const box = locateBubble({
-        grid: {
-          rows: grid.rows,
-          columns: grid.cols,
-          cellAt({ row, column }) {
-            const cell = buffer.getLine(buffer.viewportY + row)?.getCell(column);
-            return {
-              text: cell?.getChars() || " ",
-              isItalic: Boolean(cell?.isItalic())
-            };
-          }
-        },
-        line: speech ?? ""
-      });
-      if (box) {
-        seen = box;
-      }
-    }
-
-    seen = null;
     measure(attached);
-    place(attached);
-    const resized = attached.onResize(() => {
-      measure(attached);
-      seen = null;
-      place(attached);
-    });
-    const parsed = attached.onWriteParsed(() => place(attached));
-    return () => {
-      resized.dispose();
-      parsed.dispose();
-    };
+    const resized = attached.onResize(() => measure(attached));
+    return () => resized.dispose();
   });
 
-  // Claude's own layout, while none of the words has been seen yet: its widest
-  // bubble at the pane's bottom-right, standing on the row above the pet.
-  const box = $derived.by(() => {
-    if (seen) {
-      return seen;
+  // The bubble stays out of the pointer's way (clicks and selection pass
+  // through), so whether the pointer is over it is read off the terminal.
+  $effect(() => {
+    const elTerminal = terminal?.element;
+    if (!elTerminal || line === null) {
+      return;
     }
 
-    const fallback: BubbleBox = {
-      row: rows - PET_ROWS,
-      column: columns - BUBBLE_COLUMNS - TRAILING_COLUMNS,
-      rows: 0,
-      columns: BUBBLE_COLUMNS
+    const controller = new AbortController();
+    elTerminal.addEventListener(
+      "pointermove",
+      ({ clientX, clientY }) => {
+        const area = elBubble?.getBoundingClientRect();
+        const isInside =
+          area !== undefined &&
+            clientX >= area.left &&
+            clientX <= area.right &&
+            clientY >= area.top &&
+            clientY <= area.bottom;
+        isPointerOver = isInside;
+      },
+      { signal: controller.signal }
+    );
+    elTerminal.addEventListener("pointerleave", () => (isPointerOver = false), { signal: controller.signal });
+    return () => {
+      controller.abort();
+      isPointerOver = false;
     };
-    return fallback;
   });
-  const hasRoom = $derived(box.column >= 0 && box.row > 0 && cellHeight > 0);
+
+  const hasRoom = $derived(columns >= BUBBLE_COLUMNS + TRAILING_COLUMNS && rows > PET_ROWS && cellHeight > 0);
 </script>
 
 {#if line !== null && hasRoom}
   <!-- Decorative, as the pet itself: its speech is already in the terminal's own accessibility tree. -->
   <div
-    style:--bubble-left="{box.column * cellWidth}px"
-    style:--bubble-bottom="{(box.row + box.rows) * cellHeight}px"
-    style:--bubble-width="{box.columns * cellWidth}px"
-    style:--bubble-height="{box.rows * cellHeight}px"
+    bind:this={elBubble}
+    style:--bubble-left="{(columns - BUBBLE_COLUMNS - TRAILING_COLUMNS) * cellWidth}px"
+    style:--bubble-bottom="{(rows - PET_ROWS) * cellHeight}px"
+    style:--bubble-width="{BUBBLE_COLUMNS * cellWidth}px"
     style:--cell-height="{cellHeight}px"
     style:--cell-width="{cellWidth}px"
     style:--terminal-font-family={fontFamily}
     style:--terminal-font-size="{fontSize}px"
     class="buddy-bubble"
+    class:is-faded={isPointerOver}
     aria-hidden="true"
     dir="auto"
   >
@@ -174,14 +156,13 @@
 
 <style>
   /* Physical `top`/`left` on purpose: a cell grid has no writing mode. The
-     bubble covers Claude's own and grows upwards should its words wrap longer. */
+     bubble stands on the row above the pet and grows upwards as it wraps. */
   .buddy-bubble {
     position: absolute;
     top: var(--bubble-bottom);
     left: var(--bubble-left);
     z-index: 3; /* over the right-to-left overlay, which draws the rows underneath */
     box-sizing: border-box;
-    min-block-size: var(--bubble-height);
     inline-size: var(--bubble-width);
     padding-block: calc(var(--cell-height) - 2px);
     padding-inline: calc(var(--cell-width) * 2 - 2px);
@@ -196,6 +177,15 @@
     overflow-wrap: anywhere;
     pointer-events: none;
     unicode-bidi: plaintext;
+    transition: opacity 120ms var(--ease);
     translate: 0 -100%;
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
+    }
+
+    &.is-faded {
+      opacity: 0.1;
+    }
   }
 </style>
