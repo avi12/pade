@@ -3,7 +3,7 @@
 // it. One home for the mapping, so the header's totals, a project's count
 // boxes and a chat row's dot can never disagree.
 
-import type { SidebarChat } from "@/lib/session/chats/chat-registry";
+import type { SidebarChat } from "@/lib/session/chats/sidebar-projects";
 import { sessionStatus } from "@/lib/stores/session/sessions.svelte";
 import { pacingPause } from "@/lib/stores/usage/pacingPause.svelte";
 import { SessionStatus } from "@/lib/types/agent";

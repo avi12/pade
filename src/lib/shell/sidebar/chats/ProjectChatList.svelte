@@ -8,7 +8,7 @@
 </script>
 
 <script lang="ts">
-  import type { SidebarChat } from "@/lib/session/chats/chat-registry";
+  import type { SidebarChat } from "@/lib/session/chats/sidebar-projects";
   import { shownChats } from "@/lib/shell/sidebar/chats/chat-activity";
   import ProjectChatRow from "@/lib/shell/sidebar/chats/ProjectChatRow.svelte";
   import { collapseRow, expandRow, flipDuration } from "@/lib/ui/motion";

@@ -6,9 +6,9 @@ import {
   persistedChatsFromSessions,
   registryWithLiveChats,
   registryWithoutChat,
-  saveChatRegistry,
-  sidebarProjects
+  saveChatRegistry
 } from "@/lib/session/chats/chat-registry";
+import { sidebarProjects } from "@/lib/session/chats/sidebar-projects";
 import { SessionStatus } from "@/lib/types/agent";
 import type { AgentSession } from "@/lib/types/agent";
 

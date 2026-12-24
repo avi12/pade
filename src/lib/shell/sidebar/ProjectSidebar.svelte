@@ -2,7 +2,7 @@
   import type { ElsewhereSession } from "@/lib/dashboard/agent-board";
   import { Command, EventType, onMessage, sendMessage } from "@/lib/ipc/messaging";
   import type { StoredChatRegistry } from "@/lib/session/chats/chat-registry";
-  import { sidebarProjects } from "@/lib/session/chats/chat-registry";
+  import { sidebarProjects } from "@/lib/session/chats/sidebar-projects";
   import { sendSettingsMessage } from "@/lib/settings/settings-requests";
   import { settings } from "@/lib/settings/settings.svelte";
   import { PROJECT_SEARCH_ID } from "@/lib/shell/shortcuts/window-shortcut-actions";

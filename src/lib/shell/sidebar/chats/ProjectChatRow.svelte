@@ -3,7 +3,7 @@
   import Icon from "@/lib/Icon.svelte";
   import { runningModelLook } from "@/lib/model/readout/running-model";
   import AgentStatusGlyph from "@/lib/session/AgentStatusGlyph.svelte";
-  import type { SidebarChat } from "@/lib/session/chats/chat-registry";
+  import type { SidebarChat } from "@/lib/session/chats/sidebar-projects";
   import { ChatActivity, chatStatus, liveChatActivity, NEEDS_YOU, PAUSED } from "@/lib/shell/sidebar/chats/chat-activity";
   import ProjectChatMenu, { STOP_SESSION } from "@/lib/shell/sidebar/chats/ProjectChatMenu.svelte";
   import { sessionModel } from "@/lib/stores/agent/context.svelte";

@@ -13,7 +13,7 @@
 
 <script lang="ts">
   import Icon from "@/lib/Icon.svelte";
-  import type { SidebarProject } from "@/lib/session/chats/chat-registry";
+  import type { SidebarProject } from "@/lib/session/chats/sidebar-projects";
   import { activityCounts, liveChatActivity } from "@/lib/shell/sidebar/chats/chat-activity";
   import ProjectChatList from "@/lib/shell/sidebar/chats/ProjectChatList.svelte";
   import { displayName } from "@/lib/util/paths";
