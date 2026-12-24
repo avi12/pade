@@ -1,13 +1,16 @@
 <!--
-  Draws the `/buddy` pet's speech bubble above the pet. PADE's plugin in that
-  Claude session (`agents/buddy.rs`) hands over the words as data and keeps
-  Claude from painting its own bubble over the chat, so the transcript under
-  this one stays whole: it fades while the pointer is over it. The bubble shows
+  Draws the `/buddy` pet's speech bubble on blank cells by the pet
+  (`buddy-room`), so it covers no chat. PADE's plugin in that Claude session
+  (`agents/buddy.rs`) hands over the words as data and keeps Claude from
+  painting its own bubble over the chat. Where no blank spot holds it, it stands
+  above the pet and fades while the pointer is over it. The bubble shows
   while the pet speaks and goes when it stops. A pure overlay: the terminal's
   buffer, selection and clicks are untouched.
 -->
 <script lang="ts">
   import { Command, EventType, onMessage, sendMessage } from "@/lib/ipc/messaging";
+  import { fallbackRoom, findRoom } from "@/lib/terminal/buddy/buddy-room";
+  import type { RoomBox } from "@/lib/terminal/buddy/buddy-room";
   import type { Terminal } from "@xterm/xterm";
 
   const {
@@ -23,19 +26,12 @@
     isEnabled: boolean;
   } = $props();
 
-  // Claude's layout: the pet and its bubble share a region this wide at the
-  // pane's bottom-right, the pet in the rows under the bubble.
-  /** Columns of Claude's widest bubble, frame included. */
-  const BUBBLE_COLUMNS = 39;
-  /** Blank columns between the bubble and the pane's right edge. */
-  const TRAILING_COLUMNS = 2;
-  /** Rows the pet and its name take under the bubble. */
-  const PET_ROWS = 5;
-
   let line = $state<string | null>(null);
   let elBubble = $state<HTMLDivElement>();
   /** The pointer is over the bubble: it fades so the chat under it reads. */
   let isPointerOver = $state(false);
+  /** Blank cells by the pet that hold the bubble, null while none do. */
+  let room = $state.raw<RoomBox | null>(null);
   let rows = $state(0);
   let columns = $state(0);
   let cellWidth = $state(0);
@@ -96,9 +92,41 @@
       fontSize = grid.options.fontSize;
     }
 
+    // The blank cells nearest the pet that hold the words, read again as the
+    // screen changes, so the bubble never covers the chat.
+    function place({ grid, speech }: { grid: Terminal; speech: string }) {
+      const buffer = grid.buffer.active;
+      const cell = buffer.getNullCell();
+      room = findRoom({
+        grid: {
+          rows: grid.rows,
+          columns: grid.cols,
+          isBlank({ row, column }) {
+            const chars = buffer.getLine(buffer.viewportY + row)?.getCell(column, cell)?.getChars() ?? "";
+            return chars.trim() === "";
+          }
+        },
+        line: speech
+      });
+    }
+
+    const placing = {
+      grid: attached,
+      speech: line
+    };
     measure(attached);
-    const resized = attached.onResize(() => measure(attached));
-    return () => resized.dispose();
+    place(placing);
+    const resized = attached.onResize(() => {
+      measure(attached);
+      place(placing);
+    });
+    const parsed = attached.onWriteParsed(() => place(placing));
+    const scrolled = attached.onScroll(() => place(placing));
+    return () => {
+      resized.dispose();
+      parsed.dispose();
+      scrolled.dispose();
+    };
   });
 
   // The bubble stays out of the pointer's way (clicks and selection pass
@@ -131,16 +159,24 @@
     };
   });
 
-  const hasRoom = $derived(columns >= BUBBLE_COLUMNS + TRAILING_COLUMNS && rows > PET_ROWS && cellHeight > 0);
+  // Where no blank spot holds it, it stands above the pet and fades while the
+  // pointer is over it.
+  const box = $derived(
+    room ??
+    fallbackRoom({
+      rows,
+      columns
+    })
+  );
 </script>
 
-{#if line !== null && hasRoom}
+{#if line !== null && box !== null && cellHeight > 0}
   <!-- Decorative, as the pet itself: its speech is already in the terminal's own accessibility tree. -->
   <div
     bind:this={elBubble}
-    style:--bubble-left="{(columns - BUBBLE_COLUMNS - TRAILING_COLUMNS) * cellWidth}px"
-    style:--bubble-bottom="{(rows - PET_ROWS) * cellHeight}px"
-    style:--bubble-width="{BUBBLE_COLUMNS * cellWidth}px"
+    style:--bubble-left="{box.column * cellWidth}px"
+    style:--bubble-bottom="{(box.row + box.rows) * cellHeight}px"
+    style:--bubble-width="{box.columns * cellWidth}px"
     style:--cell-height="{cellHeight}px"
     style:--cell-width="{cellWidth}px"
     style:--terminal-font-family={fontFamily}
@@ -156,7 +192,7 @@
 
 <style>
   /* Physical `top`/`left` on purpose: a cell grid has no writing mode. The
-     bubble stands on the row above the pet and grows upwards as it wraps. */
+     bubble's bottom edge is fixed and it grows upwards as it wraps. */
   .buddy-bubble {
     position: absolute;
     top: var(--bubble-bottom);
