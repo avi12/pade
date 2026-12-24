@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { AGENT_STATE_TEXT, BOARD_SORTS, boardTally, orderedWindows } from "@/lib/dashboard/agent-board";
-  import { rememberedSort, rememberSort } from "@/lib/dashboard/board-sort";
+  import { BOARD_SORTS, orderedWindows } from "@/lib/dashboard/board/board-sort";
+  import { rememberedSort, rememberSort } from "@/lib/dashboard/board/board-sort-memory";
+  import { AGENT_STATE_TEXT, boardTally } from "@/lib/dashboard/board/board-state";
   import { createBoardReader } from "@/lib/dashboard/boardReader.svelte";
   import { setWindowTitle } from "@/lib/ipc/platform";
   import { effective } from "@/lib/settings/prefs.svelte";

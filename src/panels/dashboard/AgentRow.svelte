@@ -1,7 +1,7 @@
 <script lang="ts">
   import { agentIconName } from "@/lib/agent/agent-icon";
-  import { AGENT_STATE_TEXT, agentState } from "@/lib/dashboard/agent-board";
-  import type { BoardAgent } from "@/lib/dashboard/agent-board";
+  import type { BoardAgent } from "@/lib/dashboard/board/board-protocol";
+  import { AGENT_STATE_TEXT, agentState } from "@/lib/dashboard/board/board-state";
   import Icon from "@/lib/Icon.svelte";
   import { formatAge, formatTimestamp } from "@/lib/util/format";
   import SummaryText from "@/panels/dashboard/SummaryText.svelte";

@@ -1,4 +1,4 @@
-// A project window's side of the agents dashboard (lib/dashboard/agent-board):
+// A project window's side of the agents dashboard (lib/dashboard/board/board-protocol):
 // publish a snapshot of this window's agents whenever any of it changes, answer
 // a dashboard that just opened or a window asking for a roll call (its left
 // rail shows every window's sessions), bring a session's tab forward when the
@@ -9,14 +9,15 @@
 import { onDestroy, onMount } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 
-import { BOARD_CHANNEL, BoardMessageKind, changedFiles, parseBoardMessage } from "@/lib/dashboard/agent-board";
-import type { BoardMessage } from "@/lib/dashboard/agent-board";
+import { BOARD_CHANNEL, BoardMessageKind, parseBoardMessage } from "@/lib/dashboard/board/board-protocol";
+import type { BoardMessage } from "@/lib/dashboard/board/board-protocol";
+import { changedFiles } from "@/lib/dashboard/board/board-state";
 import { createSummaryQueue } from "@/lib/dashboard/summary-queue";
 import type { SessionSummary } from "@/lib/dashboard/summary-queue";
 import { Command, sendMessage } from "@/lib/ipc/messaging";
 import { windowLabel } from "@/lib/ipc/platform";
 import { modelLabel } from "@/lib/model/model-label";
-import type { WindowSessions } from "@/lib/shell/windowSessions.svelte";
+import type { WindowSessions } from "@/lib/shell/sessions/windowSessions.svelte";
 import { sessionModel } from "@/lib/stores/agent/context.svelte";
 import { awaitingChoice } from "@/lib/stores/session/sessionAttention.svelte";
 import { sessionLabel } from "@/lib/stores/session/sessionLabels.svelte";

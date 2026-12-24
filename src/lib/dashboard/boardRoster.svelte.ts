@@ -4,7 +4,7 @@
 // and asks the windows to publish with a roll call, which - unlike the
 // dashboard's announcement - costs them no summaries.
 
-import { BoardMessageKind, elsewhereSessions } from "@/lib/dashboard/agent-board";
+import { BoardMessageKind, elsewhereSessions } from "@/lib/dashboard/board/board-protocol";
 import { createBoardWindows } from "@/lib/dashboard/boardWindows.svelte";
 import { windowLabel } from "@/lib/ipc/platform";
 

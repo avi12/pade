@@ -3,7 +3,7 @@
 // stored chats of the persisted registry (`chat-registry`) and the recorded
 // conversations no chat holds yet - in the order the sidebar lists them.
 
-import type { ElsewhereSession } from "@/lib/dashboard/agent-board";
+import type { ElsewhereSession } from "@/lib/dashboard/board/board-protocol";
 import { chatsForProject, persistedChatsFromSessions } from "@/lib/session/chats/chat-registry";
 import type { PersistedChat, StoredChatRegistry } from "@/lib/session/chats/chat-registry";
 import { isSameProject, sessionsOfProject } from "@/lib/session/chats/session-projects";

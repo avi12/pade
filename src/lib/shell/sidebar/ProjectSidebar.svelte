@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { ElsewhereSession } from "@/lib/dashboard/agent-board";
+  import type { ElsewhereSession } from "@/lib/dashboard/board/board-protocol";
   import { Command, EventType, onMessage, sendMessage } from "@/lib/ipc/messaging";
   import type { StoredChatRegistry } from "@/lib/session/chats/chat-registry";
   import { sidebarProjects } from "@/lib/session/chats/sidebar-projects";

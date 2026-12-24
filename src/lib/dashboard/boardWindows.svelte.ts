@@ -1,4 +1,4 @@
-// The listening side of the agents board (lib/dashboard/agent-board), shared by
+// The listening side of the agents board (lib/dashboard/board/board-protocol), shared by
 // the dashboard window and every project window's left rail: keep each other
 // window's latest snapshot, drop a window once it leaves - by its own goodbye,
 // or by no longer being among the open windows when one closed without saying
@@ -9,13 +9,13 @@ import { onDestroy, onMount } from "svelte";
 
 import {
   BOARD_CHANNEL,
+  BoardMessageKind,
   NO_BOARD_WINDOWS,
   parseBoardMessage,
   windowsAfterMessage,
   windowsStillOpen
-} from "@/lib/dashboard/agent-board";
-import type { BoardMessage, BoardWindow } from "@/lib/dashboard/agent-board";
-import { BoardMessageKind } from "@/lib/dashboard/agent-board";
+} from "@/lib/dashboard/board/board-protocol";
+import type { BoardMessage, BoardWindow } from "@/lib/dashboard/board/board-protocol";
 import { Command, EventType, onMessage, sendMessage } from "@/lib/ipc/messaging";
 import { windowLabel } from "@/lib/ipc/platform";
 

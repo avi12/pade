@@ -2,7 +2,7 @@
 // was left. A view preference of the one dashboard window, not a setting any
 // other surface reads, so it lives with the window rather than in the app prefs.
 
-import { BoardSort } from "@/lib/dashboard/agent-board";
+import { BoardSort } from "@/lib/dashboard/board/board-sort";
 
 const SORT_STORAGE_KEY = "pade.dashboard-sort";
 

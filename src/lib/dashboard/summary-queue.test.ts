@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createSummaryQueue } from "@/lib/dashboard/summary-queue";
+import { createSummaryQueue, isPageInFront, isSummaryDue } from "@/lib/dashboard/summary-queue";
 import type { SessionSummary } from "@/lib/dashboard/summary-queue";
 import { SummaryReplyKind } from "@/lib/ipc/domains/agent";
 import type { SummaryReply } from "@/lib/ipc/domains/agent";
@@ -87,5 +87,103 @@ describe("createSummaryQueue", () => {
     await pulse();
     expect(asked).toEqual(["first", "second"]);
     expect(summaries.get("first")?.text).toBeNull();
+  });
+});
+
+describe("isPageInFront", () => {
+  function page({ isHidden, isFocused }: { isHidden: boolean; isFocused: boolean }) {
+    return {
+      hidden: isHidden,
+      hasFocus: () => isFocused
+    };
+  }
+
+  it("counts a page on screen with the focus", () => {
+    expect(
+      isPageInFront(
+        page({
+          isHidden: false,
+          isFocused: true
+        })
+      )
+    ).toBe(true);
+  });
+
+  it("counts out a hidden page and one without the focus", () => {
+    expect(
+      isPageInFront(
+        page({
+          isHidden: true,
+          isFocused: true
+        })
+      )
+    ).toBe(false);
+    expect(
+      isPageInFront(
+        page({
+          isHidden: false,
+          isFocused: false
+        })
+      )
+    ).toBe(false);
+  });
+});
+
+describe("isSummaryDue", () => {
+  it("summarizes a working or idle agent the first time", () => {
+    expect(
+      isSummaryDue({
+        status: SessionStatus.enum.working,
+        statusSince: NOW,
+        summarizedAt: null,
+        now: NOW
+      })
+    ).toBe(true);
+    expect(
+      isSummaryDue({
+        status: SessionStatus.enum.starting,
+        statusSince: NOW,
+        summarizedAt: null,
+        now: NOW
+      })
+    ).toBe(false);
+  });
+
+  it("re-summarizes once an agent stops after its last summary", () => {
+    expect(
+      isSummaryDue({
+        status: SessionStatus.enum.ready,
+        statusSince: NOW - MINUTE_MS,
+        summarizedAt: NOW - 2 * MINUTE_MS,
+        now: NOW
+      })
+    ).toBe(true);
+    expect(
+      isSummaryDue({
+        status: SessionStatus.enum.ready,
+        statusSince: NOW - 3 * MINUTE_MS,
+        summarizedAt: NOW - 2 * MINUTE_MS,
+        now: NOW
+      })
+    ).toBe(false);
+  });
+
+  it("refreshes a working agent every couple of minutes, never faster", () => {
+    expect(
+      isSummaryDue({
+        status: SessionStatus.enum.working,
+        statusSince: NOW - 10 * MINUTE_MS,
+        summarizedAt: NOW - 3 * MINUTE_MS,
+        now: NOW
+      })
+    ).toBe(true);
+    expect(
+      isSummaryDue({
+        status: SessionStatus.enum.working,
+        statusSince: NOW - 10 * MINUTE_MS,
+        summarizedAt: NOW - MINUTE_MS,
+        now: NOW
+      })
+    ).toBe(false);
   });
 });

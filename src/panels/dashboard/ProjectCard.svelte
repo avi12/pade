@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { windowFacts } from "@/lib/dashboard/agent-board";
-  import type { BoardWindow } from "@/lib/dashboard/agent-board";
+  import type { BoardWindow } from "@/lib/dashboard/board/board-protocol";
+  import { windowFacts } from "@/lib/dashboard/board/board-state";
   import Icon from "@/lib/Icon.svelte";
   import ProjectKindIcon from "@/lib/workspace/display/ProjectKindIcon.svelte";
   import AgentRow from "@/panels/dashboard/AgentRow.svelte";

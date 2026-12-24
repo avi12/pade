@@ -1,22 +1,15 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  agentState,
-  AgentState,
   BoardMessageKind,
-  BoardSort,
-  boardTally,
-  changedFiles,
   elsewhereSessions,
-  isPageInFront,
-  isSummaryDue,
-  orderedWindows,
   parseBoardMessage,
-  windowFacts,
   windowsAfterMessage,
   windowsStillOpen
-} from "@/lib/dashboard/agent-board";
-import type { BoardAgent } from "@/lib/dashboard/agent-board";
+} from "@/lib/dashboard/board/board-protocol";
+import type { BoardAgent } from "@/lib/dashboard/board/board-protocol";
+import { BoardSort, orderedWindows } from "@/lib/dashboard/board/board-sort";
+import { agentState, AgentState, boardTally, changedFiles, windowFacts } from "@/lib/dashboard/board/board-state";
 import { SessionStatus } from "@/lib/types/agent";
 
 const NOW = 1_000_000;
@@ -175,104 +168,6 @@ describe("changedFiles", () => {
       recent: ["b", "a"],
       count: 2
     });
-  });
-});
-
-describe("isPageInFront", () => {
-  function page({ isHidden, isFocused }: { isHidden: boolean; isFocused: boolean }) {
-    return {
-      hidden: isHidden,
-      hasFocus: () => isFocused
-    };
-  }
-
-  it("counts a page on screen with the focus", () => {
-    expect(
-      isPageInFront(
-        page({
-          isHidden: false,
-          isFocused: true
-        })
-      )
-    ).toBe(true);
-  });
-
-  it("counts out a hidden page and one without the focus", () => {
-    expect(
-      isPageInFront(
-        page({
-          isHidden: true,
-          isFocused: true
-        })
-      )
-    ).toBe(false);
-    expect(
-      isPageInFront(
-        page({
-          isHidden: false,
-          isFocused: false
-        })
-      )
-    ).toBe(false);
-  });
-});
-
-describe("isSummaryDue", () => {
-  it("summarizes a working or idle agent the first time", () => {
-    expect(
-      isSummaryDue({
-        status: SessionStatus.enum.working,
-        statusSince: NOW,
-        summarizedAt: null,
-        now: NOW
-      })
-    ).toBe(true);
-    expect(
-      isSummaryDue({
-        status: SessionStatus.enum.starting,
-        statusSince: NOW,
-        summarizedAt: null,
-        now: NOW
-      })
-    ).toBe(false);
-  });
-
-  it("re-summarizes once an agent stops after its last summary", () => {
-    expect(
-      isSummaryDue({
-        status: SessionStatus.enum.ready,
-        statusSince: NOW - MINUTE_MS,
-        summarizedAt: NOW - 2 * MINUTE_MS,
-        now: NOW
-      })
-    ).toBe(true);
-    expect(
-      isSummaryDue({
-        status: SessionStatus.enum.ready,
-        statusSince: NOW - 3 * MINUTE_MS,
-        summarizedAt: NOW - 2 * MINUTE_MS,
-        now: NOW
-      })
-    ).toBe(false);
-  });
-
-  it("refreshes a working agent every couple of minutes, never faster", () => {
-    expect(
-      isSummaryDue({
-        status: SessionStatus.enum.working,
-        statusSince: NOW - 10 * MINUTE_MS,
-        summarizedAt: NOW - 3 * MINUTE_MS,
-        now: NOW
-      })
-    ).toBe(true);
-    expect(
-      isSummaryDue({
-        status: SessionStatus.enum.working,
-        statusSince: NOW - 10 * MINUTE_MS,
-        summarizedAt: NOW - MINUTE_MS,
-        now: NOW
-      })
-    ).toBe(false);
   });
 });
 

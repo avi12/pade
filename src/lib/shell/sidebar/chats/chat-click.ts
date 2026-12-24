@@ -3,7 +3,7 @@
 // chat nothing runs, a recorded conversation - and Ctrl, Cmd or Shift asks for
 // a new window. One pure decision, so the rail, the shell and the tests agree.
 
-import type { ElsewhereSession } from "@/lib/dashboard/agent-board";
+import type { ElsewhereSession } from "@/lib/dashboard/board/board-protocol";
 import type { WindowHandoff } from "@/lib/shell/handoff/window-handoff";
 import type { AgentSession } from "@/lib/types/agent";
 import type { RecordedConversation } from "@/lib/types/chat-storage";
