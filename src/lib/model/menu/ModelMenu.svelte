@@ -7,7 +7,8 @@
 
   import EffortPicker from "@/lib/model/menu/EffortPicker.svelte";
   import ModelPicker from "@/lib/model/menu/ModelPicker.svelte";
-  import { modelLabel, modelName } from "@/lib/model/model-label";
+  import { modelDisplayName } from "@/lib/model/model-display-name";
+  import { modelLabel } from "@/lib/model/model-label";
   import { sessionModel } from "@/lib/stores/agent/context.svelte";
   import { modelOption, modelOptions } from "@/lib/stores/model/modelOptions.svelte";
   import { pendingModelSwitch, SwitchWait } from "@/lib/stores/model/modelSwitch.svelte";
@@ -49,7 +50,10 @@
     }
 
     const shown = modelLabel({
-      name: modelName(shownModel ?? ""),
+      name: modelDisplayName({
+        command: session.agent.command,
+        model: shownModel ?? ""
+      }),
       effort: shownEffort
     });
     return `${shown} - ${WAITING_FOR_NOTES[pending.waitingFor]}`;

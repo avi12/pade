@@ -31,7 +31,15 @@ export function bareModel(model: string) {
 /** The human name for a reported model id, with its context variant when it
  *  has one: `claude-opus-5-5[1m]` → "Opus 5.5 1M". */
 export function modelName(model: string) {
-  const name = familyName(bareModel(model));
+  return withContextVariant({
+    name: familyName(bareModel(model)),
+    model
+  });
+}
+
+/** `name` with `model`'s context variant, when it has one: "Opus 5.5" for
+ *  `claude-opus-5-5[1m]` reads "Opus 5.5 1M". */
+export function withContextVariant({ name, model }: { name: string; model: string }) {
   const contextVariant = CONTEXT_VARIANT.exec(model)?.[1];
   if (contextVariant === undefined) {
     return name;
