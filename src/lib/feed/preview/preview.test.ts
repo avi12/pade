@@ -96,3 +96,52 @@ describe("isRenderablePath", () => {
     expect(isRenderablePath("main.ts")).toBe(false);
   });
 });
+
+const MIRRORED_SOURCES: Record<string, string> = import.meta.glob(
+  [
+    "/src-tauri/src/platform/preview.rs",
+    "/src-tauri/src/platform/preview/media.rs",
+    "/src/lib/feed/preview/preview.ts"
+  ],
+  {
+    query: "?raw",
+    import: "default",
+    eager: true
+  }
+);
+const QUOTED = /"([^"]+)"/g;
+
+function quotedIn({ path, list }: { path: string; list: RegExp }) {
+  const body = list.exec(MIRRORED_SOURCES[path] ?? "")?.[1] ?? "";
+  return Array.from(body.matchAll(QUOTED), ([, value]) => value);
+}
+
+describe("previewable extensions mirror the backend", () => {
+  it("lists the images IMAGE_MIME_TYPES maps, no more and no fewer", () => {
+    const rust = quotedIn({
+      path: "/src-tauri/src/platform/preview.rs",
+      list: /IMAGE_MIME_TYPES[^=]*= &\[([\s\S]*?)\];/
+    }).filter(value => !value.includes("/"));
+    const frontend = quotedIn({
+      path: "/src/lib/feed/preview/preview.ts",
+      list: /const ImageExtension = z\.enum\(\[([^\]]*)\]/
+    });
+    expect(rust).not.toEqual([]);
+    expect(frontend.sort()).toEqual(rust.sort());
+    expect(rust.filter(extension => !isImagePath(`a.${extension}`))).toEqual([]);
+  });
+
+  it("lists the videos VIDEO_EXTENSIONS transcodes, no more and no fewer", () => {
+    const rust = quotedIn({
+      path: "/src-tauri/src/platform/preview/media.rs",
+      list: /VIDEO_EXTENSIONS[^=]*= &\[([\s\S]*?)\];/
+    });
+    const frontend = quotedIn({
+      path: "/src/lib/feed/preview/preview.ts",
+      list: /const VideoExtension = z\.enum\(\[([^\]]*)\]/
+    });
+    expect(rust).not.toEqual([]);
+    expect(frontend.sort()).toEqual(rust.sort());
+    expect(rust.filter(extension => !isVideoPath(`a.${extension}`))).toEqual([]);
+  });
+});

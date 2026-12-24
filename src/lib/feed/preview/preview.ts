@@ -4,8 +4,8 @@
 // ffmpeg-transcoded clip in a `<video>`), markdown (rendered
 // to HTML), and HTML (rendered as-is) - so the classifiers can never disagree
 // about which renderer a card routes to. The image list mirrors the backend's
-// IMAGE_MIME_TYPES (watcher.rs), where each extension is also mapped to its MIME
-// type; the two lists are kept in sync by hand.
+// IMAGE_MIME_TYPES (platform/preview.rs), where each extension is also mapped to
+// its MIME type; preview.test.ts fails when the two lists differ.
 
 import { pathExtension } from "@/lib/feed/filter/file-type/file-type";
 import { z } from "@/lib/zod";
@@ -16,7 +16,8 @@ import { z } from "@/lib/zod";
 const ImageExtension = z.enum(["png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "ico", "svg"]);
 
 /** The video file extensions the Change Feed previews as a transcoded clip. Its
- *  backend mirror is VIDEO_EXTENSIONS (media.rs), kept in sync by hand. */
+ *  backend mirror is VIDEO_EXTENSIONS (platform/preview/media.rs), held to this
+ *  list by preview.test.ts. */
 const VideoExtension = z.enum(["mp4", "m4v", "mov", "webm", "mkv", "avi", "wmv", "flv", "mpg", "mpeg", "ogv", "3gp"]);
 
 /** The markdown extensions the Change Feed can render to a preview. */
