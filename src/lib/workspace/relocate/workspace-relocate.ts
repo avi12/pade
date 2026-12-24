@@ -281,7 +281,7 @@ export function createRelocator(host: RelocateHost) {
     await releaseLock(path);
     const settings = await removeFromDisk(path);
     if (isOpenWorkspaceUnder(path)) {
-      void host.setCurrentProject("");
+      await host.setCurrentProject("");
     }
 
     return settings;
