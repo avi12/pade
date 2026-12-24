@@ -40,7 +40,7 @@ pub(crate) fn instance_key(directory: &Path) -> String {
 
 #[cfg(test)]
 mod tests {
-    use crate::util::digest::*;
+    use crate::util::data::digest::*;
 
     #[test]
     fn instance_keys_are_stable_and_case_blind() {

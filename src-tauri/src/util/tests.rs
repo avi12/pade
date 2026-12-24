@@ -1,10 +1,10 @@
-use crate::util::executables::find_in;
-use crate::util::ipc::{owner_access, OwnerAccess};
-use crate::util::json::strip_jsonc_sugar;
-use crate::util::process::capture_within;
-use crate::util::project_encoding::encode_project;
+use crate::util::data::json::strip_jsonc_sugar;
+use crate::util::execution::executables::find_in;
+use crate::util::execution::process::capture_within;
 #[cfg(windows)]
-use crate::util::registry::expand_environment_variables;
+use crate::util::execution::registry::expand_environment_variables;
+use crate::util::ipc::{owner_access, OwnerAccess};
+use crate::util::project_encoding::encode_project;
 use std::fs;
 use std::path::PathBuf;
 use std::slice;

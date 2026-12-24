@@ -54,7 +54,7 @@ pub(crate) fn read_jsonc(path: &Path) -> Option<serde_json::Value> {
 /// Rewrite JSONC as plain JSON: comments dropped, trailing commas dropped, and
 /// everything inside a string left exactly as written (a `//` in a URL is not a
 /// comment, and neither is a `,` in a label).
-pub(super) fn strip_jsonc_sugar(raw: &str) -> String {
+pub(in crate::util) fn strip_jsonc_sugar(raw: &str) -> String {
     let mut json = String::with_capacity(raw.len());
     let mut characters = raw.chars().peekable();
     let mut is_in_string = false;

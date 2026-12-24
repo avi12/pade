@@ -1,6 +1,6 @@
 //! The Windows registry reads the live `PATH` and environment expansion need.
 
-use crate::util::process::command;
+use crate::util::execution::process::command;
 
 /// The single home for reading the registry via `reg query` - no registry crate,
 /// per the minimize-dependencies rule. `arguments` are the tokens after `query`
@@ -35,7 +35,7 @@ pub(crate) fn registry_string(key: &str, name: &str) -> Option<String> {
 /// Expand `%VAR%` references against the process environment. An unset variable
 /// is left verbatim (the resulting path simply won't exist, and is skipped).
 #[cfg(windows)]
-pub(super) fn expand_environment_variables(value: &str) -> String {
+pub(in crate::util) fn expand_environment_variables(value: &str) -> String {
     let mut expanded = String::with_capacity(value.len());
     let mut rest = value;
     while let Some(open) = rest.find('%') {

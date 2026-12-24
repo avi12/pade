@@ -121,7 +121,7 @@ pub(crate) fn percent_decode(value: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use crate::util::encoding::*;
+    use crate::util::data::encoding::*;
 
     /// The RFC 4648 test vectors - proof the hand-rolled encoder pads partial
     /// groups correctly (the case a data URL depends on).

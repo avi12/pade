@@ -133,7 +133,9 @@ pub(crate) fn joined<Output>(handle: std::thread::ScopedJoinHandle<'_, Output>) 
 
 #[cfg(test)]
 mod tests {
-    use crate::util::concurrent::{map_concurrently, map_then_in_order, MAXIMUM_WORKERS};
+    use crate::util::execution::concurrent::{
+        map_concurrently, map_then_in_order, MAXIMUM_WORKERS,
+    };
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Barrier;
 
