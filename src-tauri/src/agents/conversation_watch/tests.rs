@@ -208,12 +208,10 @@ fn a_snapshot_of_listed_projects_is_unaffected_by_a_later_listing() {
 
     assert!(snapshot.contains("C:/snapshot/first"));
     assert!(!snapshot.contains("C:/snapshot/second"));
-    assert!(
-        LISTED_PROJECTS
-            .lock()
-            .expect("lock")
-            .contains("C:/snapshot/second")
-    );
+    assert!(LISTED_PROJECTS
+        .lock()
+        .expect("lock")
+        .contains("C:/snapshot/second"));
 }
 
 /// A folder appearing at or above a store's folder may be that store arriving;
