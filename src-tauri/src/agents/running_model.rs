@@ -177,12 +177,31 @@ pub(crate) struct SessionModel {
 /// The model and effort `command`'s session `conversation_id` is running, or
 /// `None` when the agent has reported nothing PADE can read. Off the UI thread:
 /// it reads files.
+///
+/// `session_id` names the terminal session, for an Antigravity session started
+/// without its own log (by an older PTY host): its `agy` process is found
+/// under the session's process and read from the log `agy` keeps itself.
 #[tauri::command]
 pub(crate) async fn agent_running_model(
+    window: tauri::WebviewWindow,
+    host: tauri::State<'_, crate::terminal::pty_host::client::HostClient>,
     command: AgentCommand,
     conversation_id: Identifier,
-) -> Option<SessionModel> {
-    off_worker_or_default(move || {
+    session_id: Option<Identifier>,
+) -> Result<Option<SessionModel>, String> {
+    let is_antigravity = agent_of(command.as_str()) == ID_ANTIGRAVITY;
+    let root_process = match session_id.filter(|_| is_antigravity) {
+        Some(session_id) => host
+            .root_process_id(window.label(), session_id.as_str())
+            .await
+            .ok()
+            .flatten(),
+        None => None,
+    };
+    Ok(off_worker_or_default(move || {
+        if let Some(root) = root_process {
+            antigravity::adopt_process_log(conversation_id.as_str(), root);
+        }
         let is_claude = command.as_str() == ID_CLAUDE;
         let is_switchable_conversation = is_claude && is_plain_id(conversation_id.as_str());
         if is_switchable_conversation {
@@ -198,7 +217,7 @@ pub(crate) async fn agent_running_model(
             is_ultracode: false,
         })
     })
-    .await
+    .await)
 }
 
 /// The models `command` offers to switch to, from the agent's own local

@@ -7,13 +7,20 @@
 //! - Launch: `--model <id> --effort <level>` resolves to `<id>-<level>` for
 //!   that session alone; neither is saved as the user's default.
 //! - Running model: PADE gives each launch its own `--log-file`, named by the
-//!   conversation id. The CLI logs `Resolving model <id>` and
-//!   `selected model override ... label="<label>"` when it starts and when the
-//!   model changes, and `cascade_id:<id>` - its own conversation id, which
+//!   conversation id. The CLI logs `Resolving model <id>` (print mode) and
+//!   `selected model override ... label="<label>"` (always) when it starts and
+//!   when the model changes, and `cascade_id:<id>` - its own conversation id, which
 //!   `--conversation` resumes - once a message is sent.
+//! - A session launched without that flag (by a PTY host older than this
+//!   adapter) still has the log `agy` keeps itself,
+//!   `~/.gemini/antigravity-cli/log/cli-<time>.log`, whose first line names
+//!   the process (`Starting language server process with pid <pid>`). The
+//!   session's `agy` process is found under its terminal and that log adopted.
 //!
 //! Measured against agy on 2026-12-24 (its `--help`, `agy models` and logs).
 
+use std::collections::HashMap;
+use std::io::BufRead;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -31,11 +38,24 @@ const MODELS_SUBCOMMAND: &str = "models";
 const MODELS_TIMEOUT: Duration = Duration::from_secs(20);
 /// How long a fetched catalog is reused before `agy models` runs again.
 const CATALOG_LIFETIME: Duration = Duration::from_mins(10);
+/// How soon a fetch that found nothing is tried again.
+const FAILED_FETCH_RETRY: Duration = Duration::from_mins(1);
 const RESOLVING_MARKER: &str = "Resolving model ";
 const LABEL_MARKER: &str = "selected model override to backend: label=\"";
 const CASCADE_MARKER: &str = "cascade_id:";
+/// The executable a session's `agy` process runs.
+const AGY_EXECUTABLE: &str = "agy.exe";
+/// Where `agy` keeps its own per-process logs, under the home directory.
+const OWN_LOG_DIRECTORY: [&str; 3] = [".gemini", "antigravity-cli", "log"];
+/// The first line of an own log, naming the process that writes it.
+const PROCESS_MARKER: &str = "Starting language server process with pid ";
+/// How many of the newest own logs to search for a process.
+const RECENT_OWN_LOGS: usize = 64;
 /// Every effort level `agy --effort` accepts, lowest first (its `--help`).
 const EFFORT_LADDER: [&str; 6] = ["none", "low", "medium", "high", "xhigh", "max"];
+
+/// The own log adopted for each conversation launched without its own.
+static ADOPTED_LOGS: Mutex<Option<HashMap<String, PathBuf>>> = Mutex::new(None);
 
 /// The catalog `agy models` printed last, and when.
 static CATALOG: Mutex<Option<FetchedCatalog>> = Mutex::new(None);
@@ -89,8 +109,8 @@ pub(super) fn options() -> Vec<ModelOption> {
 /// The model and effort the session last logged, else the one PADE launched
 /// it on.
 pub(super) fn read(conversation_id: &str) -> Option<RunningModel> {
-    let logged = session_log(conversation_id).and_then(|log| {
-        crate::util::newest_in_tail(&log, |lines| newest_model_in(lines, &labels()))
+    let logged = session_log_or_adopted(conversation_id).and_then(|log| {
+        crate::util::newest_in_tail(&log, |lines| newest_model_in(lines, &catalog()))
     });
     logged.or_else(|| recorded_model(conversation_id))
 }
@@ -118,7 +138,95 @@ pub(super) fn attach(conversation_id: &str, arguments: &mut Vec<String>) {
 
 /// Antigravity's own id for PADE's conversation, as its log names it.
 pub(super) fn conversation(conversation_id: &str) -> Option<String> {
-    logged_conversation(&session_log(conversation_id)?)
+    logged_conversation(&session_log_or_adopted(conversation_id)?)
+}
+
+/// For a session without its own log, adopt the log its `agy` process (under
+/// the session's `root` process) keeps itself.
+pub(super) fn adopt_process_log(conversation_id: &str, root: u32) {
+    let has_own_log = session_log(conversation_id).is_some_and(|log| log.is_file());
+    let is_adopted = adopted_log(conversation_id).is_some_and(|log| log.is_file());
+    let has_log = has_own_log || is_adopted;
+    if has_log {
+        return;
+    }
+    let processes = crate::terminal::process_tree::processes_named(root, AGY_EXECUTABLE);
+    let Some(log) = own_log_of(&processes) else {
+        return;
+    };
+    ADOPTED_LOGS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get_or_insert_with(HashMap::new)
+        .insert(conversation_id.to_string(), log);
+}
+
+/// Where `agy` keeps its own per-process logs.
+pub(super) fn own_log_directory() -> Option<PathBuf> {
+    let home = crate::util::home_directory()?;
+    Some(
+        OWN_LOG_DIRECTORY
+            .iter()
+            .fold(home, |path, part| path.join(part)),
+    )
+}
+
+/// The conversation an adopted own log speaks for.
+pub(super) fn session_of_own_log(path: &Path) -> Option<String> {
+    ADOPTED_LOGS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()?
+        .iter()
+        .find(|(_, log)| log.as_path() == path)
+        .map(|(conversation, _)| conversation.clone())
+}
+
+fn adopted_log(conversation_id: &str) -> Option<PathBuf> {
+    ADOPTED_LOGS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()?
+        .get(conversation_id)
+        .cloned()
+}
+
+/// The session's own log when it has one, else the one adopted for it.
+fn session_log_or_adopted(conversation_id: &str) -> Option<PathBuf> {
+    session_log(conversation_id)
+        .filter(|log| log.is_file())
+        .or_else(|| adopted_log(conversation_id))
+}
+
+/// The newest own log one of `processes` writes.
+fn own_log_of(processes: &[u32]) -> Option<PathBuf> {
+    if processes.is_empty() {
+        return None;
+    }
+    let mut logs: Vec<(std::time::SystemTime, PathBuf)> = std::fs::read_dir(own_log_directory()?)
+        .ok()?
+        .flatten()
+        .filter_map(|entry| Some((entry.metadata().ok()?.modified().ok()?, entry.path())))
+        .collect();
+    logs.sort_by_key(|(modified, _)| std::cmp::Reverse(*modified));
+    logs.into_iter()
+        .take(RECENT_OWN_LOGS)
+        .map(|(_, log)| log)
+        .find(|log| logging_process(log).is_some_and(|process| processes.contains(&process)))
+}
+
+/// The process an own log's first line names.
+fn logging_process(log: &Path) -> Option<u32> {
+    let mut first_line = String::new();
+    std::io::BufReader::new(std::fs::File::open(log).ok()?)
+        .read_line(&mut first_line)
+        .ok()?;
+    process_in(&first_line)
+}
+
+fn process_in(line: &str) -> Option<u32> {
+    let (_, process) = line.split_once(PROCESS_MARKER)?;
+    process.trim().parse().ok()
 }
 
 /// Where the per-session logs live.
@@ -128,8 +236,9 @@ pub(super) fn log_directory() -> Option<PathBuf> {
 
 /// The conversation a changed path in the log directory speaks for.
 pub(super) fn session_of_log(path: &Path) -> Option<String> {
-    let is_log = path.extension()? == LOG_EXTENSION;
-    if !is_log {
+    let is_session_log =
+        path.extension()? == LOG_EXTENSION && path.parent()? == log_directory()?.as_path();
+    if !is_session_log {
         return None;
     }
     Some(path.file_stem()?.to_str()?.to_string())
@@ -179,39 +288,39 @@ fn running_model(variant: &Variant) -> RunningModel {
     }
 }
 
-/// The catalog already fetched, to map a logged label. Never fetches: a read
-/// runs on every log write, and the startup lines name the id anyway.
-fn labels() -> Vec<CatalogEntry> {
-    CATALOG
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .as_ref()
-        .map_or_else(Vec::new, |catalog| catalog.entries.clone())
-}
-
 /// The catalog, fetched again once it is older than [`CATALOG_LIFETIME`]. A
-/// failed fetch keeps the last one.
+/// failed fetch keeps the last one and is retried after [`FAILED_FETCH_RETRY`],
+/// so the reads a log write triggers don't each run `agy models`. An
+/// interactive session logs only the model's label, which this maps to its id.
 fn catalog() -> Vec<CatalogEntry> {
     let cached = CATALOG
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .clone();
-    let is_fresh = cached
-        .as_ref()
-        .is_some_and(|catalog| catalog.fetched_at.elapsed() < CATALOG_LIFETIME);
+    let is_fresh = cached.as_ref().is_some_and(|catalog| {
+        let lifetime = if catalog.entries.is_empty() {
+            FAILED_FETCH_RETRY
+        } else {
+            CATALOG_LIFETIME
+        };
+        catalog.fetched_at.elapsed() < lifetime
+    });
+    let previous = cached.map_or_else(Vec::new, |catalog| catalog.entries);
     if is_fresh {
-        return cached.map_or_else(Vec::new, |catalog| catalog.entries);
+        return previous;
     }
 
     let fetched = fetch_catalog();
-    if fetched.is_empty() {
-        return cached.map_or_else(Vec::new, |catalog| catalog.entries);
-    }
+    let entries = if fetched.is_empty() {
+        previous
+    } else {
+        fetched
+    };
     *CATALOG.lock().unwrap_or_else(PoisonError::into_inner) = Some(FetchedCatalog {
         fetched_at: Instant::now(),
-        entries: fetched.clone(),
+        entries: entries.clone(),
     });
-    fetched
+    entries
 }
 
 fn fetch_catalog() -> Vec<CatalogEntry> {
@@ -337,6 +446,13 @@ mod tests {
         let by_id = newest_model_in(log.lines().next().unwrap(), &labels).expect("a model");
         assert_eq!(by_id.model, "claude-sonnet-5-5");
         assert_eq!(by_id.effort.as_deref(), Some("medium"));
+    }
+
+    #[test]
+    fn an_own_log_names_its_process_on_the_first_line() {
+        let line = "I1224 22:29:16.517403      82 server.go:4119] Starting language server process with pid 85404\n";
+        assert_eq!(process_in(line), Some(85_404));
+        assert_eq!(process_in("I1224 resolver.go:87] Model ID x"), None);
     }
 
     #[test]

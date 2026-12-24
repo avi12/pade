@@ -102,7 +102,8 @@ enum WatchedPlace {
     SharedSettings,
     /// An agent's own per-session folders (Copilot's session-state).
     SessionFolders,
-    /// One log file per session, named by its conversation (Antigravity).
+    /// Antigravity's logs: one per session named by its conversation, and the
+    /// ones `agy` keeps itself, adopted by a session launched without one.
     SessionLogs,
 }
 
@@ -130,6 +131,9 @@ fn watched_places(session_states: PathBuf) -> Vec<(PathBuf, WatchedPlace)> {
         places.push((root, WatchedPlace::SessionFolders));
     }
     if let Some(logs) = antigravity::log_directory() {
+        places.push((logs, WatchedPlace::SessionLogs));
+    }
+    if let Some(logs) = antigravity::own_log_directory() {
         places.push((logs, WatchedPlace::SessionLogs));
     }
     places
@@ -160,7 +164,8 @@ fn changed_payload(path: &Path, places: &[(PathBuf, WatchedPlace)]) -> Option<Ch
             })
         }
         WatchedPlace::SessionLogs => {
-            let session_id = antigravity::session_of_log(path)?;
+            let session_id = antigravity::session_of_own_log(path)
+                .or_else(|| antigravity::session_of_log(path))?;
             Some(ChangedPayload {
                 session_id: Some(session_id),
             })

@@ -162,8 +162,14 @@ export interface AgentCommandProtocol {
     since: number;
   }) => SessionTokenUsage;
   /** The model and effort the session runs, as the agent itself reported it
-   *  (hooks, its session log, a plugin - never its terminal). */
-  [AGENT_COMMANDS.AGENT_RUNNING_MODEL]: (data: { command: string; conversationId: string }) => RunningModel | null;
+   *  (hooks, its session log, a plugin - never its terminal). `sessionId`
+   *  lets an Antigravity session started without its own log be found by its
+   *  process. */
+  [AGENT_COMMANDS.AGENT_RUNNING_MODEL]: (data: {
+    command: string;
+    conversationId: string;
+    sessionId?: string;
+  }) => RunningModel | null;
   /** Suggest a name for a temp workspace via the agent CLI, else a heuristic. */
   [AGENT_COMMANDS.PROJECT_AUTONAME]: (data: { path: string }) => string | null;
   /** A concise session name from its transcript (null until there's enough

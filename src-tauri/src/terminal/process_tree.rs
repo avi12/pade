@@ -168,6 +168,34 @@ pub(crate) fn task_running(root: u32, command: &str) -> Result<bool, String> {
     Ok(!task_processes(&processes, root, command).is_empty())
 }
 
+/// The ids of `root` and every process below it whose executable is
+/// `executable` (`agy.exe`), compared without case as Windows does. Empty when
+/// the process table can't be read.
+#[cfg(windows)]
+pub(crate) fn processes_named(root: u32, executable: &str) -> Vec<u32> {
+    let Ok(entries) = process_snapshot::processes() else {
+        return Vec::new();
+    };
+    let mut tree = descendants(
+        entries
+            .iter()
+            .map(|entry| (entry.process_id, entry.parent_process_id)),
+        root,
+    );
+    tree.insert(root);
+    entries
+        .into_iter()
+        .filter(|entry| tree.contains(&entry.process_id))
+        .filter(|entry| entry.executable_name.eq_ignore_ascii_case(executable))
+        .map(|entry| entry.process_id)
+        .collect()
+}
+
+#[cfg(not(windows))]
+pub(crate) fn processes_named(_root: u32, _executable: &str) -> Vec<u32> {
+    Vec::new()
+}
+
 /// Whether an executable's file name is a PADE app's (`pade.exe`, a dev or
 /// renamed `pade-<something>.exe`), compared without case as Windows does.
 fn is_pade_executable(executable_name: &str) -> bool {

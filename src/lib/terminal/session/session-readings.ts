@@ -20,7 +20,8 @@ export function createSessionReadings(session: () => AgentSession) {
     try {
       const running = await sendMessage(Command.AGENT_RUNNING_MODEL, {
         command: agent.command,
-        conversationId
+        conversationId,
+        sessionId: id
       });
       if (running === null) {
         return;
