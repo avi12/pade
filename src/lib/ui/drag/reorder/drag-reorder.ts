@@ -89,17 +89,17 @@ export function beginReorder(options: BeginReorderOptions) {
   addEventListener("pointercancel", onPointerCancel);
   addEventListener("keydown", onKeyDown, true);
 
-  function onPointerMove(event: PointerEvent) {
+  async function onPointerMove(event: PointerEvent) {
     const isTracking = movePointer({
       gesture,
       e: event
     });
     if (!isTracking) {
-      finish(true);
+      await finish(true);
     }
   }
 
-  function onPointerUp(event: PointerEvent) {
+  async function onPointerUp(event: PointerEvent) {
     gesture.lastPointerX = event.clientX;
     gesture.lastPointerY = event.clientY;
 
@@ -109,14 +109,14 @@ export function beginReorder(options: BeginReorderOptions) {
       suppressNextClick();
     }
 
-    finish(false);
+    await finish(false);
   }
 
-  function onPointerCancel() {
-    finish(true);
+  async function onPointerCancel() {
+    await finish(true);
   }
 
-  function onKeyDown(event: KeyboardEvent) {
+  async function onKeyDown(event: KeyboardEvent) {
     if (event.key !== Key.ESCAPE) {
       return;
     }
@@ -127,15 +127,15 @@ export function beginReorder(options: BeginReorderOptions) {
       suppressNextClick();
     }
 
-    finish(true);
+    await finish(true);
   }
 
-  function finish(isCancelled: boolean) {
+  async function finish(isCancelled: boolean) {
     removeEventListener("pointermove", onPointerMove);
     removeEventListener("pointerup", onPointerUp);
     removeEventListener("pointercancel", onPointerCancel);
     removeEventListener("keydown", onKeyDown, true);
-    endGesture({
+    await endGesture({
       gesture,
       isCancelled
     });

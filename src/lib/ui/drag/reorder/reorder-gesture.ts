@@ -15,7 +15,6 @@ import {
   liftSiblings,
   raiseShield,
   reclipAncestors,
-  SPRING_MILLISECONDS,
   springToTarget,
   unclipAncestors
 } from "@/lib/ui/drag/reorder/reorder-lift";
@@ -320,7 +319,7 @@ async function finalizeCommit({ gesture, isCancelled }: { gesture: ReorderGestur
 // Spring the lifted item from its release point to the target slot (the open gap,
 // or home on cancel), fading the shadow out; commit the reorder only once it has
 // settled, so nothing jumps.
-function settleIntoSlot({ gesture, isCancelled }: { gesture: ReorderGesture; isCancelled: boolean }) {
+async function settleIntoSlot({ gesture, isCancelled }: { gesture: ReorderGesture; isCancelled: boolean }) {
   const { siblings, iFrom } = gesture;
   const elDragged = siblings[iFrom].elItem;
   const isReturningHome = isCancelled || gesture.iLastBefore < 0;
@@ -339,21 +338,19 @@ function settleIntoSlot({ gesture, isCancelled }: { gesture: ReorderGesture; isC
     return;
   }
 
-  springToTarget({
+  await springToTarget({
     elDragged,
     target
   });
-  setTimeout(async () => {
-    await finalizeCommit({
-      gesture,
-      isCancelled
-    });
-  }, SPRING_MILLISECONDS);
+  await finalizeCommit({
+    gesture,
+    isCancelled
+  });
 }
 
 /** Drop the shield and restore the page, then either pop out (outside), spring home
  *  (cancel), or spring into the new slot and commit (normal drop). */
-export function endGesture({ gesture, isCancelled }: { gesture: ReorderGesture; isCancelled: boolean }) {
+export async function endGesture({ gesture, isCancelled }: { gesture: ReorderGesture; isCancelled: boolean }) {
   document.body.style.userSelect = gesture.bodyUserSelect;
   gesture.elShield?.remove();
   gesture.elShield = null;
@@ -378,7 +375,7 @@ export function endGesture({ gesture, isCancelled }: { gesture: ReorderGesture; 
     return;
   }
 
-  settleIntoSlot({
+  await settleIntoSlot({
     gesture,
     isCancelled
   });

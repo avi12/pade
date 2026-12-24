@@ -40,13 +40,12 @@ vi.mock("@/lib/ui/drag/reorder/reorder-hit-test", () => ({
   resolveDropTarget: () => mocks.hit.side
 }));
 vi.mock("@/lib/ui/drag/reorder/reorder-lift", () => ({
-  SPRING_MILLISECONDS: 300,
   liftSiblings: vi.fn(),
   raiseShield: () => mocks.shield,
   unclipAncestors: () => [],
   reclipAncestors: vi.fn(),
   clearItemStyles: vi.fn(),
-  springToTarget: vi.fn()
+  springToTarget: vi.fn(async () => {})
 }));
 vi.mock("@/lib/ui/drag/reorder/reorder-geometry", async importOriginal => {
   const original = await importOriginal<typeof reorderGeometryModule>();

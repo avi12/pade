@@ -6,7 +6,6 @@ import type { Sibling } from "@/lib/ui/drag/reorder/reorder-geometry";
  *  siblings slide with. No token exists for this one-off curve, so it lives here. */
 const SPRING_EASE = "cubic-bezier(0.34, 1.35, 0.5, 1)";
 const SPRING_SECONDS = 0.3;
-export const SPRING_MILLISECONDS = 300;
 const SIBLING_SECONDS = 0.24;
 /** The lifted item's elevation: a big soft shadow that fades to nothing as it
  *  settles. The colour comes from the theme token so it reads in light and dark
@@ -138,11 +137,29 @@ export function clearItemStyles(siblings: Sibling[]) {
   }
 }
 
-/** Spring the lifted item toward `target`, fading its shadow out as it settles. */
-export function springToTarget({ elDragged, target }: { elDragged: HTMLElement; target: string }) {
+const TRANSLATE_PROPERTY = "translate";
+
+function nextFrame() {
+  return new Promise(resolve => requestAnimationFrame(resolve));
+}
+
+/** Resolves once every running `translate` transition on `element` is over -
+ *  at once when none runs (the item already sits on its target). A transition
+ *  cancelled midway counts as over too: the drop still has to commit. */
+async function translateSettled(element: HTMLElement) {
+  const translateTransitions = element
+    .getAnimations()
+    .filter(animation => animation instanceof CSSTransition && animation.transitionProperty === TRANSLATE_PROPERTY);
+  await Promise.allSettled(translateTransitions.map(animation => animation.finished));
+}
+
+/** Spring the lifted item toward `target`, fading its shadow out as it settles.
+ *  Resolves when the spring has landed, so the caller commits on the real end
+ *  of the motion rather than a timer guessing its length. */
+export async function springToTarget({ elDragged, target }: { elDragged: HTMLElement; target: string }) {
   elDragged.style.transition = `translate ${SPRING_SECONDS}s ${SPRING_EASE}, box-shadow ${SPRING_SECONDS}s`;
   elDragged.style.boxShadow = LIFT_SHADOW_FADED;
-  requestAnimationFrame(() => {
-    elDragged.style.translate = target;
-  });
+  await nextFrame();
+  elDragged.style.translate = target;
+  await translateSettled(elDragged);
 }
