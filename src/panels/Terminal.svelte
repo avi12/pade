@@ -355,11 +355,6 @@
          wheel. xterm builds the viewport itself, so `:global` reaches it. */
       :global(.xterm-viewport) {
         scrollbar-width: none;
-
-        &::-webkit-scrollbar {
-          block-size: 0;
-          inline-size: 0;
-        }
       }
 
       /* The hover underline the terminal link provider paints over a URL's
