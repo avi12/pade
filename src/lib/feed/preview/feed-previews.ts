@@ -15,6 +15,7 @@ import { isImagePath, isMarkdownPath, isVideoPath } from "@/lib/feed/preview/pre
 import { previewLines } from "@/lib/feed/preview/preview-lines";
 import { Command, sendMessage } from "@/lib/ipc/messaging";
 import type { FeedImage, FeedVideo } from "@/lib/types/feed";
+import { afterDelay } from "@/lib/util/async/delay";
 
 /** A markdown/HTML card shows a Code|Preview toggle: Code is the diff (the
  *  feed's core purpose, so the default), Preview is the rendered result in a
@@ -31,12 +32,6 @@ export type PreviewPane = (typeof PreviewPane)[keyof typeof PreviewPane];
 const VIDEO_TRANSCODE_ATTEMPTS = 5;
 const VIDEO_RETRY_DELAY_MS = 1500;
 
-function delay(milliseconds: number) {
-  return new Promise(resolve => {
-    setTimeout(resolve, milliseconds);
-  });
-}
-
 async function transcodeVideo(path: string) {
   for (let attempt = 1; attempt < VIDEO_TRANSCODE_ATTEMPTS; attempt += 1) {
     const video = await sendMessage(Command.FEED_VIDEO, { path });
@@ -44,7 +39,7 @@ async function transcodeVideo(path: string) {
       return video;
     }
 
-    await delay(VIDEO_RETRY_DELAY_MS);
+    await afterDelay(VIDEO_RETRY_DELAY_MS);
   }
 
   return sendMessage(Command.FEED_VIDEO, { path });
