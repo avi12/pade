@@ -249,9 +249,10 @@
   // the moment the answer could have gone stale unnoticed.
   let watchStatus = $state<WatchStatus | null>(null);
 
-  // Never rejects: a diagnostic that fails must not take the panel's other loads
-  // (branch, members, editors) down with it, so the failure is surfaced as a
-  // toast and the summary falls back to its not-known-yet wording.
+  // Never rejects: a diagnostic that fails must not take the panel's other load
+  // (loadRemote) down with it, so the failure is surfaced as a toast and the
+  // summary falls back to its not-known-yet wording. A late answer for a
+  // project the window has already left is dropped either way.
   async function loadWatchStatus() {
     const root = project;
     try {
@@ -260,6 +261,10 @@
         watchStatus = status;
       }
     } catch (error) {
+      if (root !== project) {
+        return;
+      }
+
       watchStatus = null;
       showToast(`Change Feed status unavailable - ${String(error)}`);
     }
