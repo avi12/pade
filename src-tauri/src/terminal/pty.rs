@@ -90,7 +90,7 @@ pub(crate) async fn pty_spawn(
     // Extra arguments for `command` (e.g. the project path for a terminal
     // editor). Empty/absent for a plain agent or shell session.
     args: Option<SpawnArguments>,
-    // ADE's resolved appearance at spawn time, for env-themed CLIs (theming.rs).
+    // PADE's resolved appearance at spawn time, for env-themed CLIs (theming.rs).
     scheme: Option<Scheme>,
     // A stable conversation id to pin/resume this session to, for an agent whose
     // CLI supports it (`claude --session-id`). Absent for a shell/editor.

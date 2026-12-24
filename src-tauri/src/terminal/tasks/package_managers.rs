@@ -35,7 +35,7 @@ pub(super) fn npm_tasks(path: &Path) -> Vec<Task> {
         .collect()
 }
 
-/// A JS package manager, the closed set ADE knows how to drive.
+/// A JS package manager, the closed set PADE knows how to drive.
 #[derive(Clone, Copy)]
 pub(super) enum PackageManager {
     Pnpm,

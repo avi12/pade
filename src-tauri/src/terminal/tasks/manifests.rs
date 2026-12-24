@@ -52,7 +52,7 @@ impl ManifestMatch {
     }
 }
 
-/// One manifest ADE understands: how its file is recognised, its family, and
+/// One manifest PADE understands: how its file is recognised, its family, and
 /// how to read its tasks. The registry (`MANIFESTS`) is the single source of
 /// truth - the frontend's watched tokens and empty state are derived from it.
 pub(super) struct ManifestDefinition {

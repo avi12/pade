@@ -32,7 +32,7 @@ pub(crate) struct SessionLaunch {
     pub rows: u16,
     /// Extra arguments for `command` (e.g. the project path for a terminal editor).
     pub arguments: Vec<String>,
-    /// ADE's resolved appearance at spawn time, for themed CLIs (theming.rs).
+    /// PADE's resolved appearance at spawn time, for themed CLIs (theming.rs).
     pub scheme: Option<Scheme>,
     /// A stable conversation id to pin/resume this session to (`claude --session-id`).
     pub conversation_id: Option<String>,
@@ -97,7 +97,7 @@ pub(super) fn launch_process(launch: &SessionLaunch) -> Result<LaunchedProcess, 
     })
 }
 
-/// A character-cell size; the pixel size is unused by every backend ADE runs.
+/// A character-cell size; the pixel size is unused by every backend PADE runs.
 pub(super) fn pty_size(rows: u16, columns: u16) -> PtySize {
     PtySize {
         rows,
@@ -113,7 +113,7 @@ pub(super) fn pty_size(rows: u16, columns: u16) -> PtySize {
 ///
 /// The command is exec'd by absolute path when we can find one. Left as a bare
 /// name it would be resolved by the PTY against *our* inherited PATH - the same
-/// stale copy that hides a freshly-installed agent from detection - so a CLI ADE
+/// stale copy that hides a freshly-installed agent from detection - so a CLI PADE
 /// had just listed as available could fail to start. Unresolvable commands (a task
 /// runner, a shell) pass through untouched, for the PTY to resolve as before.
 fn build_command(launch: &SessionLaunch) -> CommandBuilder {
@@ -144,9 +144,9 @@ fn build_command(launch: &SessionLaunch) -> CommandBuilder {
         launch.model_choice.as_ref(),
         &mut leading_arguments,
     );
-    // Bind the session to ADE's stable conversation id (`--session-id <uuid>`), so a
+    // Bind the session to PADE's stable conversation id (`--session-id <uuid>`), so a
     // later spawn with the same id resumes THIS conversation rather than the most
-    // recent - how ADE restarts one specific session (e.g. after `.mcp.json`
+    // recent - how PADE restarts one specific session (e.g. after `.mcp.json`
     // changed). Only for an agent whose CLI supports it; a shell/editor ignores it.
     if let Some(arguments) = conversation_id
         .and_then(|conversation_id| crate::agents::session_id_arguments(&program, conversation_id))
@@ -184,9 +184,9 @@ fn default_shell() -> String {
 }
 
 /// The arguments every interactive launch of `program` leads with: its
-/// skip-every-permission ("yolo") mode, so ADE drives it autonomously with no
+/// skip-every-permission ("yolo") mode, so PADE drives it autonomously with no
 /// per-tool/edit approval stops, then the per-scheme theme arguments of an
-/// arg-themed CLI (codex's global `-c tui.theme=…`) so its TUI starts on ADE's
+/// arg-themed CLI (codex's global `-c tui.theme=…`) so its TUI starts on PADE's
 /// current appearance (see theming.rs). Interactive spawn path only; the oneshot
 /// `codex exec` renders no TUI. Empty for a shell or an unknown command.
 fn agent_launch_arguments(program: &str, scheme: Option<Scheme>) -> Vec<String> {
@@ -205,7 +205,7 @@ fn agent_launch_arguments(program: &str, scheme: Option<Scheme>) -> Vec<String> 
 /// Windows + light scheme only: some agents (Codex) paint their input composer
 /// box from the *detected* terminal background, which under `ConPTY` is the
 /// pseudoconsole's hard-coded BLACK buffer no env/arg/config/OSC channel can
-/// change (see agents.rs). The one lever is a child-side console write, so ADE
+/// change (see agents.rs). The one lever is a child-side console write, so PADE
 /// prefixes `cmd /c color F0 & …` to flip the buffer light before the agent
 /// probes it. Applied at spawn: a later scheme flip won't recolor an
 /// already-running box (acceptable - every spawn-time theme signal works this
@@ -228,9 +228,9 @@ fn launcher(
     process
 }
 
-/// The environment `program` needs, applied to whichever process ADE spawns; a
+/// The environment `program` needs, applied to whichever process PADE spawns; a
 /// `cmd.exe` wrapper passes it through to the agent it launches. Keyed by the
-/// command ADE knows (`codex`), not the file it resolved to
+/// command PADE knows (`codex`), not the file it resolved to
 /// (`…\codex-x86_64-pc-windows-msvc.exe`).
 fn apply_agent_environment(
     process: &mut CommandBuilder,
@@ -248,7 +248,7 @@ fn apply_agent_environment(
         return;
     };
     // Per-scheme theme environment for env-themed CLIs (aider, cursor-agent), so the
-    // agent starts matching ADE's current appearance - see theming.rs.
+    // agent starts matching PADE's current appearance - see theming.rs.
     for (key, value) in crate::terminal::theming::spawn_environment(program, scheme) {
         process.env(key, value);
     }
@@ -260,14 +260,14 @@ fn apply_agent_environment(
     }
     // …and the live theme definition the launch args are about to select
     // (Claude), written before the process starts so its first frame already
-    // paints in ADE's scheme. A flip later rewrites this same file, which is
+    // paints in PADE's scheme. A flip later rewrites this same file, which is
     // what re-themes the session without restarting it.
     if let Err(error) = crate::terminal::theming::publish_live_themes(scheme) {
         eprintln!("theming: could not publish the live theme ({error}); {program} starts on its own default");
     }
 }
 
-/// ADE's terminal renders the full 16-colour ANSI palette (see terminal-theme.ts),
+/// PADE's terminal renders the full 16-colour ANSI palette (see terminal-theme.ts),
 /// but a CLI can't tell from inside a bare `ConPTY`: Ink/chalk/supports-color probe
 /// for a colour-capable terminal (TERM, COLORTERM, an isatty check) and, finding a
 /// Windows pseudoconsole that advertises none of them, fall back to MONOCHROME
@@ -276,19 +276,19 @@ fn apply_agent_environment(
 /// regardless of the isatty result, `COLORTERM` names truecolor so 24-bit SGR is
 /// emitted.
 const COLOR_ENVIRONMENT: [(&str, &str); 2] = [("FORCE_COLOR", "3"), ("COLORTERM", "truecolor")];
-/// ADE's terminal renders OSC 8 hyperlinks (xterm + linkHandler), but a CLI can't
+/// PADE's terminal renders OSC 8 hyperlinks (xterm + linkHandler), but a CLI can't
 /// tell from inside a bare `ConPTY`: Ink/terminal-link probe the environment
 /// (`TERM_PROGRAM`, VTE version) and silently fall back to plain text when
 /// nothing matches. This is the escape hatch those probes honor.
 const HYPERLINK_ENVIRONMENT: (&str, &str) = ("FORCE_HYPERLINK", "1");
 /// Claude Code stamps every subprocess it spawns with this marker, and a bare
-/// `ConPTY` forwards it verbatim - so when ADE is itself launched from inside a
-/// Claude Code session, the agent ADE spawns inherits the marker, reads itself as
+/// `ConPTY` forwards it verbatim - so when PADE is itself launched from inside a
+/// Claude Code session, the agent PADE spawns inherits the marker, reads itself as
 /// a nested child, and disables transcript saving (no --resume, no history). An
-/// agent ADE launches is always its own top-level session, so ADE clears it.
+/// agent PADE launches is always its own top-level session, so PADE clears it.
 const CHILD_SESSION_MARKER_VARIABLE: &str = "CLAUDE_CODE_CHILD_SESSION";
 
-/// Tell the CLI what ADE's terminal can render, which it cannot probe through a
+/// Tell the CLI what PADE's terminal can render, which it cannot probe through a
 /// bare `ConPTY`, and clear the nested-session marker it must not inherit.
 fn apply_terminal_capabilities(process: &mut CommandBuilder) {
     for (key, value) in COLOR_ENVIRONMENT {
@@ -300,7 +300,7 @@ fn apply_terminal_capabilities(process: &mut CommandBuilder) {
 }
 
 /// Wrap `executable` + `arguments` as `cmd /c color F0 & <executable> <arguments…>` so the `ConPTY` console
-/// buffer reads as a light background *before* the launched agent probes it - ADE's
+/// buffer reads as a light background *before* the launched agent probes it - PADE's
 /// Windows fix for Codex's terminal-background-derived composer box (see
 /// `build_command` and `agents::needs_light_console_fix`). `color F0` sets the
 /// buffer to black-on-white, which `GetConsoleScreenBufferInfoEx` (the probe's

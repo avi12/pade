@@ -1,7 +1,7 @@
 //! Auto-naming for temp workspaces.
 //!
 //! A throwaway workspace starts life as `temp-<stamp>`. Once the agent has done
-//! real work in it, ADE derives a short, human-readable name and stores it as a
+//! real work in it, PADE derives a short, human-readable name and stores it as a
 //! *display label* - never a disk rename: the live agent process holds the temp
 //! dir as its cwd, which Windows locks against rename. The label surfaces in the
 //! topbar and the Recent list.
@@ -181,7 +181,7 @@ pub(crate) fn first_agent_reply(
 }
 
 fn autoname(path: &str) -> Option<String> {
-    // Only ever name ADE's own workspaces - never walk a real project's tree.
+    // Only ever name PADE's own workspaces - never walk a real project's tree.
     if !crate::workspace::is_owned(path) {
         return None;
     }

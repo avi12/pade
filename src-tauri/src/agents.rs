@@ -1,6 +1,6 @@
 //! Agent registry & detection.
 //!
-//! ADE is agent-agnostic: it discovers which agent CLIs are installed and lets
+//! PADE is agent-agnostic: it discovers which agent CLIs are installed and lets
 //! the user launch, switch, and combine them. Adding a backend is one entry in
 //! REGISTRY - nothing else in the app hard-codes "claude".
 //!
@@ -144,7 +144,7 @@ pub(crate) const DEFAULT_SHELL: &str = if cfg!(windows) {
 const SHELL_ID: &str = "shell";
 const SHELL_LABEL: &str = "Terminal (shell)";
 
-/// The registry entry for an executable, if ADE knows it. One lookup (DRY) behind
+/// The registry entry for an executable, if PADE knows it. One lookup (DRY) behind
 /// every per-agent question.
 fn definition(command: &str) -> Option<&'static AgentDefinition> {
     REGISTRY.iter().find(|agent| agent.command == command)
@@ -161,7 +161,7 @@ pub(crate) fn command_for_id(id: &str) -> Option<&'static str> {
 }
 
 /// Every executable name `command` could be installed under: its own name first,
-/// then the registry's aliases (just the name itself for a shell or a command ADE
+/// then the registry's aliases (just the name itself for a shell or a command PADE
 /// doesn't know, e.g. a task runner).
 fn installed_names(command: &str) -> Vec<&str> {
     let mut names = vec![command];
@@ -175,7 +175,7 @@ fn installed_names(command: &str) -> Vec<&str> {
 ///
 /// Everything that needs a real program goes through here - detection, spawning a
 /// session, running a headless one-shot - so an agent is found and launched by the
-/// same rules, and an install ADE can *see* is always one it can *run*. Resolving
+/// same rules, and an install PADE can *see* is always one it can *run*. Resolving
 /// to an absolute path (rather than handing a bare name to the child process) is
 /// what lets a session start from a directory that only the live PATH knows about.
 pub(crate) fn program(command: &str) -> Option<PathBuf> {
@@ -211,7 +211,7 @@ pub(crate) fn spawn_environment(command: &str) -> &'static [(&'static str, &'sta
 }
 
 /// Args to launch an interactive session of `command` with - the CLI's
-/// skip-every-permission ("yolo") flag(s), so ADE runs it autonomously. Empty for
+/// skip-every-permission ("yolo") flag(s), so PADE runs it autonomously. Empty for
 /// an unknown command or a plain shell (which has nothing to bypass), so `pty.rs`
 /// stays agent-agnostic.
 pub(crate) fn session_arguments(command: &str) -> &'static [&'static str] {
@@ -221,7 +221,7 @@ pub(crate) fn session_arguments(command: &str) -> &'static [&'static str] {
 /// The flag that pins `command`'s session to a caller-chosen conversation id
 /// (and resumes that exact conversation on a later spawn with the same id) -
 /// e.g. `--session-id` for Claude. `None` for a CLI with no equivalent, in which
-/// case ADE can't target a specific conversation and won't try. See
+/// case PADE can't target a specific conversation and won't try. See
 /// `session_id_flag` on the registry entry.
 pub(crate) fn session_id_flag(command: &str) -> Option<SessionIdFlag> {
     definition(command).and_then(|agent| agent.session_id_flag)
@@ -258,7 +258,7 @@ fn is_claude_conversation_recorded(conversation_id: &str) -> bool {
         .any(|entry| entry.path().join(&transcript).is_file())
 }
 
-/// How `command`'s own UI theme is forced to ADE's scheme, if the registry
+/// How `command`'s own UI theme is forced to PADE's scheme, if the registry
 /// knows a mechanism (`theming.rs` interprets it). `None` for an unknown
 /// command or a CLI with no theme setting.
 pub(crate) fn theme_config(command: &str) -> Option<&'static ThemeConfig> {
@@ -272,7 +272,7 @@ pub(crate) fn commands() -> impl Iterator<Item = &'static str> {
 }
 
 /// Whether `command`'s input composer box follows the *detected* terminal
-/// background (rather than a config/env theme), and so needs ADE's Windows
+/// background (rather than a config/env theme), and so needs PADE's Windows
 /// light-console workaround. `pty.rs` gates the `cmd /c color F0 & …` prefix on
 /// this plus `cfg!(windows)` and a light scheme. `false` for an unknown command
 /// or a CLI that themes its box some other way.

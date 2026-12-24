@@ -1,11 +1,11 @@
-//! Force each installed agent's own UI theme to match ADE's light/dark scheme.
+//! Force each installed agent's own UI theme to match PADE's light/dark scheme.
 //!
 //! Why a file and spawn-time signals, and never the terminal protocol: an
 //! agent's `auto` theme follows the *terminal* - Claude Code resolves its scheme
 //! as `live override ?? $COLORFGBG ?? dark`, and the live override is only ever
 //! set by the answer to an OSC 11 background-color query. On Windows that query
 //! never reaches the terminal emulator, so the override is never set and an
-//! `auto` theme is frozen at whatever the environment said on launch day. ADE
+//! `auto` theme is frozen at whatever the environment said on launch day. PADE
 //! therefore never leaves an agent on `auto`: it names the theme itself.
 //!
 //! **The DECSET 2031 `?997` relay cannot re-theme a running agent on Windows,
@@ -28,7 +28,7 @@
 //! next frame with nothing published. Only light-vs-dark still has to be told.
 //!
 //! **What re-themes a RUNNING session is a theme file the agent watches.** Claude
-//! Code re-renders when a theme *definition* it is using changes on disk, so ADE
+//! Code re-renders when a theme *definition* it is using changes on disk, so PADE
 //! owns one definition (`~/.claude/themes/pade.json`), selects it per session
 //! with `--settings` - never by writing a settings file of the user's - and
 //! rewrites it on every scheme flip. Measured: an idle session repaints into the
@@ -40,10 +40,10 @@
 //! a CLI with neither (opencode) - a whole TUI-config file selected per spawn via
 //! an env var, naming a custom per-scheme theme whose colors are plain strings so
 //! the ConPTY-poisoned probe stops mattering. All of it is per session, never via
-//! a user-global config file that would leak ADE's choice into the user's other
+//! a user-global config file that would leak PADE's choice into the user's other
 //! terminals. A spawn-time theme cannot follow a mid-session flip, so for those
 //! agents the frontend respawns the idle ones (App's `restartSpawnThemedAgents`,
-//! each resuming its own conversation) while ADE re-themes xterm's palette in
+//! each resuming its own conversation) while PADE re-themes xterm's palette in
 //! place.
 
 use crate::util::{off_worker, LatestSlot};
@@ -53,7 +53,7 @@ use std::sync::{LazyLock, PoisonError};
 
 use crate::util::write_if_stale;
 
-/// ADE's resolved appearance - the frontend's `appearance.scheme`, on the wire.
+/// PADE's resolved appearance - the frontend's `appearance.scheme`, on the wire.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum Scheme {
@@ -203,7 +203,7 @@ pub(crate) fn publish_live_themes(scheme: Scheme) -> std::io::Result<()> {
 static THEME_PUBLICATIONS: LazyLock<LatestSlot<()>> = LazyLock::new(LatestSlot::default);
 
 /// Re-theme every running live-themed session to `scheme`. The frontend calls
-/// this the moment ADE's appearance flips; the agent's own file watcher does the
+/// this the moment PADE's appearance flips; the agent's own file watcher does the
 /// rest, so a conversation in flight is never restarted to follow the theme.
 #[tauri::command]
 pub(crate) async fn agent_theme_publish(scheme: Scheme) -> Result<(), String> {
@@ -239,12 +239,12 @@ const PADE_DARK_THEME_JSON: &str = r##"{"$schema":"https://opencode.ai/theme.jso
 /// tests exercise this against temp dirs.
 ///
 /// Why writing into the *user's* opencode themes dir doesn't violate the
-/// never-write-user-global-config doctrine: the doctrine guards against ADE
+/// never-write-user-global-config doctrine: the doctrine guards against PADE
 /// changing what the user's own sessions render (the stale settings.json
 /// `theme` keys the old file mechanism left behind). `pade-light.json` /
 /// `pade-dark.json` are ADDITIVE, pade-namespaced theme *definitions* - inert
 /// until a spawn's `OPENCODE_TUI_CONFIG` selects one. The user's own tui.json,
-/// and therefore every opencode session the user launches outside ADE, is
+/// and therefore every opencode session the user launches outside PADE, is
 /// untouched.
 fn materialize_tui_config(
     contents: &str,

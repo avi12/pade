@@ -3,7 +3,7 @@
 //! Codex records every interactive session as a rollout file under its home
 //! (`$CODEX_HOME`, `~/.codex` by default), at
 //! `sessions/<yyyy>/<mm>/<dd>/rollout-…-<uuid>.jsonl`, whose first line is a `session_meta` carrying the session's `cwd` and how it was
-//! started. ADE has no way to *choose* that id at spawn (unlike Claude's
+//! started. PADE has no way to *choose* that id at spawn (unlike Claude's
 //! `--session-id`), so when a session must respawn - a scheme flip re-theming
 //! an arg-themed CLI - the newest interactive rollout for the same working
 //! directory is the conversation to reopen with `codex resume <uuid>`.
@@ -142,14 +142,14 @@ pub(super) fn interactive_session_id(metadata_line: &str, wanted_cwd: &str) -> O
     InteractiveSession::from_metadata_line(metadata_line)?.id_in(wanted_cwd)
 }
 
-/// How long the `opencode db` lookup may take before ADE gives up and spawns a
+/// How long the `opencode db` lookup may take before PADE gives up and spawns a
 /// fresh conversation instead. The child can stall indefinitely - a wedged
 /// sqlite lock from another opencode process, or its CLI deciding to wait on
 /// stdin - and a resume flag is never worth a hang.
 const OPENCODE_DB_LOOKUP_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// The newest recorded opencode session for `cwd`, read through opencode's own
-/// `db` subcommand so ADE takes no sqlite dependency for one lookup. Only a
+/// `db` subcommand so PADE takes no sqlite dependency for one lookup. Only a
 /// session that actually exists is worth a resume flag: a blind `--continue`
 /// makes opencode walk its legacy session history, which currently throws a
 /// user-visible "unexpected server error" on Windows (opencode #28486) - and
@@ -218,7 +218,7 @@ fn opencode_session_id(output: &str) -> Option<String> {
 
 /// The extra launch arguments that reopen the agent's recorded conversation -
 /// `["resume", "<uuid>"]` for Codex, `["--session", "<ses_…>"]` for opencode -
-/// empty when the agent has no resume mechanism ADE can drive (Claude and
+/// empty when the agent has no resume mechanism PADE can drive (Claude and
 /// Copilot are pinned at spawn by PADE's own id instead) or nothing is
 /// recorded. The session the agent itself reported for `conversation_id` wins
 /// (exact - see `running_model`); otherwise the newest one recorded in `cwd`.

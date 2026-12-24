@@ -31,7 +31,7 @@ fn installed_names_lead_with_the_canonical_command() {
     assert!(names.contains(&"codex-x86_64-pc-windows-msvc"));
 }
 
-/// A command ADE has no entry for - a task runner, an editor - resolves under
+/// A command PADE has no entry for - a task runner, an editor - resolves under
 /// its own name and carries no agent baggage.
 #[test]
 fn an_unknown_command_is_only_ever_itself() {
@@ -44,7 +44,7 @@ fn an_unknown_command_is_only_ever_itself() {
 }
 
 /// Claude can pin/resume a conversation by id; agents without the flag can't
-/// be targeted, so ADE leaves them out of the restart-to-resume flow.
+/// be targeted, so PADE leaves them out of the restart-to-resume flow.
 #[test]
 fn only_agents_with_a_session_id_flag_can_be_resumed_by_id() {
     assert_eq!(
@@ -76,7 +76,7 @@ fn theme_mechanisms_match_each_agent() {
         theme_config("aider"),
         Some(ThemeConfig::SpawnEnvironment { .. })
     ));
-    // Codex themes its whole TUI from a named `[tui] theme`; ADE forces
+    // Codex themes its whole TUI from a named `[tui] theme`; PADE forces
     // Codex's own light/dark defaults per launch with `-c tui.theme=…`.
     assert!(matches!(
         theme_config("codex"),
@@ -129,7 +129,7 @@ fn agent_knowledge_is_keyed_by_the_canonical_command() {
         oneshot_invocation("grok"),
         Some(&["--no-auto-update", "-p"][..])
     );
-    // Claude's renderer is the user's choice, not ADE's: forcing the
+    // Claude's renderer is the user's choice, not PADE's: forcing the
     // alt-screen one moves the scrollback inside the agent, and every wheel
     // tick then round-trips through it instead of scrolling locally.
     assert_empty(spawn_environment("claude"));
@@ -138,7 +138,7 @@ fn agent_knowledge_is_keyed_by_the_canonical_command() {
 /// opencode's whole registry surface: `run` is its headless one-shot,
 /// `--auto` its skip-permissions mode, and its `system` theme follows the
 /// terminal - but `ConPTY` poisons the OSC 10/11 probe its light/dark
-/// detection rides, so a light ADE forces the mode-independent `pade-light`
+/// detection rides, so a light PADE forces the mode-independent `pade-light`
 /// theme via a per-spawn `OPENCODE_TUI_CONFIG` file while dark needs no
 /// override. No session-id handle.
 #[test]
@@ -155,7 +155,7 @@ fn opencode_runs_headless_via_run_and_autonomous_via_auto() {
     };
     assert_eq!(*variable, "OPENCODE_TUI_CONFIG");
     // Each scheme selects its own plain-string pade theme (both defined, so a
-    // dark ADE is truthful too - a flip re-themes by respawn).
+    // dark PADE is truthful too - a flip re-themes by respawn).
     assert_eq!(
         *light,
         Some(r#"{"$schema":"https://opencode.ai/tui.json","theme":"pade-light"}"#)
@@ -168,7 +168,7 @@ fn opencode_runs_headless_via_run_and_autonomous_via_auto() {
     // no restart-to-resume handle.
     assert!(session_id_flag("opencode").is_none());
     assert_empty(spawn_environment("opencode"));
-    // ConPTY resize refills paint from the console buffer, so a light ADE
+    // ConPTY resize refills paint from the console buffer, so a light PADE
     // keeps the console-buffer flip (like Codex).
     assert!(needs_light_console_fix("opencode"));
     // Installed under its own name only - no installer aliases.
@@ -192,7 +192,7 @@ fn headless_agents_lead_with_the_preferred_one() {
 }
 
 /// Muse Code and Qwen Code: a headless one-shot, a yolo switch, and nothing
-/// ADE can force or resume by id.
+/// PADE can force or resume by id.
 #[test]
 fn muse_and_qwen_run_headless_and_autonomous() {
     assert_eq!(oneshot_invocation("muse"), Some(&["exec"][..]));
