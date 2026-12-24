@@ -2,7 +2,7 @@
 
 import type { Terminal } from "@xterm/xterm";
 
-import { AgentId } from "@/lib/agent/agent-icon";
+import { AgentId } from "@/lib/agent/agent-id";
 import { Command, sendMessage } from "@/lib/ipc/messaging";
 import { readClipboardText, writeClipboardText } from "@/lib/ipc/platform";
 import { showToast } from "@/lib/stores/ui/toast.svelte";

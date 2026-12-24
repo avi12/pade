@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { AgentId } from "@/lib/agent/agent-icon";
+import { AgentId } from "@/lib/agent/agent-id";
 import {
   projectModelDefault,
   startingModelChoice,

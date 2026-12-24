@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { AgentId } from "@/lib/agent/agent-icon";
+import { AgentId } from "@/lib/agent/agent-id";
 import { attachKeyOverrides } from "@/lib/terminal/input/terminal-keys";
 
 function shiftEnterWrites(agent: string) {

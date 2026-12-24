@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { AgentId } from "@/lib/agent/agent-icon";
+  import { AgentId } from "@/lib/agent/agent-id";
   import type { LimitReset } from "@/lib/types/usage";
   import type { AgentGroup } from "@/lib/usage/groups/usage-model";
   import {

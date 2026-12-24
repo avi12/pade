@@ -5,7 +5,7 @@
   // screen (fullscreen framebuffer; send both sizes, serialize refits, ask the
   // program to repaint). lib/terminal/fit/terminalFit owns that policy, and
   // lib/terminal/session/terminalSession the live session behind this view.
-  import { AgentId } from "@/lib/agent/agent-icon";
+  import { AgentId } from "@/lib/agent/agent-id";
   import { appearance, effective } from "@/lib/settings/prefs.svelte";
   import { compactionHeadroom } from "@/lib/stores/agent/context.svelte";
   import { setSessionStatus } from "@/lib/stores/session/sessions.svelte";

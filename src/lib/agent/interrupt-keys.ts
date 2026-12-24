@@ -12,7 +12,7 @@
 //
 // Any other agent runs in a terminal UI, where Esc is the interrupt.
 
-import { AgentId } from "@/lib/agent/agent-icon";
+import { AgentId } from "@/lib/agent/agent-id";
 import { Command, sendMessage } from "@/lib/ipc/messaging";
 import { encodeChord, normalizeChord } from "@/lib/terminal/input/key-chord";
 import type { ClaudeKeybindings } from "@/lib/types/agent";

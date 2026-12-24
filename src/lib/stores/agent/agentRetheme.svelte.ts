@@ -23,7 +23,7 @@
 
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 
-import { AgentId } from "@/lib/agent/agent-icon";
+import { AgentId } from "@/lib/agent/agent-id";
 import { Command, sendMessage } from "@/lib/ipc/messaging";
 import { registerSessionState, SessionStateKey } from "@/lib/session/lifecycle/session-scope";
 import { appearance } from "@/lib/settings/prefs.svelte";

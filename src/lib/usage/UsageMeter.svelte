@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { AgentId } from "@/lib/agent/agent-icon";
+  import { AgentId } from "@/lib/agent/agent-id";
   import { fetchAccountReading, latestAccount } from "@/lib/stores/usage/accountReadings.svelte";
   import { limitResetOffers, refreshLimitResetOffers } from "@/lib/stores/usage/limitReset.svelte";
   import type { AgentSession } from "@/lib/types/agent";
