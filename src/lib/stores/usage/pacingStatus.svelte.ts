@@ -1,3 +1,7 @@
+// Reactive selectors over pacing's state for the UI: what holds a session, its
+// active steps, how many sessions are slowed and each agent's forecast. Read by
+// the pacing badge, the Config panel and the hold and pause stores.
+
 import { latestAccount } from "@/lib/stores/usage/accountReadings.svelte";
 import { continueTime, isRestPending } from "@/lib/stores/usage/pacing-notes";
 import { throttledSessions } from "@/lib/stores/usage/pacingControl.svelte";

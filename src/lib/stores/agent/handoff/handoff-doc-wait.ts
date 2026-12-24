@@ -1,3 +1,7 @@
+// Waiting for a handoff doc to land on disk: the change feed and a direct disk
+// poll race, and whichever sees the doc first ends the wait. Read by the doc
+// request (handoff-doc-request) before it ends the old session.
+
 import type { UnlistenFn } from "@tauri-apps/api/event";
 
 import { Command, EventType, onMessage, sendMessage } from "@/lib/ipc/messaging";

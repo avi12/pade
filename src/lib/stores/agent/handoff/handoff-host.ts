@@ -1,3 +1,7 @@
+// The contract between the handoff controller and the app shell: the sessions,
+// agents and prefs the shell supplies, read inside its `$effect`. Used by the
+// controller (handoff.svelte) and the doc request.
+
 import type { Agent, AgentSession } from "@/lib/types/agent";
 
 /** What the app shell provides. The reads run inside the shell's `$effect`, so

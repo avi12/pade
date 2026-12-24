@@ -1,3 +1,8 @@
+// Pacing's state, persisted across reloads: each session's pace, why it is held,
+// what pacing did to it, skips, rests, forecasts and the usage samples rates
+// are measured from. Written by the pacing loop (usagePacing), read through
+// pacingStatus.
+
 import { SvelteMap } from "svelte/reactivity";
 
 import { windowLabel } from "@/lib/ipc/platform";

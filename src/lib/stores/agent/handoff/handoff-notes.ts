@@ -1,3 +1,7 @@
+// The status lines a handoff shows while it waits for running work and while it
+// is under way, tied to the project they are about. Built by the trigger, the
+// doc request and the cycle; held by handoff-state.
+
 import { measuredContextPercentage } from "@/lib/stores/agent/context.svelte";
 import { HandoffReason } from "@/lib/stores/agent/handoff/handoff-prompts";
 import type { Agent, AgentSession } from "@/lib/types/agent";

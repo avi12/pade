@@ -1,3 +1,7 @@
+// The badge's door into the live pacing loop: the loop registers its overrides
+// here, and the badge actions, the terminal and the handoff flow call ease,
+// skip, resume and take-over without importing the loop itself.
+
 /** The overrides a badge offers, wired to the live pacing loop. */
 interface PacingController {
   ease: (id: string) => Promise<void>;

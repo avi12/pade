@@ -1,3 +1,6 @@
+// Which agent takes over a handed-off session: the same one while it has usage
+// headroom, otherwise the first other agent that does. Read by the handoff cycle.
+
 import { Command, sendMessage } from "@/lib/ipc/messaging";
 import { HandoffReason } from "@/lib/stores/agent/handoff/handoff-prompts";
 import { fetchAccountReading } from "@/lib/stores/usage/accountReadings.svelte";

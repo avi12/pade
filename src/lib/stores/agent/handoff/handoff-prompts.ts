@@ -1,3 +1,7 @@
+// The words and names of a handoff: why it happened (`HandoffReason`), the
+// request typed into the agent, and the per-session doc file name. The one home
+// for that wording, shared by the trigger, the doc request and the cycle.
+
 import { submittedPrompt } from "@/lib/terminal/input/terminal-input";
 
 /** The doc-name token for a session id with no usable leading segment, and the

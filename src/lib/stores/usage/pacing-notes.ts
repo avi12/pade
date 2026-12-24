@@ -1,3 +1,7 @@
+// Pure reads of a paced session's state: whether its stop holds mid-turn, where
+// a held session moves next, when it continues, and its status line. Used by
+// the pacing loop (usagePacing) and the status selectors (pacingStatus).
+
 import { MILLISECONDS_PER_MINUTE, spokenTime } from "@/lib/usage/pacing/engine/pacing-policy";
 import { windowName } from "@/lib/usage/pacing/engine/usage-pace";
 import type { PaceState } from "@/lib/usage/pacing/session-control/pace-state";

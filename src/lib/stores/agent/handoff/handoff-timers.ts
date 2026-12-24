@@ -1,3 +1,7 @@
+// Every timer and feed listener one handoff controller has in flight, tracked so
+// `dispose()` can tear them all down from one place. Shared by the controller,
+// the doc wait, the doc request and the first-turn watch.
+
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { SvelteSet } from "svelte/reactivity";
 

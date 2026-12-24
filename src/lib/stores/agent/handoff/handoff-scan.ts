@@ -1,3 +1,7 @@
+// The near-limit scan's decision for one session - leave it, hold it back for
+// its running work, or hand it off now - as a pure verdict. The trigger
+// (handoff-trigger) acts on it.
+
 import { agentReportsBusy } from "@/lib/stores/agent/agentActivity.svelte";
 import { compactionHeadroom, measuredContextPercentage } from "@/lib/stores/agent/context.svelte";
 import { hasPersistentMarker } from "@/lib/stores/agent/handoff/handoff-markers";

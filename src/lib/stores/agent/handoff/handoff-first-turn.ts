@@ -1,3 +1,7 @@
+// Whether a handoff's successor really ran its first turn, judged only by the
+// agent's own activity report. The handoff cycle reads it before deleting the
+// doc that turn was meant to consume.
+
 import { agentReportsBusy } from "@/lib/stores/agent/agentActivity.svelte";
 import type { HandoffTimers } from "@/lib/stores/agent/handoff/handoff-timers";
 
