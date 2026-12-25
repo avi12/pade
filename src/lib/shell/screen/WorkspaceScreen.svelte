@@ -280,6 +280,7 @@
          opens; a session in any project's pane can open it. -->
     <ModelMenuPopover
       onchoose={async pick => await automation.requestModel(pick)}
+      onlock={async lock => await automation.lockModel(lock)}
       sessions={windowSessions.sessions}
     />
     <RecoveryNotes note={automation.noteFor(windowSessions.activeProject)} />

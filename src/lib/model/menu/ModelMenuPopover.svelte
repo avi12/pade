@@ -7,12 +7,16 @@
   import type { AgentSession, ModelChoice } from "@/lib/types/agent";
   import { rovingMenu } from "@/lib/ui/keyboard/roving-menu";
 
-  const { sessions, onchoose }: {
+  const { sessions, onchoose, onlock }: {
     /** Every session a chip can open the menu for. */
     sessions: AgentSession[];
     onchoose: (pick: {
       session: AgentSession;
       choice: ModelChoice;
+    }) => Promise<void>;
+    onlock: (lock: {
+      session: AgentSession;
+      isLocked: boolean;
     }) => Promise<void>;
   } = $props();
 
@@ -31,6 +35,10 @@
       onchoose={async choice => await onchoose({
         session,
         choice
+      })}
+      onlock={async isLocked => await onlock({
+        session,
+        isLocked
       })}
       {session}
     />

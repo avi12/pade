@@ -8,6 +8,7 @@ interface PacingController {
   skip: (id: string) => Promise<void>;
   resume: (id: string) => Promise<void>;
   takeOver: (id: string) => Promise<void>;
+  lock: (id: string) => Promise<void>;
 }
 
 let controller: PacingController | null = null;
@@ -31,6 +32,12 @@ export async function skipPacing(id: string) {
 /** Continue a stopped or resting session now. */
 export async function resumePacing(id: string) {
   await controller?.resume(id);
+}
+
+/** The user locked a session's model and effort: pacing lets go of it at once,
+ *  keeping the model and effort it runs now, and leaves it alone from then on. */
+export async function lockPacing(id: string) {
+  await controller?.lock(id);
 }
 
 /** A prompt was submitted in a session - by the user, or by a PADE flow such

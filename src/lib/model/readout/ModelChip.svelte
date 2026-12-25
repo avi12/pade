@@ -20,6 +20,15 @@
       command: session.agent.command
     })
   );
+
+  const isLocked = $derived(session.modelChoice?.isLocked === true);
+  const lockNote = $derived.by(() => {
+    if (isLocked) {
+      return " · locked against pacing";
+    }
+
+    return "";
+  });
 </script>
 
 {#if look !== null}
@@ -31,7 +40,7 @@
     class="model-chip"
     aria-label={`${look.label} - change model or effort`}
     data-noreorder
-    data-tooltip={`${look.label} · click to change`}
+    data-tooltip={`${look.label}${lockNote} · click to change`}
     onclick={async () => await openModelMenu({
       session,
       opener: ModelMenuOpener.PANE
@@ -42,6 +51,9 @@
     <span class="name">{look.running.name}</span>
     {#if look.running.isUltracode}
       <Icon name="bolt" size={12} />
+    {/if}
+    {#if isLocked}
+      <Icon name="lock" size={12} />
     {/if}
     <EffortBars --effort-bar-width="3px" --effort-bars-height="12px" bars={look.bars} />
     {#if look.running.effort !== null}

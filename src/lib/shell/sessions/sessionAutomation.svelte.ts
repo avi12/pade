@@ -24,11 +24,12 @@ import { transferNaming } from "@/lib/stores/session/sessionNaming.svelte";
 import { sessionStatus } from "@/lib/stores/session/sessions.svelte";
 import { createResourceHeadroom } from "@/lib/stores/system/resourceHeadroom.svelte";
 import { showToast } from "@/lib/stores/ui/toast.svelte";
+import { lockPacing } from "@/lib/stores/usage/pacing-controller";
 import { pacingHoldOn } from "@/lib/stores/usage/pacingHold.svelte";
 import { createUsagePacing } from "@/lib/stores/usage/usagePacing.svelte";
 import { createUsageResume } from "@/lib/stores/usage/usageResume.svelte";
 import { SessionStatus } from "@/lib/types/agent";
-import type { Agent, AgentSession } from "@/lib/types/agent";
+import type { Agent, AgentSession, ModelChoice } from "@/lib/types/agent";
 import { HeadroomResource } from "@/lib/types/system-load";
 import { isPacingOn } from "@/lib/usage/pacing/engine/steps/pacing-policy";
 
@@ -96,21 +97,24 @@ export function createSessionAutomation({
   // A model / effort picked from a tab: applied in place where the agent can
   // take it, else by relaunching the session on its own conversation once it
   // is quiet - the same in-place restart a spawn-time theme change uses.
+  // Laid over the session's own choice, so every later launch of it keeps it.
+  function rememberChoice({ id, choice }: { id: string; choice: ModelChoice }) {
+    windowSessions.sessions = windowSessions.sessions.map(session =>
+      session.id === id
+        ? {
+            ...session,
+            modelChoice: {
+              ...session.modelChoice,
+              ...choice
+            }
+          }
+        : session
+    );
+  }
+
   const modelSwitcher = createModelSwitcher({
     isHandingOff: id => autoHandoff.isHandingOff(id),
-    rememberChoice({ id, choice }) {
-      windowSessions.sessions = windowSessions.sessions.map(session =>
-        session.id === id
-          ? {
-              ...session,
-              modelChoice: {
-                ...session.modelChoice,
-                ...choice
-              }
-            }
-          : session
-      );
-    },
+    rememberChoice,
     async relaunch(id) {
       const target = windowSessions.sessions.find(session => session.id === id);
       if (target === undefined) {
@@ -271,6 +275,20 @@ export function createSessionAutomation({
     writeHandoffDoc: autoHandoff.writeHandoffDoc,
     /** Apply a model / effort picked from a tab. */
     requestModel: modelSwitcher.request,
+    /** Lock a session's model and effort against usage pacing, or unlock it.
+     *  Kept on the session's choice, so it outlives a restart or a handoff. */
+    async lockModel({ session, isLocked }: { session: AgentSession; isLocked: boolean }) {
+      rememberChoice({
+        id: session.id,
+        choice: {
+          isLocked
+        }
+      });
+
+      if (isLocked) {
+        await lockPacing(session.id);
+      }
+    },
     usagePacing,
     /** The status line of whichever automatic recovery is running, if any - a
      *  handoff's only while its project is the one in front. */

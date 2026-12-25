@@ -74,3 +74,36 @@ describe("a pacing record the session has outrun", () => {
     expect(adaptedChoice(SESSION)).toBeNull();
   });
 });
+
+describe("releasing a session the user locked", () => {
+  it("forgets pacing's steps and keeps the model it runs now", async () => {
+    storeRecord();
+    const switches: unknown[] = [];
+    const adapter = createUsageAdapter({
+      async switchModel(switched) {
+        switches.push(switched);
+      },
+      announce() {}
+    });
+    observeRunningModel({
+      id: SESSION,
+      model: "claude-sonnet-5-5",
+      effort: "low",
+      isUltracode: false
+    });
+
+    await adapter.release({
+      id: SESSION,
+      project: "C:/project",
+      agent: {
+        id: "claude",
+        label: "Claude Code",
+        command: "claude",
+        reordersBidi: false
+      }
+    });
+
+    expect(adaptedSteps(SESSION)).toEqual([]);
+    expect(switches).toEqual([]);
+  });
+});

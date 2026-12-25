@@ -42,10 +42,12 @@ export function realAgents(agents: readonly Agent[]) {
 }
 
 /** A model and/or reasoning effort picked for one session, or as a workspace's
- *  default for one agent. */
+ *  default for one agent. `isLocked` (a session's choice only): usage pacing
+ *  leaves the session's model and effort alone. */
 export const ModelChoice = z.object({
   model: z.string().optional(),
-  effort: z.string().optional()
+  effort: z.string().optional(),
+  isLocked: z.boolean().optional()
 });
 
 export type ModelChoice = z.infer<typeof ModelChoice>;

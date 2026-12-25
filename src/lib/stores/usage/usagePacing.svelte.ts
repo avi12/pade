@@ -30,7 +30,8 @@
 // window resets. A window whose pace lasts to its reset, close to it, holds no one
 // (lib/usage/pacing/engine/rate/week-reset). The user can override any agent from its tab badge
 // (`easePacing`, `skipPacing`, `resumePacing`): ease one step, leave it alone for
-// the rest of its window, or resume a stopped one now. A prompt sent to a held
+// the rest of its window, or resume a stopped one now. Locking a session's model
+// and effort from its model menu (`lockPacing`) leaves it alone for good. A prompt sent to a held
 // agent - the user's Enter, or a PADE handoff request - wins the same way
 // (`takeOverPacing`) the moment it is sent: that turn keeps the slower setup
 // but nothing refuses its tool calls or its subagents' until it goes quiet. Pauses are remembered per window, so
@@ -1574,8 +1575,27 @@ export function createUsagePacing(host: PacingHost) {
       }));
   }
 
+  // Skipped for a while, or locked by the user for good: pacing leaves it be.
   function isSkipped(id: string) {
-    return (skippedUntil.get(id) ?? 0) > Date.now();
+    const isLocked = sessionOf(id)?.modelChoice?.isLocked === true;
+    return isLocked || (skippedUntil.get(id) ?? 0) > Date.now();
+  }
+
+  // Let go of a session the user took out of pacing: no verdict, no throttle
+  // on its subagents, and no pause.
+  async function letGo(session: AgentSession) {
+    verdicts.delete(session.id);
+    // Left alone, the session drops out of the round's reports, which lifts
+    // its subagents' holds next round; lift them now, so a blocked spawn
+    // works at once.
+    await setThrottlePart({
+      target: {
+        command: session.agent.command,
+        conversationId: session.conversationId
+      },
+      throttle: NO_THROTTLE
+    });
+    await resume(session.id);
   }
 
   // Leave a session alone until `until` - never shortening a longer hold the
@@ -1920,18 +1940,7 @@ export function createUsagePacing(host: PacingHost) {
         id,
         until
       });
-      verdicts.delete(id);
-      // Left alone, the session drops out of the round's reports, which lifts
-      // its subagents' holds next round; lift them now, so a blocked spawn
-      // works at once.
-      await setThrottlePart({
-        target: {
-          command: session.agent.command,
-          conversationId: session.conversationId
-        },
-        throttle: NO_THROTTLE
-      });
-      await resume(id);
+      await letGo(session);
       await adapter.restoreSession(session);
       record({
         id,
@@ -1942,7 +1951,20 @@ export function createUsagePacing(host: PacingHost) {
       });
     },
     resume: continueAnyway,
-    takeOver
+    takeOver,
+    async lock(id) {
+      const session = sessionOf(id);
+      if (session === undefined) {
+        return;
+      }
+
+      await letGo(session);
+      await adapter.release(session);
+      record({
+        id,
+        text: "locked on its model and effort"
+      });
+    }
   });
 
   return {

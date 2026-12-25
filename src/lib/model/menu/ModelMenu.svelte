@@ -6,6 +6,7 @@
   // stores/modelSwitch).
 
   import EffortPicker from "@/lib/model/menu/EffortPicker.svelte";
+  import ModelLockToggle from "@/lib/model/menu/ModelLockToggle.svelte";
   import ModelPicker from "@/lib/model/menu/ModelPicker.svelte";
   import { modelDisplayName } from "@/lib/model/model-display-name";
   import { modelLabel } from "@/lib/model/model-label";
@@ -14,9 +15,11 @@
   import { pendingModelSwitch, SwitchWait } from "@/lib/stores/model/modelSwitch.svelte";
   import type { AgentSession, ModelChoice } from "@/lib/types/agent";
 
-  const { session, onchoose }: {
+  const { session, onchoose, onlock }: {
     session: AgentSession;
     onchoose: (choice: ModelChoice) => Promise<void>;
+    /** Lock the session's model and effort against usage pacing, or unlock it. */
+    onlock: (isLocked: boolean) => Promise<void>;
   } = $props();
 
   const WAITING_FOR_NOTES: Record<SwitchWait, string> = {
@@ -81,6 +84,9 @@
   {#if pendingNote !== null}
     <p class="note pending">{pendingNote}</p>
   {/if}
+
+  <header class="menu-separator">Pacing</header>
+  <ModelLockToggle isLocked={session.modelChoice?.isLocked === true} ontoggle={onlock} />
 </section>
 
 <style>

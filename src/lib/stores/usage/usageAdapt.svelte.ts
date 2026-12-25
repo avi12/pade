@@ -339,13 +339,9 @@ export function createUsageAdapter(host: AdaptHost) {
     return true;
   }
 
-  /** Put one session back on the user's own choice. */
-  async function restoreSession(session: AgentSession) {
-    const record = adapted.get(session.id);
-    if (record === undefined) {
-      return;
-    }
-
+  /** Forget pacing's steps on one session without switching it back: it keeps
+   *  running what it runs now. Whether pacing's own step was still standing. */
+  async function release(session: AgentSession) {
     const isUntouched = pacingRecord(session) !== undefined;
     setAdapted({
       id: session.id,
@@ -355,7 +351,17 @@ export function createUsageAdapter(host: AdaptHost) {
       session,
       model: null
     });
+    return isUntouched;
+  }
 
+  /** Put one session back on the user's own choice. */
+  async function restoreSession(session: AgentSession) {
+    const record = adapted.get(session.id);
+    if (record === undefined) {
+      return;
+    }
+
+    const isUntouched = await release(session);
     if (isUntouched) {
       await switchTo({
         session,
@@ -389,6 +395,7 @@ export function createUsageAdapter(host: AdaptHost) {
     },
     stepDown,
     stepUp,
+    release,
     restoreSession,
     restore
   };
