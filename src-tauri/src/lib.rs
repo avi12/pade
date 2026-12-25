@@ -155,6 +155,7 @@ pub fn run() {
             agents::transcripts::session_context::agent_session_goal,
             agents::transcripts::token_burn::session_token_usage,
             agents::running_model::agent_running_model,
+            agents::running_model::agent_turn_failure,
             agents::running_model::agent_model_options,
             agents::running_model::agent_apply_model,
             agents::buddy::agent_buddy_speech,

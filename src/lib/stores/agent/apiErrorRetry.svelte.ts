@@ -14,9 +14,15 @@
 // does; the timers, note and scan are the shared lib/stores/agent/recoveryLoop, and the
 // app shell supplies sessions and the handoff through `RecoveryHost` and drives
 // the scan from a component `$effect`.
+//
+// Claude says so itself: its `StopFailure` hook reports a turn that ended on an
+// API error, with the error's type (`observeTurnFailure`), so its terminal is
+// never read for one - tool output full of "connection error" or "status 503"
+// would trip the sniffer. Every other agent's stop is read off its output.
 
 import { SvelteMap } from "svelte/reactivity";
 
+import { AgentId } from "@/lib/agent/agent-id";
 import { Command, sendMessage } from "@/lib/ipc/messaging";
 import { registerSessionState, SessionStateKey } from "@/lib/session/lifecycle/session-scope";
 import { createRecoveryLoop } from "@/lib/stores/agent/recoveryLoop.svelte";
@@ -24,7 +30,7 @@ import type { RecoveryHit, RecoveryHost } from "@/lib/stores/agent/recoveryLoop.
 import { sessionStatus } from "@/lib/stores/session/sessions.svelte";
 import { CONTINUE_PROMPT, hasUsageLimit, isUsageLimitStop } from "@/lib/stores/usage/usageResume.svelte";
 import { SessionStatus } from "@/lib/types/agent";
-import type { AgentSession } from "@/lib/types/agent";
+import type { AgentSession, TurnFailure } from "@/lib/types/agent";
 
 /** How often a stuck session is nudged to continue. */
 const RETRY_MS = 30_000;
@@ -57,7 +63,21 @@ const API_ERROR_RE = new RegExp(
   "i"
 );
 
+/** The agents whose own hooks report a turn ending on an API error. */
+const HOOK_REPORTING_AGENTS: readonly string[] = [AgentId.CLAUDE];
+
+/** The error types worth a retry: the server's own failures, and the ones the
+ *  agent can't name (a dropped connection). A usage limit is auto-resume's; an
+ *  auth, billing or request error would only fail again. */
+const RETRYABLE_FAILURES: readonly string[] = ["server_error", "unknown"];
+
+/** A failure reported longer ago than this is history, not a stop to retry -
+ *  one read back when the app or the pane starts. */
+const STALE_FAILURE_MS = 5 * 60_000;
+
 const hits = new SvelteMap<string, RecoveryHit>();
+/** The newest hook-reported failure each session has acted on. */
+const handledFailureAt = new SvelteMap<string, number>();
 
 /** Whether a chunk of agent output is a transient API-side stop worth retrying -
  *  an "API Error", an overloaded/500/502/503/529 server error, or a dropped
@@ -69,13 +89,31 @@ export function parseApiError({ text }: { text: string }) {
 /** Feed a chunk of a session's PTY output through the API-error sniffer. A TUI
  *  repaints its error on every frame, so a session already marked (or already
  *  scheduled for retry) is left alone, as is one waiting out a usage limit. */
-export function observeApiError({ id, chunk }: { id: string; chunk: string }) {
-  const isAlreadyHandled = hits.has(id) || hasUsageLimit(id);
+export function observeApiError({ id, chunk, agentId }: { id: string; chunk: string; agentId: string }) {
+  const isReportedByHook = HOOK_REPORTING_AGENTS.includes(agentId);
+  const isAlreadyHandled = isReportedByHook || hits.has(id) || hasUsageLimit(id);
   if (isAlreadyHandled) {
     return;
   }
 
   if (parseApiError({ text: chunk })) {
+    hits.set(id, { isScheduled: false });
+  }
+}
+
+/** A turn failure the agent's own hook reported: a fresh, retryable one marks
+ *  the session for a retry, once. */
+export function observeTurnFailure({ id, failure }: { id: string; failure: TurnFailure | null }) {
+  if (failure === null) {
+    return;
+  }
+
+  const isNew = failure.reportedAt > (handledFailureAt.get(id) ?? 0);
+  const isFresh = Date.now() - failure.reportedAt < STALE_FAILURE_MS;
+  const isRetryable = RETRYABLE_FAILURES.includes(failure.kind);
+  handledFailureAt.set(id, Math.max(failure.reportedAt, handledFailureAt.get(id) ?? 0));
+  const isRetryDue = isNew && isFresh && isRetryable && !hasUsageLimit(id);
+  if (isRetryDue) {
     hits.set(id, { isScheduled: false });
   }
 }
@@ -101,7 +139,10 @@ export function createApiErrorRetry(host: RecoveryHost) {
   registerSessionState({
     key: SessionStateKey.enum.apiError,
     state: {
-      forget: loop.forget
+      forget(id) {
+        handledFailureAt.delete(id);
+        loop.forget(id);
+      }
     }
   });
 

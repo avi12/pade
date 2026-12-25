@@ -11,10 +11,12 @@ import { observeUsageLimit, observeUsageLimitScreen } from "@/lib/stores/usage/u
 /** One live chunk of the session's output. */
 export function observeAgentOutput({
   id,
+  agentId,
   chunk,
   isOnNormalScreen
 }: {
   id: string;
+  agentId: string;
   chunk: string;
   isOnNormalScreen: boolean;
 }) {
@@ -56,7 +58,8 @@ export function observeAgentOutput({
   // Spot a transient API-error stop (drives API-error auto-retry).
   observeApiError({
     id,
-    chunk
+    chunk,
+    agentId
   });
   observeMcpReload({
     id,

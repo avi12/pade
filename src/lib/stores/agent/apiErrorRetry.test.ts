@@ -6,6 +6,7 @@ import {
   createApiErrorRetry,
   dismissApiError,
   observeApiError,
+  observeTurnFailure,
   parseApiError
 } from "@/lib/stores/agent/apiErrorRetry.svelte";
 import type { AgentSession } from "@/lib/types/agent";
@@ -45,9 +46,12 @@ describe("createApiErrorRetry", () => {
       thresholdPercentage: () => 90,
       forceHandoff() {}
     });
-    observeApiError({
+    observeTurnFailure({
       id: stoppedSession.id,
-      chunk: "API Error: 500"
+      failure: {
+        kind: "server_error",
+        reportedAt: Date.now()
+      }
     });
     retry.check();
     expect(retry.note).not.toBe("");
@@ -58,6 +62,68 @@ describe("createApiErrorRetry", () => {
 
     expect(retry.note).toBe("");
     expect(mocks.sendMessage).not.toHaveBeenCalledWith(Command.PTY_WRITE, expect.anything());
+    retry.dispose();
+  });
+});
+
+describe("a Claude session's API-error stop", () => {
+  function retryFor(session: AgentSession) {
+    return createApiErrorRetry({
+      sessions: () => [session],
+      isOptedOut: () => false,
+      thresholdPercentage: () => 90,
+      forceHandoff() {}
+    });
+  }
+
+  it("is never read off its screen, where tool output can say anything", () => {
+    const session = {
+      ...stoppedSession,
+      id: "claude-screen"
+    };
+    const retry = retryFor(session);
+    observeApiError({
+      id: session.id,
+      agentId: session.agent.id,
+      chunk: "lyra=ERROR status: 503 connection error"
+    });
+    retry.check();
+    expect(retry.note).toBe("");
+    retry.dispose();
+  });
+
+  it("is retried only for a fresh server-side failure, once", () => {
+    const session = {
+      ...stoppedSession,
+      id: "claude-hook"
+    };
+    const retry = retryFor(session);
+    observeTurnFailure({
+      id: session.id,
+      failure: {
+        kind: "authentication_failed",
+        reportedAt: Date.now() - 1000
+      }
+    });
+    observeTurnFailure({
+      id: session.id,
+      failure: {
+        kind: "server_error",
+        reportedAt: Date.now() - 60 * 60_000
+      }
+    });
+    retry.check();
+    expect(retry.note).toBe("");
+
+    observeTurnFailure({
+      id: session.id,
+      failure: {
+        kind: "server_error",
+        reportedAt: Date.now()
+      }
+    });
+    retry.check();
+    expect(retry.note).not.toBe("");
     retry.dispose();
   });
 });

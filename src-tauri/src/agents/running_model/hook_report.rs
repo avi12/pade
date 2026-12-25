@@ -29,6 +29,10 @@ pub(super) struct HookReport {
     pub(super) tool_name: Option<String>,
     /// The tool's own arguments, whose shape is the tool's.
     pub(super) tool_input: Option<serde_json::Value>,
+    /// Why a turn ended on an API error (`server_error`, `rate_limit`, ...),
+    /// on Claude's `StopFailure`.
+    #[serde(deserialize_with = "known_or_none")]
+    pub(super) error: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]

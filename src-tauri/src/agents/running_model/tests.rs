@@ -202,3 +202,24 @@ fn counts_days_from_the_epoch_across_leap_days() {
     assert_eq!(days_since_epoch(2000, 2, 29), 11_016);
     assert_eq!(days_since_epoch(2000, 3, 1), 11_017);
 }
+
+#[test]
+fn a_turn_ending_on_an_api_error_is_kept_until_the_next_turn_event() {
+    let failed = fold(
+        SessionState::default(),
+        &report(r#"{"hook_event_name":"StopFailure","error":"server_error"}"#),
+        FIRST_REPORT_AT,
+    );
+    let failure = failed.turn_failure.clone().expect("a failure");
+    assert_eq!(
+        serde_json::to_string(&failure).unwrap(),
+        r#"{"kind":"server_error","reportedAt":10}"#
+    );
+
+    let prompted = fold(
+        failed,
+        &report(r#"{"hook_event_name":"UserPromptSubmit"}"#),
+        SECOND_REPORT_AT,
+    );
+    assert_eq!(prompted.turn_failure, None);
+}

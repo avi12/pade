@@ -13,6 +13,7 @@ import {
   SessionTokenUsage,
   SummaryReply,
   SwitchOutcome,
+  TurnFailure,
   UserPrompt
 } from "@/lib/types/agent";
 import type { ModelChoice } from "@/lib/types/agent";
@@ -44,6 +45,7 @@ export const AGENT_COMMANDS = {
   AGENT_SESSION_GOAL: "agent_session_goal",
   SESSION_TOKEN_USAGE: "session_token_usage",
   AGENT_RUNNING_MODEL: "agent_running_model",
+  AGENT_TURN_FAILURE: "agent_turn_failure",
   PROJECT_AUTONAME: "project_autoname",
   SESSION_GENERATE_NAME: "session_generate_name",
   SESSION_NAMING_PAUSE: "session_naming_pause",
@@ -170,6 +172,9 @@ export interface AgentCommandProtocol {
     conversationId: string;
     sessionId?: string;
   }) => RunningModel | null;
+  /** The API error the session's newest turn ended on, as the agent's own hook
+   *  reported it (Claude's `StopFailure`), or null when it didn't. */
+  [AGENT_COMMANDS.AGENT_TURN_FAILURE]: (data: { conversationId: string }) => TurnFailure | null;
   /** Suggest a name for a temp workspace via the agent CLI, else a heuristic. */
   [AGENT_COMMANDS.PROJECT_AUTONAME]: (data: { path: string }) => string | null;
   /** A concise session name from its transcript (null until there's enough
@@ -214,6 +219,7 @@ export const AGENT_RESPONSE_SCHEMAS = {
   [AGENT_COMMANDS.AGENT_SESSION_GOAL]: z.string().nullable(),
   [AGENT_COMMANDS.SESSION_TOKEN_USAGE]: SessionTokenUsage,
   [AGENT_COMMANDS.AGENT_RUNNING_MODEL]: RunningModel.nullable(),
+  [AGENT_COMMANDS.AGENT_TURN_FAILURE]: TurnFailure.nullable(),
   [AGENT_COMMANDS.PROJECT_AUTONAME]: z.string().nullable(),
   [AGENT_COMMANDS.SESSION_GENERATE_NAME]: SessionName.nullable(),
   [AGENT_COMMANDS.SESSION_NAMING_PAUSE]: NamingPause.nullable(),

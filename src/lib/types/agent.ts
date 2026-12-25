@@ -181,6 +181,15 @@ export const RunningModel = z
 
 export type RunningModel = z.infer<typeof RunningModel>;
 
+/** A turn that ended on an API error, as the agent's own hook reported it
+ *  (Claude's `StopFailure`). `kind` is the agent's error type. */
+export const TurnFailure = z.object({
+  kind: z.string(),
+  reportedAt: z.number()
+});
+
+export type TurnFailure = z.infer<typeof TurnFailure>;
+
 export const RunningModelChanged = z.object({
   sessionId: z.string().nullable()
 });

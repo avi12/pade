@@ -48,12 +48,16 @@ const MODEL_SETTINGS_KEY: &str = "modelSettings";
 /// hook never holds a turn up.
 /// `UserPromptSubmit` reports nothing new itself; its write is what makes the tab
 /// re-read right after a prompt, when Claude records whether Ultracode is on.
-const REPORTING_EVENTS: [&str; 4] = [
+/// `StopFailure` runs in place of `Stop` when a turn ends on an API error.
+const REPORTING_EVENTS: [&str; 5] = [
     "SessionStart",
     "UserPromptSubmit",
     "PostModelSwitch",
     "Stop",
+    STOP_FAILURE,
 ];
+/// Claude's hook for a turn that ended on an API error, naming the error.
+pub(super) const STOP_FAILURE: &str = "StopFailure";
 /// The transcript entries Claude writes when Ultracode turns on (repeated every
 /// few turns while it stays on) and off. Only written as a prompt is sent.
 const ULTRACODE_ENTER: &str = "ultra_effort_enter";

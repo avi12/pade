@@ -216,6 +216,7 @@ export function createTerminalSession({
     activity.markActivity();
     observeAgentOutput({
       id: session().id,
+      agentId: session().agent.id,
       chunk: chunk.data,
       isOnNormalScreen: terminal.buffer.active.type !== Screen.ALTERNATE
     });

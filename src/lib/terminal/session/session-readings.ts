@@ -2,6 +2,7 @@
 // model it is running - read back for the pane's gauges.
 
 import { Command, EventType, onMessage, sendMessage } from "@/lib/ipc/messaging";
+import { observeTurnFailure } from "@/lib/stores/agent/apiErrorRetry.svelte";
 import { observeRunningModel, observeSessionLog } from "@/lib/stores/agent/context.svelte";
 import { ensureModelOptions } from "@/lib/stores/model/modelOptions.svelte";
 import type { AgentSession } from "@/lib/types/agent";
@@ -40,6 +41,26 @@ export function createSessionReadings(session: () => AgentSession) {
     }
   });
 
+  // Read whether the newest turn ended on an API error, as the agent's own hook
+  // reported it (drives API-error auto-retry for Claude).
+  const readTurnFailure = coalesced(async () => {
+    const { id, conversationId } = session();
+    if (conversationId === undefined) {
+      return;
+    }
+
+    try {
+      observeTurnFailure({
+        id,
+        failure: await sendMessage(Command.AGENT_TURN_FAILURE, {
+          conversationId
+        })
+      });
+    } catch (error) {
+      console.warn("pade: could not read the session's turn failure", error);
+    }
+  });
+
   return {
     // Read how full the context window is from the agent's own session log. Both
     // halves come off disk - the newest turn's token accounting, and the window its
@@ -75,6 +96,7 @@ export function createSessionReadings(session: () => AgentSession) {
       }
     }),
     readRunningModel,
+    readTurnFailure,
     /** Re-read the moment the backend says this session's report - or a settings
      *  file every session reads - changed. */
     listenForModelChanges() {
@@ -82,6 +104,7 @@ export function createSessionReadings(session: () => AgentSession) {
         const isAboutThisSession = sessionId === null || sessionId === session().conversationId;
         if (isAboutThisSession) {
           await readRunningModel();
+          await readTurnFailure();
         }
       });
     }

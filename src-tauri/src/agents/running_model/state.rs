@@ -6,6 +6,7 @@
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
+use crate::agents::running_model::claude::STOP_FAILURE;
 use crate::agents::running_model::hook_report::HookReport;
 use crate::agents::running_model::{ModelChoice, RunningModel};
 use crate::util::now_milliseconds;
@@ -46,6 +47,17 @@ pub(super) fn fold(state: SessionState, report: &HookReport, now: u64) -> Sessio
     if let Some(agent_session) = &report.session_id {
         next.agent_session = Some(agent_session.clone());
     }
+    // A turn ending on an API error is the session's newest failure; any other
+    // turn event (a prompt, a clean stop) means it has moved past it.
+    let is_turn_failure = report.hook_event_name.as_deref() == Some(STOP_FAILURE);
+    if is_turn_failure {
+        next.turn_failure = report.error.as_ref().map(|kind| TurnFailure {
+            kind: kind.clone(),
+            reported_at: now,
+        });
+    } else if report.hook_event_name.is_some() {
+        next.turn_failure = None;
+    }
     next
 }
 
@@ -64,6 +76,18 @@ pub(super) struct SessionState {
     /// The agent's own id for this session (a Codex thread, an `OpenCode`
     /// session) - what resuming it takes.
     pub(super) agent_session: Option<String>,
+    /// The API error the session's newest turn ended on, if it did.
+    pub(super) turn_failure: Option<TurnFailure>,
+}
+
+/// A turn that ended on an API error, as the agent's own hook reported it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct TurnFailure {
+    /// The agent's error type (`server_error`, `rate_limit`, `unknown`, ...).
+    kind: String,
+    /// When it was reported, in milliseconds since the epoch.
+    reported_at: u64,
 }
 
 /// A value the agent saved to a settings file, dated by that file's last write.

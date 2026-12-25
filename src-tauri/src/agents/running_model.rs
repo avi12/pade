@@ -220,6 +220,21 @@ pub(crate) async fn agent_running_model(
     .await)
 }
 
+/// The API error `conversation_id`'s newest turn ended on, as the agent's own
+/// hook reported it (Claude's `StopFailure`); `None` when it didn't, or the
+/// agent reports no such thing. Off the UI thread: it reads a file.
+#[tauri::command]
+pub(crate) async fn agent_turn_failure(conversation_id: Identifier) -> Option<state::TurnFailure> {
+    off_worker_or_default(move || {
+        let is_plain = is_plain_id(conversation_id.as_str());
+        if !is_plain {
+            return None;
+        }
+        read_session_state(conversation_id.as_str())?.turn_failure
+    })
+    .await
+}
+
 /// The models `command` offers to switch to, from the agent's own local
 /// catalog. Empty for an agent PADE can't read one for. Off the UI thread: it
 /// reads files.
