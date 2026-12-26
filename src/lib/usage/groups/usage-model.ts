@@ -37,6 +37,11 @@ export interface Limit {
   /** Extra usage with no monthly cap: nothing to run out of, so it reads as the
    *  month's spend and is never the limit anything is close to. */
   isUncapped: boolean;
+  /** A running usage boost's mark on this window ("2x", "Up to 2x"); empty
+   *  when none covers it. */
+  boost: string;
+  /** What the boost mark means, shown on hover; empty with no mark. */
+  boostTooltip: string;
 }
 
 export interface AgentGroup {

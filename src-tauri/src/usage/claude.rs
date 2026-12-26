@@ -1,7 +1,9 @@
 //! Claude usage adapter: the stored OAuth login, the account's windows, credits and prepaid balance, and the claude.ai OAuth request every Claude endpoint shares.
 
+pub(super) mod boost;
 pub(super) mod response;
 
+use crate::usage::claude::boost::{usage_boost, CachedFlags};
 use crate::usage::claude::response::{
     collect_windows, credit_balance, credits_state, uncapped_credits_spend, ClaudeUsage,
     PrepaidCredits,
@@ -140,6 +142,7 @@ pub(super) fn fetch_claude_account_usage() -> Result<AccountUsage, NoReadingReas
         credits,
         credit_balance,
         uncapped_spend: uncapped_credits_spend(&response),
+        boost: ClaudeProfile::read().as_ref().and_then(usage_boost),
     })
 }
 
@@ -187,6 +190,8 @@ pub(crate) struct ClaudeProfile {
     oauth_account: Option<OauthAccount>,
     #[serde(default, deserialize_with = "lenient::known_or_none")]
     last_release_notes_seen: Option<CliVersion>,
+    #[serde(default, deserialize_with = "lenient::object")]
+    cached_feature_flags: Option<CachedFlags>,
 }
 
 #[derive(Deserialize)]

@@ -36,7 +36,9 @@ function makeLimit({ label, level }: { label: string; level: Severity }) {
     kindShort: "S",
     balance: "",
     isCarryingWork: false,
-    isUncapped: false
+    isUncapped: false,
+    boost: "",
+    boostTooltip: ""
   } satisfies Limit;
 }
 

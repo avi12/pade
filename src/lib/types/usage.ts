@@ -69,6 +69,17 @@ const CreditBalance = z.object({
 
 export type CreditBalance = z.infer<typeof CreditBalance>;
 
+/** A limited-time usage boost the vendor announced ("2x usage until Jan 3"),
+ *  live or not: its span (ISO-8601) and the marks it shows. */
+const UsageBoost = z.object({
+  from: z.string(),
+  to: z.string(),
+  /** The mark on a window it covers to the end (`2x`). */
+  label: z.string(),
+  /** The mark on a window that resets after it ends (`Up to 2x`). */
+  partialLabel: z.string().nullish()
+});
+
 /** Live account usage - every rate-limit window the endpoint returns (session,
  *  weekly, and any per-model or other windows), plus the plan label. `null` when
  *  offline / the local token is missing or expired. */
@@ -89,7 +100,10 @@ const AccountUsage = z.object({
   creditBalance: CreditBalance.nullish(),
   /** What usage credits have cost this month when no monthly cap is set - the
    *  extra-usage row shows it in place of the percentage it cannot have. */
-  uncappedSpend: CreditBalance.nullish()
+  uncappedSpend: CreditBalance.nullish(),
+  /** A usage boost the vendor announced - the meter marks the windows it covers
+   *  while it runs. */
+  boost: UsageBoost.nullish()
 });
 
 export type AccountUsage = z.infer<typeof AccountUsage>;

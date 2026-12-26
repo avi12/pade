@@ -18,6 +18,7 @@ import type { AccountUsage, CreditBalance, NoReading, UsageWindow } from "@/lib/
 import { Severity } from "@/lib/ui/severity";
 import { worstLimit } from "@/lib/usage/groups/limit-ranking";
 import { hasResetPassed, resetCountdown, resetTimestamp } from "@/lib/usage/groups/reset-time";
+import { boostMark } from "@/lib/usage/groups/usage-boost";
 import type { AgentGroup, Limit } from "@/lib/usage/groups/usage-model";
 import { formatPercent } from "@/lib/util/format";
 
@@ -192,6 +193,11 @@ function windowLimit({
   const presentation = windowPresentation(window);
   const isCreditsCap = window.kind === UsageWindowKind.enum.credits;
   const isUncapped = isCreditsCap && Boolean(account.uncappedSpend);
+  const boost = boostMark({
+    boost: account.boost,
+    window,
+    now
+  });
   return {
     label: presentation.label,
     sub: presentation.sub,
@@ -207,7 +213,9 @@ function windowLimit({
       iso: window.resetsAt,
       now
     }),
-    resetAt: resetTimestamp(window.resetsAt)
+    resetAt: resetTimestamp(window.resetsAt),
+    boost: boost.mark,
+    boostTooltip: boost.tooltip
   };
 }
 

@@ -89,7 +89,9 @@ function limit({ kind, kindShort }: { kind: Limit["kind"]; kindShort: string }) 
     kindShort,
     balance: "",
     isCarryingWork: false,
-    isUncapped: false
+    isUncapped: false,
+    boost: "",
+    boostTooltip: ""
   } satisfies Limit;
 }
 

@@ -33,9 +33,12 @@
       <Icon name="wallet" />{limit.balance} left
     </span>
   {:else}
-    <span class="limit-reset" data-tooltip={resetTooltip}>
+    <span class="limit-reset">
+      {#if limit.boost}
+        <span class="limit-boost" data-tooltip={limit.boostTooltip}>{limit.boost}</span>
+      {/if}
       {#if limit.reset}
-        <Icon name="clock" />{limit.reset}
+        <span class="limit-countdown" data-tooltip={resetTooltip}><Icon name="clock" />{limit.reset}</span>
       {/if}
     </span>
   {/if}
@@ -111,5 +114,27 @@
     color: var(--on-surface-variant);
     font-size: 0.625rem;
     white-space: nowrap;
+  }
+
+  .limit-countdown {
+    display: inline-flex;
+    gap: 3px;
+    align-items: center;
+  }
+
+  /* A running usage boost ("2x"): a small filled tag ahead of the countdown. */
+  .limit-boost {
+    padding-inline: 4px;
+    border-radius: 4px;
+    background: var(--primary-container);
+    color: var(--on-primary-container);
+    font-weight: 800;
+    font-size: 0.5625rem;
+    line-height: 1.5;
+
+    :global(:root[data-palette="cyberpunk"]) & {
+      border-radius: 0;
+      letter-spacing: 0.04em;
+    }
   }
 </style>

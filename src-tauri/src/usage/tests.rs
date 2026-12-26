@@ -1,5 +1,6 @@
 use crate::agents::{ID_CODEX, ID_OPENCODE};
 use crate::pacing::math::units::Percentage;
+use crate::usage::claude::boost::usage_boost;
 use crate::usage::claude::{humanize_key, response, ClaudeProfile, CliVersion};
 use crate::usage::muse::MUSE_USAGE;
 use crate::usage::readings::{
@@ -949,6 +950,7 @@ fn usage_from_account_prefers_the_weekly_window() {
         credits: None,
         credit_balance: None,
         uncapped_spend: None,
+        boost: None,
         windows: vec![
             UsageWindow {
                 key: "a".to_string(),
@@ -984,6 +986,7 @@ fn usage_from_account_falls_back_to_the_most_consumed_window() {
         credits: None,
         credit_balance: None,
         uncapped_spend: None,
+        boost: None,
         windows: vec![
             UsageWindow {
                 key: "a".to_string(),
@@ -1019,6 +1022,7 @@ fn weekly_only_ignores_a_non_weekly_window() {
         credits: None,
         credit_balance: None,
         uncapped_spend: None,
+        boost: None,
         windows: vec![UsageWindow {
             key: "five_hour".to_string(),
             kind: UsageWindowKind::Session,
@@ -1047,6 +1051,7 @@ fn usage_from_account_leaves_a_tier_label_account_without_numbers() {
         credits: None,
         credit_balance: None,
         uncapped_spend: None,
+        boost: None,
     };
 
     let usage = usage_from_account(account, HeadlineWindow::WeeklyOrMostConsumed);
@@ -1113,4 +1118,39 @@ fn antigravity_usage_gives_later_groups_distinct_per_model_windows() {
     );
     assert_eq!(account.windows[0].kind, UsageWindowKind::Weekly);
     assert_eq!(account.windows[1].kind, UsageWindowKind::Model);
+}
+
+#[test]
+fn the_profile_carries_the_boost_the_server_announced() {
+    let profile: ClaudeProfile = parsed(&serde_json::json!({
+        "cachedFeatureFlags": { "tengu_goofy_hippo": {
+            "from": "2026-12-21T19:00:00Z",
+            "to": "2027-01-04T00:00:00Z",
+            "label": "2x",
+            "partialLabel": "Up to 2x",
+            "gap": 0.5
+        } }
+    }));
+
+    let boost = serde_json::to_value(usage_boost(&profile)).unwrap();
+
+    assert_eq!(
+        boost,
+        serde_json::json!({
+            "from": "2026-12-21T19:00:00Z",
+            "to": "2027-01-04T00:00:00Z",
+            "label": "2x",
+            "partialLabel": "Up to 2x"
+        })
+    );
+}
+
+#[test]
+fn a_profile_without_a_boost_or_with_a_broken_one_has_none() {
+    let broken: ClaudeProfile = parsed(&serde_json::json!({
+        "cachedFeatureFlags": { "tengu_goofy_hippo": { "label": "2x" } }
+    }));
+
+    assert!(usage_boost(&ClaudeProfile::default()).is_none());
+    assert!(usage_boost(&broken).is_none());
 }

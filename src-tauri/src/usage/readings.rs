@@ -2,6 +2,7 @@
 
 use crate::pacing::engine::facts::AccountKey;
 use crate::pacing::math::units::Percentage;
+use crate::usage::claude::boost::UsageBoost;
 use serde::Deserialize;
 use serde::Serialize;
 
@@ -137,6 +138,9 @@ pub struct AccountUsage {
     /// What usage credits have cost this month when no monthly cap is set. With
     /// no cap there is no percentage to show, so the meter shows this instead.
     pub(super) uncapped_spend: Option<CreditBalance>,
+    /// A limited-time usage boost the vendor announced (Claude's "2x usage"),
+    /// live or not: the meter marks the windows it covers while it runs.
+    pub(super) boost: Option<UsageBoost>,
 }
 
 /// Why an account has no reading - so the UI can say "sign-in expired" instead
