@@ -7,9 +7,11 @@
   import { beginReorder } from "@/lib/ui/drag/reorder/drag-reorder";
   import { Axis } from "@/lib/ui/drag/reorder/reorder-types";
   import type { DragHint } from "@/lib/ui/drag/reorder/reorder-types";
+  import { truncationTooltip } from "@/lib/ui/tooltip/truncation-tooltip";
 
   const {
     session, status, isRemovable,
+    buddyLine = null,
     onremove = () => {},
     onpopout = () => {},
     onreorder = () => {},
@@ -19,6 +21,8 @@
     status: SessionStatus;
     /** Show a trailing remove-from-split button, and make the bar a drag handle. */
     isRemovable: boolean;
+    /** The /buddy pet's line when the terminal has no blank room for its bubble. */
+    buddyLine?: string | null;
     onremove?: () => void;
     onpopout?: () => void;
     onreorder?: (orderedIds: string[]) => void;
@@ -67,6 +71,9 @@
   }}
 >
   <SessionBadge {label} pausedNote={pause?.note} {status} />
+  {#if buddyLine !== null}
+    <p class="buddy-line" {@attach truncationTooltip({ tooltip: () => buddyLine ?? "" })} dir="auto">{buddyLine}</p>
+  {/if}
   <div class="trailing">
     <ModelChip {session} />
     {#if isRemovable}
@@ -118,6 +125,21 @@
         cursor: grabbing;
       }
     }
+  }
+
+  /* The /buddy pet's line, here only while the chat leaves no blank cells
+     for its bubble: one italic line that elides before the badge or chip do. */
+  .buddy-line {
+    flex: 1;
+    overflow: hidden;
+    min-inline-size: 0;
+    margin: 0;
+    color: var(--on-surface-variant);
+    font-family: var(--font-monospace);
+    font-style: italic;
+    font-size: 0.75rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   /* The bar's end: the model chip, then the remove-from-split action. It

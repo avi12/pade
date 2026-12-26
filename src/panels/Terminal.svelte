@@ -63,6 +63,8 @@
   // onMount long after the first effects have run. Its presence IS "attached":
   // one value rather than a flag kept beside it.
   let attachedTerminal = $state<Terminal | undefined>();
+  /** The /buddy pet's line while no blank cells by the pet hold its bubble. */
+  let buddySpilledLine = $state<string | null>(null);
   // The pane's find bar (lib/terminal/find/TerminalFind), bound so Ctrl+F can ask it to open.
   // Null until the component has mounted itself.
   let findBar = $state<{ reveal: () => Promise<void> } | null>(null);
@@ -233,6 +235,7 @@
 
 <div class="terminal-wrapper">
   <TerminalSessionBar
+    buddyLine={buddySpilledLine}
     {isRemovable}
     {ondraghint}
     {onpopout}
@@ -258,6 +261,7 @@
           conversationId={session.conversationId}
           isEnabled={session.agent.id === AgentId.CLAUDE}
           terminal={attachedTerminal}
+          bind:spilledLine={buddySpilledLine}
         />
       </div>
     </div>

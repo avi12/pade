@@ -170,17 +170,3 @@ export function findRoom({ grid, line }: { grid: RoomGrid; line: string }) {
 
   return best;
 }
-
-/** Where the bubble stands while no blank spot holds it: Claude's own place,
- *  its widest bubble at the bottom-right on the row above the pet. Null when
- *  the pane is too small for even that. */
-export function fallbackRoom({ rows, columns }: { rows: number; columns: number }) {
-  const box: RoomBox = {
-    row: rows - PET_ROWS,
-    column: columns - WIDEST_BUBBLE_COLUMNS - TRAILING_COLUMNS,
-    rows: 0,
-    columns: WIDEST_BUBBLE_COLUMNS
-  };
-  const isOnScreen = box.row > 0 && box.column >= 0;
-  return isOnScreen ? box : null;
-}

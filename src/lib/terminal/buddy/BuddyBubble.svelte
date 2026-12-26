@@ -2,21 +2,22 @@
   Draws the `/buddy` pet's speech bubble on blank cells by the pet
   (`buddy-room`), so it covers no chat. PADE's plugin in that Claude session
   (`agents/buddy.rs`) hands over the words as data and keeps Claude from
-  painting its own bubble over the chat. Where no blank spot holds it, it stands
-  above the pet and fades while the pointer is over it. The bubble shows
-  while the pet speaks and goes when it stops. A pure overlay: the terminal's
-  buffer, selection and clicks are untouched.
+  painting its own bubble over the chat. Where no blank spot holds it, it never
+  covers the chat: the line goes to `spilledLine`, which the pane's session bar
+  shows. The bubble shows while the pet speaks and goes when it stops. A pure
+  overlay: the terminal's buffer, selection and clicks are untouched.
 -->
 <script lang="ts">
   import { Command, EventType, onMessage, sendMessage } from "@/lib/ipc/messaging";
-  import { fallbackRoom, findRoom } from "@/lib/terminal/buddy/buddy-room";
+  import { findRoom } from "@/lib/terminal/buddy/buddy-room";
   import type { RoomBox } from "@/lib/terminal/buddy/buddy-room";
   import type { Terminal } from "@xterm/xterm";
 
-  const {
+  let {
     terminal,
     conversationId,
-    isEnabled
+    isEnabled,
+    spilledLine = $bindable(null)
   }: {
     /** Undefined until the terminal has been built and attached. */
     terminal: Terminal | undefined;
@@ -24,16 +25,13 @@
     conversationId: string | undefined;
     /** This session's agent is the one that has a pet. */
     isEnabled: boolean;
+    /** What the pet says while no blank cells hold the bubble, for the pane to show elsewhere. */
+    spilledLine?: string | null;
   } = $props();
 
   let line = $state<string | null>(null);
-  let elBubble = $state<HTMLDivElement>();
-  /** The pointer is over the bubble: it fades so the chat under it reads. */
-  let isPointerOver = $state(false);
   /** Blank cells by the pet that hold the bubble, null while none do. */
   let room = $state.raw<RoomBox | null>(null);
-  let rows = $state(0);
-  let columns = $state(0);
   let cellWidth = $state(0);
   let cellHeight = $state(0);
   // Read back off the terminal, so the bubble's metrics are the ones xterm lays out with.
@@ -83,8 +81,6 @@
     }
 
     function measure(grid: Terminal) {
-      rows = grid.rows;
-      columns = grid.cols;
       const size = grid.dimensions?.css.cell;
       cellWidth = size?.width ?? 0;
       cellHeight = size?.height ?? 0;
@@ -129,60 +125,23 @@
     };
   });
 
-  // The bubble stays out of the pointer's way (clicks and selection pass
-  // through), so whether the pointer is over it is read off the terminal.
   $effect(() => {
-    const elTerminal = terminal?.element;
-    if (!elTerminal || line === null) {
-      return;
-    }
-
-    const controller = new AbortController();
-    elTerminal.addEventListener(
-      "pointermove",
-      ({ clientX, clientY }) => {
-        const area = elBubble?.getBoundingClientRect();
-        const isInside =
-          area !== undefined &&
-            clientX >= area.left &&
-            clientX <= area.right &&
-            clientY >= area.top &&
-            clientY <= area.bottom;
-        isPointerOver = isInside;
-      },
-      { signal: controller.signal }
-    );
-    elTerminal.addEventListener("pointerleave", () => (isPointerOver = false), { signal: controller.signal });
-    return () => {
-      controller.abort();
-      isPointerOver = false;
-    };
+    const isHomeless = line !== null && room === null;
+    spilledLine = isHomeless ? line : null;
   });
-
-  // Where no blank spot holds it, it stands above the pet and fades while the
-  // pointer is over it.
-  const box = $derived(
-    room ??
-    fallbackRoom({
-      rows,
-      columns
-    })
-  );
 </script>
 
-{#if line !== null && box !== null && cellHeight > 0}
+{#if line !== null && room !== null && cellHeight > 0}
   <!-- Decorative, as the pet itself: its speech is already in the terminal's own accessibility tree. -->
   <div
-    bind:this={elBubble}
-    style:--bubble-left="{box.column * cellWidth}px"
-    style:--bubble-bottom="{(box.row + box.rows) * cellHeight}px"
-    style:--bubble-width="{box.columns * cellWidth}px"
+    style:--bubble-left="{room.column * cellWidth}px"
+    style:--bubble-bottom="{(room.row + room.rows) * cellHeight}px"
+    style:--bubble-width="{room.columns * cellWidth}px"
     style:--cell-height="{cellHeight}px"
     style:--cell-width="{cellWidth}px"
     style:--terminal-font-family={fontFamily}
     style:--terminal-font-size="{fontSize}px"
     class="buddy-bubble"
-    class:is-faded={isPointerOver}
     aria-hidden="true"
     dir="auto"
   >
@@ -213,15 +172,6 @@
     overflow-wrap: anywhere;
     pointer-events: none;
     unicode-bidi: plaintext;
-    transition: opacity 120ms var(--ease);
     translate: 0 -100%;
-
-    @media (prefers-reduced-motion: reduce) {
-      transition: none;
-    }
-
-    &.is-faded {
-      opacity: 0.1;
-    }
   }
 </style>
