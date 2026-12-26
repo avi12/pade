@@ -13,7 +13,7 @@ import type { AgentSession } from "@/lib/types/agent";
 import { SubagentStepKind } from "@/lib/types/pacing";
 import { costWeight, measuredPerEstimated, sessionLoad } from "@/lib/usage/pacing/engine/round/load-shedding";
 import { MEASURED_BURN_WINDOW_MS } from "@/lib/usage/pacing/session-control/load/burn-split";
-import { demandFrom, totalDemand } from "@/lib/usage/pacing/session-control/load/demand";
+import { demandFrom, loadAfterRest, totalDemand } from "@/lib/usage/pacing/session-control/load/demand";
 import type { Demand, Rest } from "@/lib/usage/pacing/session-control/load/demand";
 import { measuredBurn } from "@/lib/usage/pacing/session-control/load/measured-burn";
 
@@ -83,9 +83,20 @@ export function createPacingLoads({
   }
 
   // What the session and its subagents measurably burned lately, or - with
-  // nothing measured - its estimate, put on the measured sessions' scale.
+  // nothing measured - its estimate, put on the measured sessions' scale; at
+  // least its demand right after a rest (`loadAfterRest`).
   function loadOf(session: AgentSession) {
-    return measuredLoads.get(session.id) ?? estimatedLoad(session) * estimateScale;
+    const load = measuredLoads.get(session.id) ?? estimatedLoad(session) * estimateScale;
+    if (restingSince(session.id) !== null) {
+      return load;
+    }
+
+    return loadAfterRest({
+      load,
+      demand: demands.get(session.id),
+      rests: pastRests.get(session.id) ?? [],
+      now: Date.now()
+    });
   }
 
   function restsOf(id: string) {

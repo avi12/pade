@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { holdSaving } from "@/lib/usage/pacing/engine/steps/subagent-steps";
 import { MEASURED_BURN_WINDOW_MS } from "@/lib/usage/pacing/session-control/load/burn-split";
-import { demandFrom, totalDemand } from "@/lib/usage/pacing/session-control/load/demand";
+import { demandFrom, loadAfterRest, totalDemand } from "@/lib/usage/pacing/session-control/load/demand";
 import type { Demand, Rest } from "@/lib/usage/pacing/session-control/load/demand";
 
 const NOW = Date.UTC(2026, 11, 4, 12);
@@ -108,5 +108,68 @@ describe("demandFrom", () => {
         })
       })?.subagents[0]?.load
     ).toBe(12);
+  });
+});
+
+const RESTED_AT_NOW = 10 * MEASURED_BURN_WINDOW_MS;
+
+describe("loadAfterRest", () => {
+  const demand: Demand = {
+    own: 30,
+    subagents: [
+      {
+        id: "helper",
+        description: null,
+        load: 10
+      }
+    ]
+  };
+
+  it("charges a session just continued from a rest its whole demand", () => {
+    expect(
+      loadAfterRest({
+        load: 5,
+        demand,
+        rests: [
+          {
+            from: RESTED_AT_NOW - MEASURED_BURN_WINDOW_MS / 2,
+            until: RESTED_AT_NOW - 1000
+          }
+        ],
+        now: RESTED_AT_NOW
+      })
+    ).toBe(40);
+  });
+
+  it("keeps the measured load once the rest has left the window", () => {
+    expect(
+      loadAfterRest({
+        load: 5,
+        demand,
+        rests: [
+          {
+            from: RESTED_AT_NOW - 3 * MEASURED_BURN_WINDOW_MS,
+            until: RESTED_AT_NOW - 2 * MEASURED_BURN_WINDOW_MS
+          }
+        ],
+        now: RESTED_AT_NOW
+      })
+    ).toBe(5);
+  });
+
+  it("never lowers a load already above the demand", () => {
+    expect(
+      loadAfterRest({
+        load: 50,
+        demand,
+        rests: [
+          {
+            from: RESTED_AT_NOW - 1000,
+            until: RESTED_AT_NOW - 500
+          }
+        ],
+        now: RESTED_AT_NOW
+      })
+    ).toBe(50);
   });
 });

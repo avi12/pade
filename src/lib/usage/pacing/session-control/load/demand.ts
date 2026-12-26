@@ -93,3 +93,27 @@ export function demandFrom({
     })
   } satisfies Demand;
 }
+
+/** What a working session spends now: its `load`, but at least its demand while
+ *  a rest it came back from is still inside the measured window - its burn,
+ *  averaged across that rest, reads far below its spend, so a session the user
+ *  just continued would barely be charged and the others would not rest for it. */
+export function loadAfterRest({
+  load,
+  demand,
+  rests,
+  now
+}: {
+  load: number;
+  demand: Demand | undefined;
+  rests: readonly Rest[];
+  now: number;
+}) {
+  const windowStart = now - MEASURED_BURN_WINDOW_MS;
+  const isBackFromRest = rests.some(rest => rest.until !== null && rest.until > windowStart);
+  if (!isBackFromRest || demand === undefined) {
+    return load;
+  }
+
+  return Math.max(load, totalDemand(demand));
+}
