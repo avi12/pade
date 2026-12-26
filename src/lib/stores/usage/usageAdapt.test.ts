@@ -20,6 +20,7 @@ vi.stubGlobal("localStorage", {
 });
 
 const SESSION = "paced-then-switched";
+const LOCKED = "model-locked";
 
 /** Pacing's stored record: Sonnet medium stepped down to Sonnet low. */
 function storeRecord() {
@@ -75,35 +76,98 @@ describe("a pacing record the session has outrun", () => {
   });
 });
 
-describe("releasing a session the user locked", () => {
-  it("forgets pacing's steps and keeps the model it runs now", async () => {
-    storeRecord();
+describe("a session whose model the user locked", () => {
+  const lockedSession = {
+    id: LOCKED,
+    project: "C:/project",
+    agent: {
+      id: "claude",
+      label: "Claude Code",
+      command: "claude",
+      reordersBidi: false
+    },
+    modelChoice: {
+      isLocked: true
+    }
+  };
+
+  it("keeps its model on the way back up, and pacing's effort steps", async () => {
+    localStorage.setItem(
+      "pade.usage-adapt:main",
+      JSON.stringify({
+        [LOCKED]: {
+          trail: [
+            {
+              step: "effort",
+              previous: {
+                model: "claude-opus-5-5",
+                effort: "medium"
+              }
+            },
+            {
+              step: "model",
+              previous: {
+                model: "claude-opus-5-5",
+                effort: "low"
+              }
+            }
+          ],
+          current: {
+            model: "claude-sonnet-5-5",
+            effort: "low"
+          },
+          restoreAt: Date.now() + 60_000
+        }
+      })
+    );
     const switches: unknown[] = [];
     const adapter = createUsageAdapter({
-      async switchModel(switched) {
-        switches.push(switched);
+      async switchModel({ choice }) {
+        switches.push(choice);
       },
       announce() {}
     });
     observeRunningModel({
-      id: SESSION,
+      id: LOCKED,
       model: "claude-sonnet-5-5",
       effort: "low",
       isUltracode: false
     });
 
-    await adapter.release({
-      id: SESSION,
-      project: "C:/project",
-      agent: {
-        id: "claude",
-        label: "Claude Code",
-        command: "claude",
-        reordersBidi: false
+    await adapter.keepModel(lockedSession);
+    expect(adaptedSteps(LOCKED)).toEqual(["effort"]);
+
+    expect(await adapter.stepUp(lockedSession)).toBe(true);
+    expect(switches).toEqual([
+      {
+        model: "claude-sonnet-5-5",
+        effort: "medium"
       }
+    ]);
+  });
+
+  it("is never moved to a cheaper model", async () => {
+    const switches: unknown[] = [];
+    const adapter = createUsageAdapter({
+      async switchModel({ choice }) {
+        switches.push(choice);
+      },
+      announce() {}
+    });
+    observeRunningModel({
+      id: LOCKED,
+      model: "claude-opus-5-5",
+      effort: "high",
+      isUltracode: false
     });
 
-    expect(adaptedSteps(SESSION)).toEqual([]);
+    expect(
+      await adapter.stepDown({
+        session: lockedSession,
+        restoreAt: Date.now() + 60_000,
+        step: "model"
+      })
+    ).toBe(false);
     expect(switches).toEqual([]);
   });
 });

@@ -34,8 +34,8 @@ export async function resumePacing(id: string) {
   await controller?.resume(id);
 }
 
-/** The user locked a session's model and effort: pacing lets go of it at once,
- *  keeping the model and effort it runs now, and leaves it alone from then on. */
+/** The user locked a session's model: pacing keeps the model it runs now and
+ *  never switches it, while still turning its effort, resting or stopping it. */
 export async function lockPacing(id: string) {
   await controller?.lock(id);
 }

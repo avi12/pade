@@ -9,6 +9,9 @@
 // one that names a dearer model of its own can't spend past the step (the
 // agent reads the cap at every spawn - agents/running_model/pacing_control,
 // through lib/stores/usage/pacingControl).
+// A session whose model the user locked (`ModelChoice.isLocked`) keeps it: pacing
+// still turns its effort, but never takes a model step or switches it back to
+// another model on the way up.
 // This module owns the steps and their memory; lib/stores/usage/usagePacing
 // decides when to take them, and the app shell supplies the switch itself.
 
@@ -136,6 +139,25 @@ function runningChoice(id: string) {
   } satisfies ModelChoice;
 }
 
+/** Whether the user locked the session's model against pacing. */
+export function isModelLocked(session: AgentSession) {
+  return session.modelChoice?.isLocked === true;
+}
+
+/** `choice`, on the session's own model when the user locked it. */
+function keepingLockedModel({ session, choice }: { session: AgentSession; choice: ModelChoice }) {
+  const lockedModel = runningChoice(session.id)?.model;
+  const isPinned = isModelLocked(session) && lockedModel !== undefined;
+  if (!isPinned) {
+    return choice;
+  }
+
+  return {
+    ...choice,
+    model: lockedModel
+  };
+}
+
 /** Whether the session still runs what pacing set - the same model, and the
  *  same effort when pacing set one. */
 function isStillPacingsChoice({ id, choice }: { id: string; choice: AdaptedChoice }) {
@@ -231,9 +253,10 @@ export function createUsageAdapter(host: AdaptHost) {
     return choice;
   }
 
-  /** The choice one `step` cheaper than what the session runs, or null. */
-  function cheaperBy({ step, running, command }: { step: PacingStep; running: ModelChoice; command: string }) {
-    const options = modelOptions(command);
+  /** The choice one `step` cheaper than what the session runs, or null - never
+   *  a model step on a session whose model is locked. */
+  function cheaperBy({ step, running, session }: { step: PacingStep; running: ModelChoice; session: AgentSession }) {
+    const options = modelOptions(session.agent.command);
     const model = running.model ?? "";
     if (step === PacingStep.enum.effort) {
       return lowerEffortChoice({
@@ -243,7 +266,8 @@ export function createUsageAdapter(host: AdaptHost) {
       });
     }
 
-    if (step === PacingStep.enum.model) {
+    const isModelStepAllowed = step === PacingStep.enum.model && !isModelLocked(session);
+    if (isModelStepAllowed) {
       return cheaperModelChoice({
         model,
         options
@@ -273,7 +297,7 @@ export function createUsageAdapter(host: AdaptHost) {
     const next = cheaperBy({
       step,
       running,
-      command: session.agent.command
+      session
     });
     if (next === null) {
       return false;
@@ -327,16 +351,54 @@ export function createUsageAdapter(host: AdaptHost) {
           }
         : null
     });
+    const back = keepingLockedModel({
+      session,
+      choice: last.previous
+    });
     await capSubagents({
       session,
-      model: isStillSteppedDown ? (last.previous.model ?? null) : null
+      model: isStillSteppedDown ? (back.model ?? null) : null
     });
     await switchTo({
       session,
-      choice: last.previous,
+      choice: back,
       why: "- its usage has room to spare again"
     });
     return true;
+  }
+
+  /** Pin pacing's record to the model the session runs now, once the user
+   *  locked it: model steps drop out of the way back, effort steps stay. */
+  async function keepModel(session: AgentSession) {
+    const record = pacingRecord(session);
+    const model = runningChoice(session.id)?.model;
+    if (record === undefined || model === undefined) {
+      return;
+    }
+
+    const trail = record.trail
+      .filter(taken => taken.step !== PacingStep.enum.model)
+      .map(taken => ({
+        ...taken,
+        previous: {
+          ...taken.previous,
+          model
+        }
+      }));
+    const isStillSteppedDown = trail.length > 0;
+    setAdapted({
+      id: session.id,
+      choice: isStillSteppedDown
+        ? {
+            ...record,
+            trail
+          }
+        : null
+    });
+    await capSubagents({
+      session,
+      model: isStillSteppedDown ? model : null
+    });
   }
 
   /** Forget pacing's steps on one session without switching it back: it keeps
@@ -365,7 +427,10 @@ export function createUsageAdapter(host: AdaptHost) {
     if (isUntouched) {
       await switchTo({
         session,
-        choice: record.trail[0].previous,
+        choice: keepingLockedModel({
+          session,
+          choice: record.trail[0].previous
+        }),
         why: "- back to its own choice"
       });
     }
@@ -396,6 +461,7 @@ export function createUsageAdapter(host: AdaptHost) {
     stepDown,
     stepUp,
     release,
+    keepModel,
     restoreSession,
     restore
   };

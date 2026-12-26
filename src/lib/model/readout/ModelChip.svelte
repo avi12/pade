@@ -24,7 +24,7 @@
   const isLocked = $derived(session.modelChoice?.isLocked === true);
   const lockNote = $derived.by(() => {
     if (isLocked) {
-      return " · locked against pacing";
+      return " · model locked against pacing";
     }
 
     return "";

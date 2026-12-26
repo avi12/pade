@@ -43,7 +43,8 @@ export function realAgents(agents: readonly Agent[]) {
 
 /** A model and/or reasoning effort picked for one session, or as a workspace's
  *  default for one agent. `isLocked` (a session's choice only): usage pacing
- *  leaves the session's model and effort alone. */
+ *  never switches the session's model - it may still turn its effort down,
+ *  rest or stop it. */
 export const ModelChoice = z.object({
   model: z.string().optional(),
   effort: z.string().optional(),

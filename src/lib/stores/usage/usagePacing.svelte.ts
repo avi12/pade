@@ -31,7 +31,8 @@
 // (lib/usage/pacing/engine/rate/week-reset). The user can override any agent from its tab badge
 // (`easePacing`, `skipPacing`, `resumePacing`): ease one step, leave it alone for
 // the rest of its window, or resume a stopped one now. Locking a session's model
-// and effort from its model menu (`lockPacing`) leaves it alone for good. A prompt sent to a held
+// from its model menu (`lockPacing`) keeps that model for good; pacing still
+// turns its effort, rests and stops it. A prompt sent to a held
 // agent - the user's Enter, or a PADE handoff request - wins the same way
 // (`takeOverPacing`) the moment it is sent: that turn keeps the slower setup
 // but nothing refuses its tool calls or its subagents' until it goes quiet. Pauses are remembered per window, so
@@ -116,7 +117,7 @@ import {
 import { isUserAway, refreshUserAway } from "@/lib/stores/usage/presence.svelte";
 import { carryOnAfterSpawnRefusals } from "@/lib/stores/usage/spawnRefusal.svelte";
 import { createAccountRound } from "@/lib/stores/usage/usageAccountRound.svelte";
-import { adaptedChoice, createUsageAdapter } from "@/lib/stores/usage/usageAdapt.svelte";
+import { adaptedChoice, createUsageAdapter, isModelLocked } from "@/lib/stores/usage/usageAdapt.svelte";
 import type { AdaptHost } from "@/lib/stores/usage/usageAdapt.svelte";
 import { hasUsageLimit, readAccount } from "@/lib/stores/usage/usageResume.svelte";
 import { SessionStatus } from "@/lib/types/agent";
@@ -1053,7 +1054,8 @@ export function createUsagePacing(host: PacingHost) {
   // the session runs is unknown.
   function modelStepSaving({ session, step }: { session: AgentSession; step: PacingStep }) {
     const running = sessionModel(session.id);
-    if (running === null) {
+    const isStepBarred = step === PacingStep.enum.model && isModelLocked(session);
+    if (running === null || isStepBarred) {
       return 0;
     }
 
@@ -1575,10 +1577,9 @@ export function createUsagePacing(host: PacingHost) {
       }));
   }
 
-  // Skipped for a while, or locked by the user for good: pacing leaves it be.
+  // Skipped for a while: pacing leaves it be.
   function isSkipped(id: string) {
-    const isLocked = sessionOf(id)?.modelChoice?.isLocked === true;
-    return isLocked || (skippedUntil.get(id) ?? 0) > Date.now();
+    return (skippedUntil.get(id) ?? 0) > Date.now();
   }
 
   // Let go of a session the user took out of pacing: no verdict, no throttle
@@ -1958,11 +1959,10 @@ export function createUsagePacing(host: PacingHost) {
         return;
       }
 
-      await letGo(session);
-      await adapter.release(session);
+      await adapter.keepModel(session);
       record({
         id,
-        text: "locked on its model and effort"
+        text: "model locked - pacing turns only its effort"
       });
     }
   });

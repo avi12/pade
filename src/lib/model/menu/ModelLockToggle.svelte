@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The model menu's lock: while on, usage pacing never steps the session's
-  // model or effort down, rests or stops it - the user's pick stands.
+  // The model menu's lock: while on, usage pacing never switches the session's
+  // model. It may still turn the effort down, rest or stop the session.
 
   import Icon from "@/lib/Icon.svelte";
 
@@ -13,9 +13,9 @@
 <button class="lock-row" class:locked={isLocked} aria-pressed={isLocked} onclick={async () => await ontoggle(!isLocked)}>
   <Icon name="lock" size={12} />
   {#if isLocked}
-    <span class="label">Locked - pacing leaves it alone</span>
+    <span class="label">Model locked - pacing turns only its effort</span>
   {:else}
-    <span class="label">Lock against pacing</span>
+    <span class="label">Lock the model against pacing</span>
   {/if}
 </button>
 
