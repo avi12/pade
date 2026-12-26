@@ -3,21 +3,28 @@
   import type { LimitReset } from "@/lib/types/usage";
   import type { AgentGroup } from "@/lib/usage/groups/usage-model";
   import { groupSeverityClass } from "@/lib/usage/meter/usage-meter";
+  import UsageBoostTag from "@/lib/usage/meter/UsageBoostTag.svelte";
   import UsageLimitStack from "@/lib/usage/meter/UsageLimitStack.svelte";
 
   // One agent in the trigger: icon + short name, then a stack per limit (the
-  // mono kind letter over its percent).
+  // mono kind letter over its percent), and the boost tag while a limited-time
+  // usage boost runs.
   const { group, justReset, resetOffers }: {
     group: AgentGroup;
     justReset: ReadonlySet<string>;
     resetOffers: readonly LimitReset[];
   } = $props();
+
+  const boosted = $derived(group.limits.find(limit => limit.boost !== ""));
 </script>
 
 <span class={["agent-pill severity", groupSeverityClass(group)]} class:unknown={group.isUnknown}>
   <span class="agent-pill-id">
     <span class="agent-icon"><Icon name={group.icon} /></span>
     <span class="agent-pill-name">{group.shortName}</span>
+    {#if boosted}
+      <UsageBoostTag mark={boosted.boost} tooltip={boosted.boostTooltip} />
+    {/if}
   </span>
   <UsageLimitStack {group} {justReset} {resetOffers} />
 </span>

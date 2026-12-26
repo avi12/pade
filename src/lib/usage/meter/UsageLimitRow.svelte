@@ -1,6 +1,7 @@
 <script lang="ts">
   import Icon from "@/lib/Icon.svelte";
   import type { Limit } from "@/lib/usage/groups/usage-model";
+  import UsageBoostTag from "@/lib/usage/meter/UsageBoostTag.svelte";
   import { severityClass } from "@/lib/usage/meter/usage-meter";
 
   // One limit in an agent card: kind badge, bar, percent, then its countdown -
@@ -35,7 +36,7 @@
   {:else}
     <span class="limit-reset">
       {#if limit.boost}
-        <span class="limit-boost" data-tooltip={limit.boostTooltip}>{limit.boost}</span>
+        <UsageBoostTag mark={limit.boost} tooltip={limit.boostTooltip} />
       {/if}
       {#if limit.reset}
         <span class="limit-countdown" data-tooltip={resetTooltip}><Icon name="clock" />{limit.reset}</span>
@@ -123,18 +124,4 @@
   }
 
   /* A running usage boost ("2x"): a small filled tag ahead of the countdown. */
-  .limit-boost {
-    padding-inline: 4px;
-    border-radius: 4px;
-    background: var(--primary-container);
-    color: var(--on-primary-container);
-    font-weight: 800;
-    font-size: 0.5625rem;
-    line-height: 1.5;
-
-    :global(:root[data-palette="cyberpunk"]) & {
-      border-radius: 0;
-      letter-spacing: 0.04em;
-    }
-  }
 </style>

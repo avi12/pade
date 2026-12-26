@@ -90,7 +90,8 @@ export function usageAriaLabel(groups: readonly AgentGroup[]) {
   }
 
   const readings = groups.map(
-    group => `${group.name} ${group.limits.map(limit => `${limit.label} ${limit.reading}`).join(", ")}`
+    group =>
+      `${group.name} ${group.limits.map(limit => `${limit.label} ${limit.reading} ${limit.boost}`.trim()).join(", ")}`
   );
   return `Usage - ${readings.join("; ")}`;
 }
