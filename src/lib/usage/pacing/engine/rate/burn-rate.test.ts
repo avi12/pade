@@ -73,3 +73,65 @@ describe("withBurnReading", () => {
     expect(kept).toHaveLength(1);
   });
 });
+
+/** A reading a minute over `minutes` of steady work, the burn switching from
+ *  `before` to `after` percent an hour at `switchAt` minutes, each reading the
+ *  true use rounded down to whole percents, as the vendor shows it. */
+function switchingBurn({
+  minutes,
+  switchAt,
+  before,
+  after
+}: {
+  minutes: number;
+  switchAt: number;
+  before: number;
+  after: number;
+}) {
+  let samples: UsageSample[] = [];
+  for (let minute = 0; minute <= minutes; minute += 1) {
+    const used = (Math.min(minute, switchAt) * before + Math.max(0, minute - switchAt) * after) / 60;
+    samples = withBurnReading({
+      samples,
+      reading: {
+        at: minute * MINUTE_MS,
+        utilization: 10 + Math.floor(used),
+        resetsAt: RESETS_AT
+      }
+    });
+  }
+
+  return burnRate(samples);
+}
+
+describe("burnRate", () => {
+  it("reads a steady burn as itself", () => {
+    const rate = switchingBurn({
+      minutes: 180,
+      switchAt: 180,
+      before: 6,
+      after: 6
+    });
+    expect((rate ?? 0) * HOUR_MS).toBeCloseTo(6, 0);
+  });
+
+  it("counts a burn that doubled within the hour, not after the whole history", () => {
+    const rate = switchingBurn({
+      minutes: 230,
+      switchAt: 180,
+      before: 6,
+      after: 12
+    });
+    expect((rate ?? 0) * HOUR_MS).toBeGreaterThan(10);
+  });
+
+  it("lets a burn that halved wait for the history, the safe side", () => {
+    const rate = switchingBurn({
+      minutes: 230,
+      switchAt: 180,
+      before: 12,
+      after: 6
+    });
+    expect((rate ?? 0) * HOUR_MS).toBeGreaterThan(8);
+  });
+});

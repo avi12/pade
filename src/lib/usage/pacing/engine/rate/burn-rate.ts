@@ -38,15 +38,21 @@ export interface UsageSample {
   resetsAt?: string | null;
 }
 
-/** How fast a window is being spent while its agents work, in percent per
- *  millisecond, from consecutive readings of the same window over the working
- *  time between them. The readings move in whole percents, so a short span
- *  mostly reads a flat line however fast the burn: it is measured tick to tick
- *  (the rise after the first tick, over the working time to the last one),
- *  never faster than the flat stretch since allows. Null until enough working
- *  time is behind it, and while no tick has shown in less than
- *  `ZERO_EVIDENCE_SPAN_MS` - a flat line that short is no evidence of no burn. */
-export function burnRate(samples: readonly UsageSample[]) {
+/** The tail of the readings this much working time long is read on its own
+ *  too, so a burn that speeds up counts within the hour, not after the whole
+ *  history has caught up (usage that suddenly costs more per task, say). */
+const RECENT_BURN_MS = 45 * 60_000;
+/** The recent burn wins only once it runs this much faster than the whole
+ *  history: below that it is the jitter of whole-percent ticks. */
+const SPED_UP_RATIO = 1.25;
+/** Its first and last ticks must be this far apart: a tick shows up to a
+ *  reading late (a minute), so the timing stays within a tenth, well under
+ *  `SPED_UP_RATIO`. */
+const MINIMUM_RECENT_TICK_SPAN_MS = 20 * 60_000;
+
+/** What consecutive readings of one window show over their working time: the
+ *  rise and the span, and the ticks (whole-percent rises) inside it. */
+function tallyTicks(samples: readonly UsageSample[]) {
   let spent = 0;
   let span = 0;
   let firstTickAt: number | null = null;
@@ -82,22 +88,80 @@ export function burnRate(samples: readonly UsageSample[]) {
     }
   }
 
-  if (span < MINIMUM_RATE_SPAN_MS) {
+  return {
+    spent,
+    span,
+    firstTickAt,
+    tickSpan: firstTickAt === null ? 0 : lastTickAt - firstTickAt,
+    spentAfterFirstTick
+  };
+}
+
+type TickTally = ReturnType<typeof tallyTicks>;
+
+/** Whether a tally holds two ticks at least `minimumSpan` apart to time the
+ *  burn by. */
+function isTickToTick({ tally, minimumSpan }: { tally: TickTally; minimumSpan: number }) {
+  return tally.spentAfterFirstTick > 0 && tally.tickSpan >= minimumSpan;
+}
+
+/** The burn a tally shows: tick to tick where it can, never faster than the
+ *  flat stretch since the first tick allows. */
+function tallyRate(tally: TickTally) {
+  const isTimed = isTickToTick({
+    tally,
+    minimumSpan: MINIMUM_RATE_SPAN_MS
+  });
+  const estimate = isTimed ? tally.spentAfterFirstTick / tally.tickSpan : tally.spent / tally.span;
+  // Since the first tick the window has crossed no more than what it shows,
+  // and not yet the next whole percent.
+  const sinceFirstTick = tally.span - (tally.firstTickAt ?? 0);
+  const ceiling = sinceFirstTick > 0 ? (tally.spentAfterFirstTick + UTILIZATION_STEP) / sinceFirstTick : estimate;
+  return Math.min(estimate, ceiling);
+}
+
+/** The readings of the last `RECENT_BURN_MS` of working time. */
+function recentWork(samples: readonly UsageSample[]) {
+  let working = 0;
+  let iStart = samples.length - 1;
+  while (iStart > 0 && working < RECENT_BURN_MS) {
+    const gap = samples[iStart].at - samples[iStart - 1].at;
+    const isWorkingStretch = gap > 0 && gap <= MAXIMUM_SAMPLE_GAP_MS;
+    working += isWorkingStretch ? gap : 0;
+    iStart -= 1;
+  }
+
+  return samples.slice(iStart);
+}
+
+/** How fast a window is being spent while its agents work, in percent per
+ *  millisecond, from consecutive readings of the same window over the working
+ *  time between them. The readings move in whole percents, so a short span
+ *  mostly reads a flat line however fast the burn: it is measured tick to tick
+ *  (the rise after the first tick, over the working time to the last one),
+ *  never faster than the flat stretch since allows. A burn that has clearly
+ *  sped up over the last `RECENT_BURN_MS`, timed tick to tick there, counts at
+ *  once; one that slowed down waits for the history, the safe side. Null until
+ *  enough working time is behind it, and while no tick has shown in less than
+ *  `ZERO_EVIDENCE_SPAN_MS` - a flat line that short is no evidence of no burn. */
+export function burnRate(samples: readonly UsageSample[]) {
+  const whole = tallyTicks(samples);
+  if (whole.span < MINIMUM_RATE_SPAN_MS) {
     return null;
   }
 
-  if (firstTickAt === null) {
-    return span >= ZERO_EVIDENCE_SPAN_MS ? 0 : null;
+  if (whole.firstTickAt === null) {
+    return whole.span >= ZERO_EVIDENCE_SPAN_MS ? 0 : null;
   }
 
-  const tickSpan = lastTickAt - firstTickAt;
-  const isTickToTick = spentAfterFirstTick > 0 && tickSpan >= MINIMUM_RATE_SPAN_MS;
-  const estimate = isTickToTick ? spentAfterFirstTick / tickSpan : spent / span;
-  // Since the first tick the window has crossed no more than what it shows,
-  // and not yet the next whole percent.
-  const sinceFirstTick = span - firstTickAt;
-  const ceiling = sinceFirstTick > 0 ? (spentAfterFirstTick + UTILIZATION_STEP) / sinceFirstTick : estimate;
-  return Math.min(estimate, ceiling);
+  const steady = tallyRate(whole);
+  const recent = tallyTicks(recentWork(samples));
+  const isRecentTimed = isTickToTick({
+    tally: recent,
+    minimumSpan: MINIMUM_RECENT_TICK_SPAN_MS
+  });
+  const recentRate = isRecentTimed ? tallyRate(recent) : 0;
+  return recentRate > steady * SPED_UP_RATIO ? recentRate : steady;
 }
 
 /** A window's burn readings with a new one added, back to `RATE_HISTORY_MS` of
