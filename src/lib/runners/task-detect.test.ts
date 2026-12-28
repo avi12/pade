@@ -121,4 +121,44 @@ describe("isTaskInvocation", () => {
       })
     ).toBe(false);
   });
+
+  describe("with the task's directory", () => {
+    const directory = "C:\\repositories\\avi\\walkthrough\\shared\\native";
+
+    it("does not take a build of another project for the task's", () => {
+      expect(
+        isTaskInvocation({
+          line: "Bash(cargo build --release --manifest-path ~/.claude/scratch-library/run/Cargo.toml)",
+          command: "cargo build",
+          directory
+        })
+      ).toBe(false);
+      expect(
+        isTaskInvocation({
+          line: "Bash(cd /c/repositories/other && cargo build)",
+          command: "cargo build",
+          directory
+        })
+      ).toBe(false);
+    });
+
+    it("still matches a run in the directory, in it, or from around it", () => {
+      for (const line of [
+        "Bash(cargo build --release)",
+        "Bash(cd C:/repositories/avi/walkthrough/shared/native && cargo build)",
+        "Bash(cd /c/repositories/avi/walkthrough && cargo build --manifest-path=shared/native/Cargo.toml)",
+        "Bash(cargo build && cp target/x.dll D:/elsewhere)",
+        "Bash(cargo build > /dev/null 2>&1)",
+        "PowerShell(cargo build /p:Release)"
+      ]) {
+        expect(
+          isTaskInvocation({
+            line,
+            command: "cargo build",
+            directory
+          })
+        ).toBe(true);
+      }
+    });
+  });
 });

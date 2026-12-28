@@ -160,7 +160,8 @@ async function startListeners() {
           const isInvocation = lines.some(line =>
             isTaskInvocation({
               line,
-              command: task.command
+              command: task.command,
+              directory: task.dir
             })
           );
           if (!isInvocation) {
