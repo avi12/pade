@@ -222,6 +222,17 @@ export function dailyRate(readings: readonly UsageSample[]) {
   return span >= MINIMUM_DAILY_SPAN_MS ? Math.max(0, newest.utilization - oldest.utilization) / span : null;
 }
 
+/** The pace a weekly window is judged by once a day of its readings is
+ *  measured (`dailyRate`): its spend over that day, nights and breaks
+ *  included. The time ahead of it holds nights and breaks too, so the burn
+ *  while agents work, set against it, rationed a quiet week as though the
+ *  agents never stopped. Null for any other window, and while the day isn't
+ *  measured yet - the working burn judges it then. */
+export function dayLongPace({ window, daily }: { window: UsageWindow; daily: number | null }) {
+  const isWeekly = window.kind === PacedWindowKind.enum.weekly;
+  return isWeekly ? daily : null;
+}
+
 /** How far the load forecast may lift a measured burn. Load and burn are only
  *  loosely tied - a scan can catch the load near zero, or count a burst the
  *  readings never show - and an unbounded forecast once read 1,363% an hour,

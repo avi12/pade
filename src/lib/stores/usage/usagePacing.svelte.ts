@@ -127,6 +127,7 @@ import type { AccountUsage, UsageWindow } from "@/lib/types/usage";
 import { confidenceAt } from "@/lib/usage/pacing/engine/rate/absence-plan";
 import {
   dailyRate,
+  dayLongPace,
   MINIMUM_RATE_SPAN_MS,
   pastTargetRate,
   projectedRate,
@@ -383,10 +384,27 @@ export function createUsagePacing(host: PacingHost) {
     return calibration === undefined ? null : calibration.burn / calibration.load;
   }
 
-  // An account window's pace: its measured burn, raised to what its working
+  // An account window's pace: a weekly one's spend over the last day once
+  // measured (`dayLongPace`), else its measured burn, raised to what its working
   // sessions run now (`projectedRate`). Right after a step only the measured burn
   // counts, so the step shows in the readings before the next one.
   function paceOf({ accountKey, window }: { accountKey: string; window: UsageWindow }) {
+    const daily = dailyRate(
+      dailyReadings.get(
+        sampleKey({
+          accountKey,
+          window
+        })
+      ) ?? []
+    );
+    const dayLong = dayLongPace({
+      window,
+      daily
+    });
+    if (dayLong !== null) {
+      return dayLong;
+    }
+
     const measured =
       liveRate({
         accountKey,
@@ -394,14 +412,7 @@ export function createUsagePacing(host: PacingHost) {
       }) ??
       pastTargetRate({
         window,
-        daily: dailyRate(
-          dailyReadings.get(
-            sampleKey({
-              accountKey,
-              window
-            })
-          ) ?? []
-        ),
+        daily,
         now: Date.now()
       });
     const isSettling = Date.now() - (steppedAt.get(accountKey) ?? 0) < MINIMUM_RATE_SPAN_MS;

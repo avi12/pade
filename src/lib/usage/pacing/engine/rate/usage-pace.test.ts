@@ -6,6 +6,7 @@ import type { UsageWindow } from "@/lib/types/usage";
 import {
   burnRate,
   dailyRate,
+  dayLongPace,
   pastTargetRate,
   projectedRate,
   withDailyReading
@@ -868,5 +869,55 @@ describe("a user who is away", () => {
         backInHours
       }) !== null
     ).toBe(isHeld);
+  });
+});
+
+describe("a quiet week judged by its day-long pace", () => {
+  // Measured live: 12% of the week used with 4.2 days to go, a working burn of
+  // 2.5% an hour while agents ran, and 4% spent over the whole last day.
+  const window = weeklyWindow({
+    utilization: 12,
+    resetsIn: 100 * HOUR_MS
+  });
+  const working = perHour(2.5);
+  const daily = perHour(4 / 24);
+
+  it("slowed a session when the working burn stood in for the whole week ahead", () => {
+    expect(
+      assessPace({
+        account: account([window]),
+        now: NOW,
+        isPaused: false,
+        rateOf: () => working
+      })
+    ).not.toBeNull();
+  });
+
+  it("slows no one at the day-long pace the week really runs at", () => {
+    const rate = dayLongPace({
+      window,
+      daily
+    });
+    expect(rate).toBe(daily);
+    expect(
+      assessPace({
+        account: account([window]),
+        now: NOW,
+        isPaused: false,
+        rateOf: () => rate
+      })
+    ).toBeNull();
+  });
+
+  it("leaves a session window to its working burn", () => {
+    expect(
+      dayLongPace({
+        window: sessionWindow({
+          utilization: 30,
+          resetsIn: 2 * HOUR_MS
+        }),
+        daily
+      })
+    ).toBeNull();
   });
 });
