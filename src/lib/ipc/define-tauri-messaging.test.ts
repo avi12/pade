@@ -8,12 +8,14 @@ const WINDOW_LABEL = "main-window";
 type Deliver = (received: { payload: unknown }) => void;
 
 const mocks = vi.hoisted(() => ({
-  invoke: vi.fn<(command: string, data?: unknown) => Promise<unknown>>(),
-  listen: vi.fn<(event: string, deliver: Deliver, options: unknown) => Promise<() => void>>()
+  invoke: vi.fn<(call: { command: string; payload?: unknown }) => Promise<unknown>>(),
+  listen: vi.fn<(subscription: { event: string; target: string; handler: Deliver }) => Promise<() => void>>()
 }));
 
-vi.mock("@tauri-apps/api/core", () => ({ invoke: mocks.invoke }));
-vi.mock("@tauri-apps/api/event", () => ({ listen: mocks.listen }));
+vi.mock("@/lib/ipc/tauri-ipc", () => ({
+  invoke: mocks.invoke,
+  listen: mocks.listen
+}));
 vi.mock("@/lib/ipc/platform", () => ({ windowLabel: () => WINDOW_LABEL }));
 
 interface TestCommands {
@@ -45,14 +47,22 @@ describe("defineTauriMessaging", () => {
     mocks.invoke.mockResolvedValue("hello ada");
 
     await expect(sendMessage("greet", { name: "ada" })).resolves.toBe("hello ada");
-    expect(mocks.invoke).toHaveBeenCalledWith("greet", { name: "ada" });
+    expect(mocks.invoke).toHaveBeenCalledWith({
+      command: "greet",
+      payload: {
+        name: "ada"
+      }
+    });
   });
 
   it("invokes a no-argument command without an argument object", async () => {
     mocks.invoke.mockResolvedValue(null);
 
     await expect(sendMessage("ping")).resolves.toBeNull();
-    expect(mocks.invoke).toHaveBeenCalledWith("ping", undefined);
+    expect(mocks.invoke).toHaveBeenCalledWith({
+      command: "ping",
+      payload: undefined
+    });
   });
 
   it("rejects a reply that does not match the command's schema", async () => {
@@ -73,9 +83,10 @@ describe("defineTauriMessaging", () => {
     const handler = vi.fn();
 
     await expect(onMessage("tick", handler)).resolves.toBe(unlisten);
-    const [event, deliver, options] = mocks.listen.mock.calls[0] ?? [];
-    expect(event).toBe("tick");
-    expect(options).toEqual({ target: WINDOW_LABEL });
+    const [subscription] = mocks.listen.mock.calls[0] ?? [];
+    expect(subscription?.event).toBe("tick");
+    expect(subscription?.target).toBe(WINDOW_LABEL);
+    const deliver = subscription?.handler;
 
     deliver?.({
       payload: {

@@ -4,10 +4,8 @@
 // schema, so malformed data fails loudly at the boundary rather than deep in
 // the UI.
 
-import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
-
 import { windowLabel } from "@/lib/ipc/platform";
+import { invoke, listen } from "@/lib/ipc/tauri-ipc";
 import type { z } from "@/lib/zod";
 
 /** One protocol entry: what the caller sends in, what comes back. */
@@ -37,7 +35,12 @@ export function defineTauriMessaging<
     ...data: CommandData<CommandProtocolMap[CommandKey]>
   ) {
     const [argumentObject] = data;
-    return responseSchemas[command].parse(await invoke(command, argumentObject));
+    return responseSchemas[command].parse(
+      await invoke({
+        command,
+        payload: argumentObject
+      })
+    );
   }
 
   /** Listen for `type`, parsing each payload before `handler` sees it. Scoped
@@ -49,8 +52,10 @@ export function defineTauriMessaging<
     type: EventKey,
     handler: (message: { data: EventPayload<EventProtocolMap[EventKey]> }) => void
   ) {
-    return listen(type, received => handler({ data: payloadSchemas[type].parse(received.payload) }), {
-      target: windowLabel()
+    return listen({
+      event: type,
+      target: windowLabel(),
+      handler: received => handler({ data: payloadSchemas[type].parse(received.payload) })
     });
   }
 
