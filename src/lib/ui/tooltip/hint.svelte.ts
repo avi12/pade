@@ -16,7 +16,7 @@ const HINT_CLASS = "tooltip-hint";
 const HINT_ID_PREFIX = "tooltip-hint-";
 const INTEREST_FOR_ATTRIBUTE = "interestfor";
 // The browser opens a hint but does not anchor it to its interest invoker, so
-// the trigger is named an anchor while its hint shows, beside any anchor name
+// the trigger is named an anchor once its hint opens, beside any anchor name
 // it already has (a button its menu hangs from).
 const ANCHOR_NAME_PREFIX = "--tooltip-hint-";
 const ANCHOR_NAME_PROPERTY = "anchor-name";
@@ -87,17 +87,22 @@ export function hint(text: () => string) {
     const anchorName = `${ANCHOR_NAME_PREFIX}${nextHintId}`;
     elHint.style.setProperty(POSITION_ANCHOR_PROPERTY, anchorName);
     document.body.append(elHint);
-    let inlineAnchorName = "";
-    function releaseAnchor() {
-      const isOurs = elTrigger.style.getPropertyValue(ANCHOR_NAME_PROPERTY).includes(anchorName);
-      if (!isOurs) {
-        return;
-      }
+    // The trigger keeps the name after its hint closes, since the hint fades out
+    // in place (the shared [popover] exit), and lets go of it only on teardown.
+    function othersOf(anchorNames: string) {
+      return anchorNames
+        .split(",")
+        .map(name => name.trim())
+        .filter(name => name !== "" && name !== anchorName && name !== NO_ANCHOR)
+        .join(", ");
+    }
 
-      if (inlineAnchorName === "") {
+    function releaseAnchor() {
+      const others = othersOf(elTrigger.style.getPropertyValue(ANCHOR_NAME_PROPERTY));
+      if (others === "") {
         elTrigger.style.removeProperty(ANCHOR_NAME_PROPERTY);
       } else {
-        elTrigger.style.setProperty(ANCHOR_NAME_PROPERTY, inlineAnchorName);
+        elTrigger.style.setProperty(ANCHOR_NAME_PROPERTY, others);
       }
     }
 
@@ -108,7 +113,6 @@ export function hint(text: () => string) {
       event => {
         const isOpening = event.newState === OPEN_STATE;
         if (!isOpening) {
-          releaseAnchor();
           return;
         }
 
@@ -127,12 +131,11 @@ export function hint(text: () => string) {
           elHint.style.setProperty(property, triggerStyle.getPropertyValue(property));
         }
 
-        inlineAnchorName = elTrigger.style.getPropertyValue(ANCHOR_NAME_PROPERTY);
-        const ownAnchorName = triggerStyle.getPropertyValue(ANCHOR_NAME_PROPERTY);
-        const hasOwnAnchor = ownAnchorName !== "" && ownAnchorName !== NO_ANCHOR;
+        const ownAnchorNames = othersOf(triggerStyle.getPropertyValue(ANCHOR_NAME_PROPERTY));
+        const hasOwnAnchor = ownAnchorNames !== "";
         elTrigger.style.setProperty(
           ANCHOR_NAME_PROPERTY,
-          hasOwnAnchor ? `${ownAnchorName}, ${anchorName}` : anchorName
+          hasOwnAnchor ? `${ownAnchorNames}, ${anchorName}` : anchorName
         );
       },
       { signal }
