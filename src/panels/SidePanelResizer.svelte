@@ -7,6 +7,7 @@
     updatePrefs
   } from "@/lib/settings/prefs.svelte";
   import { Key } from "@/lib/ui/keyboard/keys";
+  import { hint } from "@/lib/ui/tooltip/hint.svelte";
 
   // Draggable divider between the terminal area and the side panel. The
   // persisted width lives in prefs (SSOT); `width` is the local mirror the drag
@@ -75,11 +76,11 @@
   bind:this={elResizer}
   style:--side-panel-width="{width}px"
   class="panel-resize"
+  {@attach hint(() => "Drag to resize · double-click to reset")}
   aria-label="Resize side panel (double-click to reset)"
   aria-orientation="vertical"
   aria-valuemin={SIDE_PANEL_MINIMUM_WIDTH}
   aria-valuenow={Math.round(width)}
-  data-tooltip="Drag to resize · double-click to reset"
   ondblclick={reset}
   onkeydown={async e => {
     if (e.key === Key.ARROW_LEFT) {

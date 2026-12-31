@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { hint } from "@/lib/ui/tooltip/hint.svelte";
   import { unique } from "@/lib/util/data/unique";
   import { baseName } from "@/lib/util/paths";
 
@@ -12,7 +13,7 @@
 {#if files.length > 0}
   <ul class="files">
     {#each unique(files) as file (file)}
-      <li data-tooltip={file}>{baseName(file)}</li>
+      <li><button class="file" {@attach hint(() => file)} type="button">{baseName(file)}</button></li>
     {/each}
   </ul>
 {/if}
@@ -33,6 +34,15 @@
       color: var(--on-surface-variant);
       font-family: var(--font-monospace);
       font-size: 0.6875rem;
+    }
+
+    .file {
+      padding: 0;
+      border: 0;
+      background: none;
+      color: inherit;
+      font: inherit;
+      cursor: inherit;
     }
   }
 </style>

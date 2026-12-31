@@ -4,6 +4,7 @@
   import { Command, sendMessage } from "@/lib/ipc/messaging";
   import { effective } from "@/lib/settings/prefs.svelte";
   import type { CommitDetail } from "@/lib/types/vcs";
+  import { hint } from "@/lib/ui/tooltip/hint.svelte";
   import { commitPreviewSource } from "@/lib/vcs/commit-preview-source";
   import FileList from "@/lib/vcs/commitModal/FileList.svelte";
   import FilePreviewPane from "@/lib/vcs/commitModal/FilePreviewPane.svelte";
@@ -123,13 +124,13 @@
     <div class="actions">
       <button
         class="remote-button"
-        data-tooltip={commitUrl ? "Open this commit on its remote" : "No supported remote configured"}
+        {@attach hint(() => (commitUrl ? "Open this commit on its remote" : "No supported remote configured"))}
         disabled={!commitUrl}
         onclick={openOnRemote}
       >
         <Icon name="external" size={15} /> Open on remote
       </button>
-      <button class="close" aria-label="Close commit details" data-tooltip="Close" onclick={onclose}>
+      <button class="close" {@attach hint(() => "Close")} aria-label="Close commit details" onclick={onclose}>
         <Icon name="close" size={16} />
       </button>
     </div>

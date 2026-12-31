@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { ChangeEntry } from "@/lib/feed/change-groups";
   import { revealBlock } from "@/lib/ui/motion";
+  import { hint } from "@/lib/ui/tooltip/hint.svelte";
   import { truncationTooltip } from "@/lib/ui/tooltip/truncation-tooltip";
   import { formatAge, formatCount, formatTimestamp } from "@/lib/util/format";
   import { baseName, parentDirectory, relativeToRoot } from "@/lib/util/paths";
@@ -21,15 +22,23 @@
   } = $props();
 
   const event = $derived(entry.event);
+  const bodyHint = $derived.by(() => {
+    const facts = [event.path, formatTimestamp(event.ts)];
+    if (entry.repeats > 1) {
+      facts.push(`${formatCount(entry.repeats)} changes to this file in a row`);
+    }
+
+    return facts.join(" · ");
+  });
 </script>
 
 <li class="card {event.kind}" class:open={isOpen}>
   <span class="stripe" aria-hidden="true"></span>
-  <button class="body" aria-expanded={isOpen} onclick={onToggle}>
+  <button class="body" {@attach hint(() => bodyHint)} aria-expanded={isOpen} onclick={onToggle}>
     <span class="row">
       <FileTypeBadge path={event.path} />
-      <span class="name" data-tooltip={event.path}>{baseName(event.path)}</span>
-      <span class="time" data-tooltip={formatTimestamp(event.ts)}>{formatAge({
+      <span class="name">{baseName(event.path)}</span>
+      <span class="time">{formatAge({
         stamp: event.ts,
         now
       })} ago</span>
@@ -37,10 +46,7 @@
     <span class="summary">
       {event.summary}
       {#if entry.repeats > 1}
-        <span
-          class="repeats"
-          data-tooltip="{formatCount(entry.repeats)} changes to this file in a row"
-        >×{formatCount(entry.repeats)}</span>
+        <span class="repeats">×{formatCount(entry.repeats)}</span>
       {/if}
     </span>
     <span class="meta">

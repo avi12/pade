@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { hint } from "@/lib/ui/tooltip/hint.svelte";
   import type { AgentGroup } from "@/lib/usage/groups/usage-model";
   import { overflowCount, overflowLevel, severityClass } from "@/lib/usage/meter/usage-meter";
   import { formatCount, formatQuantity } from "@/lib/util/format";
@@ -18,7 +19,7 @@
 </script>
 
 {#if overflow > 0}
-  <span class={["overflow-chip severity", severityClass(overflowSeverity)]} data-tooltip={overflowTooltip}>
+  <span class={["overflow-chip severity", severityClass(overflowSeverity)]} {@attach hint(() => overflowTooltip)}>
     {#if overflowSeverity}
       <span class="overflow-dot"></span>
     {/if}

@@ -2,6 +2,7 @@
   import Icon from "@/lib/Icon.svelte";
   import { AddRootStatus } from "@/lib/types/workspace";
   import type { AddRootOutcome } from "@/lib/types/workspace";
+  import { hint } from "@/lib/ui/tooltip/hint.svelte";
   import { nameError, parseInput, ProjectName } from "@/lib/validate";
   import TempBadge from "@/lib/workspace/display/TempBadge.svelte";
   import { isFolderIn, isNameTakenIn, prefillableName, probeSaveTargets } from "@/lib/workspace/save/save-workspace-form";
@@ -198,7 +199,7 @@
     <span class="save-title">Save this workspace</span>
     <button
       class="save-relabel"
-      data-tooltip="Rename it in PADE only - the folder keeps its path"
+      {@attach hint(() => "Rename it in PADE only - the folder keeps its path")}
       onclick={onrelabel}
       type="button"
     ><Icon name="pencil" size={13} /> Relabel</button>

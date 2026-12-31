@@ -4,6 +4,7 @@
   import { openChangedFile } from "@/lib/feed/open-change";
   import type { Ide } from "@/lib/types/editor";
   import { Key } from "@/lib/ui/keyboard/keys";
+  import { hint } from "@/lib/ui/tooltip/hint.svelte";
 
   // An open card's diff. Clicking it (or Enter on it) opens the file in the
   // editor, jumped to the clicked - else the first changed - line. The launcher
@@ -36,8 +37,8 @@
 
 <div
   class="preview"
+  {@attach hint(() => revealTip)}
   data-snippet-path={path}
-  data-tooltip={revealTip}
   onclick={async e => {
     // A drag to select text (for send-to-agent) must not also open the file.
     const isSelectingText = getSelection()?.isCollapsed === false;

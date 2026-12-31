@@ -7,6 +7,7 @@
   import { beginReorder } from "@/lib/ui/drag/reorder/drag-reorder";
   import { Axis } from "@/lib/ui/drag/reorder/reorder-types";
   import type { DragHint } from "@/lib/ui/drag/reorder/reorder-types";
+  import { hint } from "@/lib/ui/tooltip/hint.svelte";
   import { truncationTooltip } from "@/lib/ui/tooltip/truncation-tooltip";
 
   const {
@@ -79,9 +80,9 @@
     {#if isRemovable}
       <button
         class="remove-pane"
+        {@attach hint(() => "Remove from split")}
         aria-label="Remove from split"
         data-noreorder
-        data-tooltip="Remove from split"
         onclick={() => onremove()}
       >
         <Icon name="close" size={16} />

@@ -27,6 +27,7 @@
   import type { FindOption } from "@/lib/terminal/find/terminal-find";
   import { rootTokenReader, xtermSearchDecorations } from "@/lib/terminal/theme/terminal-theme";
   import { Key } from "@/lib/ui/keyboard/keys";
+  import { hint } from "@/lib/ui/tooltip/hint.svelte";
   import { errorMessage } from "@/lib/util/errors/errors";
   import { parseInput, TerminalFindTerm } from "@/lib/validate";
   import type { SearchAddon } from "@xterm/addon-search";
@@ -213,8 +214,8 @@
 })}
   <button
     class="step"
+    {@attach hint(() => `${label} · ${chord}`)}
     aria-label={label}
-    data-tooltip={`${label} · ${chord}`}
     disabled={!hasResults}
     onclick={async () => {
       if (hasResults) {
@@ -272,9 +273,9 @@
       {#each FIND_OPTION_TOGGLES as toggle (toggle.option)}
         <button
           class="toggle"
+          {@attach hint(() => `${toggle.label} · Alt+${toggle.chordKey.toUpperCase()}`)}
           aria-label={toggle.label}
           aria-pressed={matching[toggle.option]}
-          data-tooltip={`${toggle.label} · Alt+${toggle.chordKey.toUpperCase()}`}
           onclick={async () => {
             await toggleMatching(toggle.option);
             elInput?.focus();
@@ -300,8 +301,8 @@
     })}
     <button
       class="dismiss"
+      {@attach hint(() => "Close · Esc")}
       aria-label="Close find"
-      data-tooltip="Close · Esc"
       onclick={close}
       type="button"
     >

@@ -3,6 +3,7 @@
   import { Command, sendMessage } from "@/lib/ipc/messaging";
   import { realAgents as toRealAgents } from "@/lib/types/agent";
   import type { Agent } from "@/lib/types/agent";
+  import { hint } from "@/lib/ui/tooltip/hint.svelte";
   import { formatCount } from "@/lib/util/format";
   import AgentChips from "@/panels/picker/AgentChips.svelte";
 
@@ -46,8 +47,8 @@
     <button
       class="rescan"
       class:scanning={isScanning}
+      {@attach hint(() => "Rescan for installed agents")}
       aria-label="Rescan for installed agents"
-      data-tooltip="Rescan for installed agents"
       onclick={async () => {
         isScanning = true;
         try {

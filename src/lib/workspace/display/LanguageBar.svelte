@@ -10,6 +10,7 @@
     languageShareText,
     segmentColors
   } from "@/lib/workspace/display/language-bar";
+  import { hint } from "@/lib/ui/tooltip/hint.svelte";
   import { untrack } from "svelte";
 
   // A project row's GitHub-style language bar: a slim bar along the row's foot,
@@ -73,7 +74,7 @@
       <span
         style:flex-grow={share.perMille}
         style:--language-color={colors[i]}
-        data-tooltip={languageShareText(share)}
+        {@attach hint(() => languageShareText(share))}
       ></span>
     {/each}
   {/if}

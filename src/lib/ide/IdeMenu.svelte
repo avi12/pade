@@ -5,6 +5,7 @@
   import { Command, sendMessage } from "@/lib/ipc/messaging";
   import { chooseEditor, editorsFor, refreshEditors } from "@/lib/stores/workspace/active-project/editors.svelte";
   import type { Ide } from "@/lib/types/editor";
+  import { hint } from "@/lib/ui/tooltip/hint.svelte";
 
   // Opens the active project in an external editor. The ranked list comes from
   // the shared editors store (SSOT - the same list the Change Feed's reveal
@@ -72,8 +73,8 @@
     <button
       style:anchor-name={MENU_ANCHOR}
       class="ide-more menu-trigger"
+      {@attach hint(() => "Switch editor or reveal in file explorer")}
       aria-label="Switch editor or reveal in file explorer"
-      data-tooltip="Switch editor or reveal in file explorer"
       popovertarget={MENU_ID}
     ><span class="caret">▾</span></button>
 

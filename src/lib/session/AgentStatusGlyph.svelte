@@ -12,6 +12,7 @@
   import { contextPercentage, measuredContextPercentage } from "@/lib/stores/agent/context.svelte";
   import type { SessionStatus } from "@/lib/types/agent";
   import { Severity } from "@/lib/ui/severity";
+  import { hint } from "@/lib/ui/tooltip/hint.svelte";
 
   const { agentId, sessionId, status, isAwaitingChoice = false }: {
     agentId: string;
@@ -36,9 +37,9 @@
     });
   });
 
-  const hint = $derived.by(() => {
+  const contextHint = $derived.by(() => {
     if (sessionId === null) {
-      return undefined;
+      return "";
     }
 
     return contextTooltip({
@@ -54,7 +55,7 @@
   class:critical={level === Severity.CRITICAL}
   class:unknown={percentage === null}
   class:warning={level === Severity.WARNING}
-  data-tooltip={hint}
+  {@attach hint(() => contextHint)}
 ><Icon name={agentIconName(agentId)} size={14} /></span>
 
 <style>

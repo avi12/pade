@@ -1,6 +1,7 @@
 <script lang="ts">
   import Icon from "@/lib/Icon.svelte";
   import { panelCount, panelRefresh } from "@/lib/stores/ui/sidePanel.svelte";
+  import { hint } from "@/lib/ui/tooltip/hint.svelte";
   import { formatCount } from "@/lib/util/format";
 
   // One shared header for every side panel (DRY): title + the optional count and
@@ -24,8 +25,8 @@
   {#if refresh}
     <button
       class="panel-refresh"
+      {@attach hint(() => "Refresh")}
       aria-label="Refresh"
-      data-tooltip="Refresh"
       disabled={isRefreshing}
       onclick={async () => {
         if (isRefreshing) {

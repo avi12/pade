@@ -6,6 +6,7 @@
   import LaunchMenu from "@/lib/session/tabs/LaunchMenu.svelte";
   import { ADD_MENU_ANCHOR, ADD_SESSION_MENU_ID } from "@/lib/session/tabs/launch-menu-ids";
   import type { Agent } from "@/lib/types/agent";
+  import { hint } from "@/lib/ui/tooltip/hint.svelte";
 
   const { agents, branches, lastAgent, onlaunch, onlaunchbranch }: {
     agents: Agent[];
@@ -36,8 +37,8 @@
   <button
     style:anchor-name={ADD_MENU_ANCHOR}
     class="add-button menu-trigger"
+    {@attach hint(() => `New ${agentLabel} session · ${newTabShortcut.label} · Ctrl-click, right-click, or ${launchMenuShortcut.label} for options`)}
     aria-label={`New ${agentLabel} session - ${newTabShortcut.description}: ${newTabShortcut.label}; ${launchMenuShortcut.description}: ${launchMenuShortcut.label}`}
-    data-tooltip={`New ${agentLabel} session · ${newTabShortcut.label} · Ctrl-click, right-click, or ${launchMenuShortcut.label} for options`}
     onclick={e => {
       if (e.ctrlKey || e.metaKey) {
         openAddMenu();

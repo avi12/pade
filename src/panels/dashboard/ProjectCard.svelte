@@ -2,6 +2,7 @@
   import type { BoardWindow } from "@/lib/dashboard/board/board-protocol";
   import { windowFacts } from "@/lib/dashboard/board/board-state";
   import Icon from "@/lib/Icon.svelte";
+  import { hint } from "@/lib/ui/tooltip/hint.svelte";
   import ProjectKindIcon from "@/lib/workspace/display/ProjectKindIcon.svelte";
   import AgentRow from "@/panels/dashboard/AgentRow.svelte";
   import ChangedFiles from "@/panels/dashboard/ChangedFiles.svelte";
@@ -16,7 +17,7 @@
 </script>
 
 <section class="card">
-  <button class="title card-label" data-tooltip={board.project} onclick={() => onfocus()} type="button">
+  <button class="title card-label" {@attach hint(() => board.project)} onclick={() => onfocus()} type="button">
     <ProjectKindIcon path={board.project} />
     <span class="project">{board.projectLabel}</span>
     <Icon name="external" size={13} />

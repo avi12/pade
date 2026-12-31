@@ -3,6 +3,7 @@
   import { showToast } from "@/lib/stores/ui/toast.svelte";
   import type { EditorKind, Ide } from "@/lib/types/editor";
   import type { Prefs } from "@/lib/types/settings";
+  import { hint } from "@/lib/ui/tooltip/hint.svelte";
   import { formatQuantity } from "@/lib/util/format";
   import { languageIcon } from "@/lib/workspace/display/language-icon";
   import { editorsForKind } from "@/panels/picker/editors/editor-options";
@@ -98,8 +99,8 @@
     <button
       class="rescan"
       class:scanning={isRescanning}
+      {@attach hint(() => "Re-detect installed editors")}
       aria-label="Re-detect installed editors"
-      data-tooltip="Re-detect installed editors"
       onclick={async () => {
         if (isRescanning) {
           return;

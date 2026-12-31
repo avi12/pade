@@ -8,27 +8,14 @@
   import { agentIconName } from "@/lib/agent/agent-icon";
   import Icon from "@/lib/Icon.svelte";
   import EffortBars from "@/lib/model/readout/EffortBars.svelte";
-  import { sessionModelLook } from "@/lib/model/readout/session-model-look";
+  import { sessionModelReadout } from "@/lib/model/readout/session-model-look";
   import { MODEL_MENU_ID, modelMenuAnchor, ModelMenuOpener, openModelMenu } from "@/lib/stores/model/modelMenu.svelte";
   import type { AgentSession } from "@/lib/types/agent";
+  import { hint } from "@/lib/ui/tooltip/hint.svelte";
 
   const { session }: { session: AgentSession } = $props();
 
-  const look = $derived(
-    sessionModelLook({
-      sessionId: session.id,
-      command: session.agent.command
-    })
-  );
-
-  const isLocked = $derived(session.modelChoice?.isLocked === true);
-  const lockNote = $derived.by(() => {
-    if (isLocked) {
-      return " · model locked against pacing";
-    }
-
-    return "";
-  });
+  const { look, isLocked, lockNote } = $derived(sessionModelReadout(session));
 </script>
 
 {#if look !== null}
@@ -38,9 +25,9 @@
       opener: ModelMenuOpener.PANE
     })}
     class="model-chip"
+    {@attach hint(() => `${look.label}${lockNote} · click to change`)}
     aria-label={`${look.label} - change model or effort`}
     data-noreorder
-    data-tooltip={`${look.label}${lockNote} · click to change`}
     onclick={async () => await openModelMenu({
       session,
       opener: ModelMenuOpener.PANE

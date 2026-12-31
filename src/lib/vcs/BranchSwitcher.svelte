@@ -18,6 +18,7 @@
   import { showToast } from "@/lib/stores/ui/toast.svelte";
   import { ToggleState, toggleStateOf } from "@/lib/ui/controls/toggle-state";
   import { rovingMenu } from "@/lib/ui/keyboard/roving-menu";
+  import { hint } from "@/lib/ui/tooltip/hint.svelte";
   import { errorHeadline } from "@/lib/util/errors/error-text";
 
   const {
@@ -112,7 +113,7 @@
     <button
       style:anchor-name={MENU_ANCHOR}
       class="branch-pill menu-trigger"
-      data-tooltip={pillTooltip}
+      {@attach hint(() => pillTooltip)}
       onclick={async e => {
         // Ctrl/Cmd-click is the shortcut for the menu's own open-on-remote row.
         // Cancelling the click cancels the popover this button would otherwise

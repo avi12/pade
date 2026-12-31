@@ -2,6 +2,7 @@
   import Icon from "@/lib/Icon.svelte";
   import { showToast } from "@/lib/stores/ui/toast.svelte";
   import type { Prefs } from "@/lib/types/settings";
+  import { hint } from "@/lib/ui/tooltip/hint.svelte";
   import { truncationTooltip } from "@/lib/ui/tooltip/truncation-tooltip";
 
   // Editors located by executable path - listed so a stale one can be dropped
@@ -26,8 +27,8 @@
         </span>
         <button
           class="editor-remove"
+          {@attach hint(() => "Remove")}
           aria-label={`Remove ${editor.label}`}
-          data-tooltip="Remove"
           onclick={async () => {
             await onremoveeditor(editor.id);
             showToast(`Removed ${editor.label}`);

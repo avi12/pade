@@ -1,6 +1,7 @@
 <script lang="ts">
   import { AgentId } from "@/lib/agent/agent-id";
   import type { LimitReset } from "@/lib/types/usage";
+  import { hint } from "@/lib/ui/tooltip/hint.svelte";
   import type { AgentGroup } from "@/lib/usage/groups/usage-model";
   import {
     NO_READING,
@@ -26,8 +27,8 @@
 <button
   style:anchor-name={USAGE_MENU_ANCHOR}
   class="pill menu-trigger"
+  {@attach hint(() => "Usage by agent")}
   aria-label={usageAriaLabel(groups)}
-  data-tooltip="Usage by agent"
   popovertarget={USAGE_MENU_ID}
 >
   {#if groups.length === 0}

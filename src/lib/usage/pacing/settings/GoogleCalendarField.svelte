@@ -3,6 +3,7 @@
   import { rereadPresence } from "@/lib/stores/usage/accountReadings.svelte";
   import { CalendarState } from "@/lib/types/calendar";
   import type { CalendarStatus } from "@/lib/types/calendar";
+  import { hint } from "@/lib/ui/tooltip/hint.svelte";
   import {
     calendarLine,
     calendarOpenAddress,
@@ -141,7 +142,7 @@
   {#if upcomingAddress}
     <a
       class="note upcoming"
-      data-tooltip={upcomingHint}
+      {@attach hint(() => upcomingHint)}
       href={upcomingAddress}
       onclick={async e => {
         e.preventDefault();

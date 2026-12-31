@@ -2,6 +2,7 @@
   import Icon from "@/lib/Icon.svelte";
   import { SIDE_PANEL_TABS } from "@/lib/shell/side-panels";
   import type { Side } from "@/lib/shell/side-panels";
+  import { hint } from "@/lib/ui/tooltip/hint.svelte";
 
   // The top bar's segmented control: one tab per side panel; picking the open
   // one again closes it (`null` means no panel is open).
@@ -13,8 +14,8 @@
 <div class="segmented-control" aria-label="Side panels" role="tablist">
   {#each SIDE_PANEL_TABS as tab (tab.id)}
     <button
+      {@attach hint(() => tab.label)}
       aria-selected={side === tab.id}
-      data-tooltip={tab.label}
       onclick={() => (side = side === tab.id ? null : tab.id)}
       role="tab"
     ><Icon name={tab.icon} /> <span>{tab.short}</span></button>

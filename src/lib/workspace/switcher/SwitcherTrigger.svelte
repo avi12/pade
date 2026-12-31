@@ -1,5 +1,6 @@
 <script lang="ts">
   import { HEADER_PROJECT_ICON_CSS_PIXELS } from "@/lib/stores/workspace/project-rows/projectIcons.svelte";
+  import { hint } from "@/lib/ui/tooltip/hint.svelte";
   import { openRepositoryOnModifiedClick } from "@/lib/vcs/repository-links";
   import ProjectKindIcon from "@/lib/workspace/display/ProjectKindIcon.svelte";
   import TempBadge from "@/lib/workspace/display/TempBadge.svelte";
@@ -43,10 +44,10 @@
   style:anchor-name={menuAnchor}
   style:--project-kind-icon-size="{HEADER_PROJECT_ICON_CSS_PIXELS}px"
   class="trigger menu-trigger"
+  {@attach hint(() => tooltip)}
   {@attach openRemoteOnModifiedClick}
   aria-haspopup="menu"
   aria-label={`${tooltip} - ${label}`}
-  data-tooltip={tooltip}
   popovertarget={menuId}
 >
   <ProjectKindIcon {path} />

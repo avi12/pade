@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { hint } from "@/lib/ui/tooltip/hint.svelte";
+
   // The "2x" tag of a limited-time usage boost, on a limit row and on the
   // agent's pill in the trigger.
   const { mark, tooltip }: {
@@ -8,7 +10,7 @@
   } = $props();
 </script>
 
-<span class="usage-boost" data-tooltip={tooltip}>{mark}</span>
+<span class="usage-boost" {@attach hint(() => tooltip)}>{mark}</span>
 
 <style>
   .usage-boost {

@@ -119,7 +119,7 @@
   --radius-extra-large: 28px;
   --radius-full: 999px;
 
-  /* Tooltip bubble geometry, shared by the `[data-tooltip]` pseudo below and the
+  /* Tooltip bubble geometry, shared by every `hint()` popover and the
      top-layer bubble (OverflowTooltipLayer) so the two can never drift: the gap
      that clears the trigger, and the inset that keeps a bubble anchored to an
      edge-hugging trigger (the switcher's drag grip) off the window edge -

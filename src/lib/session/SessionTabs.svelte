@@ -9,6 +9,7 @@
   import { awaitingChoice } from "@/lib/stores/session/sessionAttention.svelte";
   import type { Agent, AgentSession } from "@/lib/types/agent";
   import type { DragHint } from "@/lib/ui/drag/reorder/reorder-types";
+  import { hint } from "@/lib/ui/tooltip/hint.svelte";
   import { SvelteMap, SvelteSet } from "svelte/reactivity";
 
   const MINIMUM_DRAGGABLE_TABS = 2;
@@ -247,8 +248,8 @@
       <button
         class="tab-dot"
         class:active={session.id === activeId}
+        {@attach hint(() => session.agent.label)}
         aria-label={session.agent.label}
-        data-tooltip={session.agent.label}
         onclick={() => onselect(session.id)}
       ><SessionDot isAwaitingChoice={isAwaitingChoice(session.id)} sessionId={session.id} /></button>
     {/each}

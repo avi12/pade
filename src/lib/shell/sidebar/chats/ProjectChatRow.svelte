@@ -9,6 +9,7 @@
   import { sessionModel } from "@/lib/stores/agent/context.svelte";
   import { pacingPause } from "@/lib/stores/usage/pacingPause.svelte";
   import type { RecordedConversation } from "@/lib/types/chat-storage";
+  import { hint } from "@/lib/ui/tooltip/hint.svelte";
   import { truncationTooltip } from "@/lib/ui/tooltip/truncation-tooltip";
   import { formatAge } from "@/lib/util/format";
   import { isNewWindowClick } from "@/lib/workspace/open-windows";
@@ -60,6 +61,13 @@
   // When it continues on its own - the time the pause strip on its pane names.
   const pausedUntil = $derived(pause?.until ?? "");
   const pausedNote = $derived(pause?.note ?? "");
+  const pausedHint = $derived.by(() => {
+    if (!isPaused) {
+      return undefined;
+    }
+
+    return pausedNote;
+  });
   const isStoppable = $derived(chat.isLive && !isElsewhere);
   const status = $derived(chatStatus(chat));
   const activity = $derived(liveChatActivity(chat));
@@ -111,8 +119,8 @@
   // The model it runs at rest; the full title leads while the row ellipsizes it.
   function labelTruncationTooltip(element: HTMLElement) {
     return truncationTooltip({
-      tooltip: () => [chat.label, modelNote].filter(line => line !== undefined).join("\n"),
-      restingTooltip: () => modelNote ?? "",
+      tooltip: () => [chat.label, modelNote, pausedHint].filter(line => line !== undefined).join("\n"),
+      restingTooltip: () => [modelNote, pausedHint].filter(line => line !== undefined).join("\n"),
       measureSelector: ".chat-label"
     })(element);
   }
@@ -139,7 +147,7 @@
   >
     <span class="status-dot {activity}" aria-hidden="true"></span>
     <span class="chat-label" dir="auto">{chat.label}</span>
-    <span class="paused" data-tooltip={pausedNote} hidden={!isPaused}>
+    <span class="paused" hidden={!isPaused}>
       <Icon name="pause" size={12} />
       <span class="paused-until">{pausedUntil}</span>
       <span class="spoken">{pausedNote}</span>
@@ -160,9 +168,9 @@
   {#if isStoppable}
     <button
       class="stop"
+      {@attach hint(() => STOP_SESSION)}
       aria-label="{STOP_SESSION}: {chat.label}"
       data-sidebar-item
-      data-tooltip={STOP_SESSION}
       onclick={onstop}
       oncontextmenu={openMenu}
       tabindex="-1"

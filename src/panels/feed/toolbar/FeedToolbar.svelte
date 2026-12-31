@@ -3,6 +3,7 @@
   import { typeFilterLabel } from "@/lib/feed/filter/type-filter";
   import Icon from "@/lib/Icon.svelte";
   import { updatePrefs } from "@/lib/settings/prefs.svelte";
+  import { hint } from "@/lib/ui/tooltip/hint.svelte";
   import { formatCount } from "@/lib/util/format";
   import { pullWorkspace } from "@/lib/vcs/pull-workspace";
   import TypeFilterMenu from "@/panels/feed/toolbar/TypeFilterMenu.svelte";
@@ -51,10 +52,10 @@
   {#if hasGitignore}
     <button
       class="ignored"
-      aria-pressed={isHiding}
-      data-tooltip={isHiding
+      {@attach hint(() => (isHiding
         ? `Hiding changes the .gitignore ignores (${formatCount(ignoredCount)}) - click to show them`
-        : "Showing changes the .gitignore ignores - click to hide them"}
+        : "Showing changes the .gitignore ignores - click to hide them"))}
+      aria-pressed={isHiding}
       onclick={async () => await updatePrefs({ hideIgnoredChanges: !isHiding })}
     >
       <Icon name="git" size={14} />
@@ -70,7 +71,7 @@
   {#if hasRemote}
     <button
       class="sync"
-      data-tooltip="Fast-forward this workspace from origin"
+      {@attach hint(() => "Fast-forward this workspace from origin")}
       disabled={isSyncing}
       onclick={async () => {
         isSyncing = true;

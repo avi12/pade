@@ -2,6 +2,7 @@
   import type { RunnerTask } from "@/lib/stores/tasks/runners.svelte";
   import { isTaskRunning, taskKey } from "@/lib/stores/tasks/taskRuns.svelte";
   import type { TaskGroup } from "@/lib/types/terminal";
+  import { hint } from "@/lib/ui/tooltip/hint.svelte";
   import RunningMarker from "@/panels/tasks/RunningMarker.svelte";
 
   // One runnable task of a manifest's group: its name, marked while it runs,
@@ -35,7 +36,7 @@
 </div>
 <button
   class="run"
-  data-tooltip="Run in the dock - ◆ pipes its output to the agent"
+  {@attach hint(() => "Run in the dock - ◆ pipes its output to the agent")}
   onclick={() => onrun({
     label: task.name,
     command: task.command,

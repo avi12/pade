@@ -4,6 +4,7 @@
   import { NEEDS_YOU, PAUSED } from "@/lib/shell/sidebar/chats/chat-activity";
   import { WindowMode } from "@/lib/types/window";
   import { rovingMenu } from "@/lib/ui/keyboard/roving-menu";
+  import { hint } from "@/lib/ui/tooltip/hint.svelte";
   import { formatCount } from "@/lib/util/format";
   import SwitcherActions from "@/lib/workspace/switcher/SwitcherActions.svelte";
   import type { ComponentProps } from "svelte";
@@ -74,8 +75,8 @@
     </div>
     <button
       class="new"
+      {@attach hint(() => NEW_TOOLTIP)}
       aria-haspopup="menu"
-      data-tooltip={NEW_TOOLTIP}
       popovertarget={MENU_ID}
       type="button"
     ><Icon name="plus" size={14} />{NEW_LABEL}</button>
@@ -106,9 +107,9 @@
   {/if}
   <button
     class="collapse"
+    {@attach hint(() => toggleLabel)}
     aria-expanded={!isCollapsed}
     aria-label={toggleLabel}
-    data-tooltip={toggleLabel}
     onclick={ontogglecollapse}
     type="button"
   ><Icon name="sidebar" size={16} /></button>

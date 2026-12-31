@@ -1,5 +1,6 @@
 <script lang="ts">
   import { isSyntax, tokenize, tokenizeMarkdown } from "@/lib/code/highlight";
+  import { hint } from "@/lib/ui/tooltip/hint.svelte";
 
   // Renders a snippet with lightweight syntax highlighting AND a color swatch
   // after every hex / rgb / hsl / var(--x) value. `vars` traces the file's own
@@ -34,12 +35,14 @@
 
 {#each tokens as token, i (i)}<span class={isSyntax(token.tokenClass) ? token.tokenClass : undefined}
 >{token.text}{#if token.color}
-  <span
+  <button
     style:--swatch-color={token.color}
     class="swatch"
+    {@attach hint(() => token.color ?? "")}
     aria-hidden="true"
-    data-tooltip={token.color}
-  ></span>
+    tabindex={-1}
+    type="button"
+  ></button>
 {/if}</span>{/each}
 
 <style>
@@ -74,6 +77,8 @@
     block-size: 0.85em;
     inline-size: 0.85em;
     margin-inline: 4px 1px;
+    padding: 0;
+    border: 0;
     border-radius: 3px;
     background: var(--swatch-color);
 

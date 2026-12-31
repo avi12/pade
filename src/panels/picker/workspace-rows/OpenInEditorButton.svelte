@@ -8,6 +8,7 @@
     windowedEditorFor
   } from "@/lib/stores/workspace/active-project/editors.svelte";
   import type { Ide } from "@/lib/types/editor";
+  import { hint } from "@/lib/ui/tooltip/hint.svelte";
 
   // A picker row's "open this project in your editor" button. It stays a plain,
   // static button - the project's configured ranking is loaded only when clicked
@@ -33,8 +34,8 @@
   <button
     class="open-ide"
     class:busy={isBusy}
+    {@attach hint(() => "Open in editor")}
     aria-label={`Open ${name} in editor`}
-    data-tooltip="Open in editor"
     disabled={isBusy}
     onclick={async () => {
       if (isBusy) {

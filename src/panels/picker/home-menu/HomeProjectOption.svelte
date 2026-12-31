@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { hint } from "@/lib/ui/tooltip/hint.svelte";
   import { isTemporaryWorkspace, projectRootPrefix } from "@/lib/util/paths";
   import RootedName from "@/lib/workspace/display/RootedName.svelte";
   import TempBadge from "@/lib/workspace/display/TempBadge.svelte";
@@ -20,10 +21,10 @@
   <button
     class="menu-item"
     class:picked={isPicked}
+    {@attach hint(() => path)}
     aria-current={isPicked}
     data-arrow-list={HomeMenuList.PROJECTS}
     data-arrow-open-focus
-    data-tooltip={path}
     onclick={onpick}
     popovertarget={menuId}
     popovertargetaction="hide"

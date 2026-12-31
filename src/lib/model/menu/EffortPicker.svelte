@@ -6,6 +6,7 @@
 
   import { effortBars } from "@/lib/model/model-label";
   import type { ModelOption } from "@/lib/types/agent";
+  import { hint } from "@/lib/ui/tooltip/hint.svelte";
 
   const { efforts, current, recommended, onpick }: {
     efforts: ModelOption["efforts"];
@@ -41,8 +42,8 @@
       class="effort"
       class:current={isCurrent}
       class:recommended={isRecommended}
+      {@attach hint(() => (isRecommended ? `${effort.name} - recommended` : effort.name))}
       aria-pressed={isCurrent}
-      data-tooltip={isRecommended ? `${effort.name} - recommended` : effort.name}
       onclick={async () => await onpick(effort.id)}
     >
       <span class="bar-slot" aria-hidden="true">

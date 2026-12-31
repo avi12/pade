@@ -2,6 +2,7 @@
   import Icon from "@/lib/Icon.svelte";
   import type { LimitReset } from "@/lib/types/usage";
   import { growInline } from "@/lib/ui/motion";
+  import { hint } from "@/lib/ui/tooltip/hint.svelte";
   import type { AgentGroup } from "@/lib/usage/groups/usage-model";
   import { limitResetsFor } from "@/lib/usage/limit-reset/limit-reset-kind";
   import { formatCount } from "@/lib/util/format";
@@ -42,13 +43,13 @@
           agentId: group.id,
           limit
         })}
-        data-tooltip={limitTooltip(limit)}
+        {@attach hint(() => limitTooltip(limit))}
         transition:growInline
       >
         <span class="heading">
           <span class="kind">{limit.kindShort}</span>
           {#if resets.count > 0}
-            <span class="reset" data-tooltip="{resets.description} available - open to use one">
+            <span class="reset" {@attach hint(() => `${resets.description} available - open to use one`)}>
               <Icon name="refresh" size={10} />{formatCount(resets.count)}
             </span>
           {/if}
@@ -62,7 +63,7 @@
   <span
     class="dash"
     class:state={face.isState}
-    data-tooltip={face.hint}
+    {@attach hint(() => face.hint)}
   >{face.label}</span>
 {:else}
   <span class="dash">{NO_READING}</span>

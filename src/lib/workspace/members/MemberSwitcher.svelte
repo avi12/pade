@@ -21,6 +21,7 @@
     selectMember,
     workspaceMembers
   } from "@/lib/stores/workspace/active-project/workspaceMembers.svelte";
+  import { hint } from "@/lib/ui/tooltip/hint.svelte";
   import { hasSeveralMembers, memberLabel } from "@/lib/workspace/members/workspace-members";
 
   const { root }: {
@@ -55,7 +56,7 @@
     <button
       style:anchor-name={MENU_ANCHOR}
       class="member-button menu-trigger"
-      data-tooltip="Part of the workspace new agents and the editor open in"
+      {@attach hint(() => "Part of the workspace new agents and the editor open in")}
       popovertarget={MENU_ID}
     >
       <Icon name={active?.icon ?? "folder"} size={13} />

@@ -2,9 +2,11 @@
   import Icon from "@/lib/Icon.svelte";
   import { beginReorder } from "@/lib/ui/drag/reorder/drag-reorder";
   import { Axis } from "@/lib/ui/drag/reorder/reorder-types";
+  import { hint } from "@/lib/ui/tooltip/hint.svelte";
 
-  // The drag handle a reorderable switcher row leads with - a span, so grabbing
-  // it never triggers the row button's own click. The row wrapper carrying
+  // The drag handle a reorderable switcher row leads with - a sibling of the
+  // row button, so grabbing it never triggers the row's own click, and out of
+  // the tab order since the keyboard has no drag. The row wrapper carrying
   // `idAttribute` is the reorder engine's drag sibling.
   const { isEnabled, itemSelector, idAttribute, oncommit }: {
     /** The list can be reordered right now - otherwise no grip is drawn. */
@@ -22,9 +24,10 @@
 </script>
 
 {#if isEnabled}
-  <span
-    class="grip" aria-hidden="true"
-    data-tooltip="Drag to reorder"
+  <button
+    class="grip"
+    {@attach hint(() => "Drag to reorder")}
+    aria-hidden="true"
     onpointerdown={e => beginReorder({
       e,
       itemSelector,
@@ -33,7 +36,9 @@
       threshold: ROW_DRAG_THRESHOLD,
       onCommit: oncommit
     })}
-  ><Icon name="grip" size={14} /></span>
+    tabindex="-1"
+    type="button"
+  ><Icon name="grip" size={14} /></button>
 {/if}
 
 <style>
@@ -44,7 +49,10 @@
     flex: none;
     align-items: center;
     align-self: stretch;
+    padding-block: 0;
     padding-inline: 1px;
+    border: 0;
+    background: none;
     color: var(--on-surface-variant);
     opacity: 0.55;
     cursor: grab;

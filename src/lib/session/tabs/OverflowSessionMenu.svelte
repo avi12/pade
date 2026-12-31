@@ -7,6 +7,7 @@
   import SessionDot from "@/lib/session/tabs/SessionDot.svelte";
   import { sessionLabel } from "@/lib/stores/session/sessionLabels.svelte";
   import type { AgentSession } from "@/lib/types/agent";
+  import { hint } from "@/lib/ui/tooltip/hint.svelte";
   import { formatCount } from "@/lib/util/format";
 
   const { sessions, activeId, isActive, isAwaitingChoice, onselect, onclose }: {
@@ -56,8 +57,8 @@
           </button>
           <button
             class="menu-item more-close-button"
+            {@attach hint(() => "Close session")}
             aria-label="Close session"
-            data-tooltip="Close session"
             onclick={() => onclose(session)}
           ><Icon name="close" size={13} /></button>
         </li>

@@ -1,7 +1,7 @@
 /* The one tooltip bubble's look (OverflowTooltipLayer places it). Every hint
-   shows through it - `data-tooltip` (lib/ui/tooltip/data-tooltip-route) and the
-   `tooltip()` / `truncationTooltip()` attachments alike. */
-.overflow-tooltip {
+   shows through it - the `truncationTooltip()` attachment - and every `hint()`
+   popover (lib/ui/tooltip/hint.svelte), which the browser opens itself. */
+:is(.overflow-tooltip, .tooltip-hint) {
   inline-size: max-content;
 
   /* One line whenever it fits: the bubble is as wide as its text, up to the
@@ -32,12 +32,9 @@
   pointer-events: none;
 }
 
-/* A `data-tooltip` trigger. Its hint is not drawn here: every one shows through
-   the one top-layer bubble (lib/ui/tooltip/data-tooltip-route), the only layer no
-   scroll container, sticky row, transform or [popover] can clip or cover.
-   `position: relative` keeps the trigger a containing block for any
-   absolutely-positioned children it owns. */
-[data-tooltip] {
+/* A `hint()` trigger stays a containing block for any absolutely-positioned
+   children it owns, as it was when the hint was its own pseudo. */
+[data-hint] {
   position: relative;
 }
 
@@ -46,4 +43,29 @@
 @position-try --tooltip-flip-up {
   inset-block: auto anchor(top);
   margin-block: 0 var(--tooltip-gap);
+}
+
+/* A `hint()` popover, placed below the trigger its `interestfor` names (the
+   browser makes that trigger its anchor) and flipped above it near the bottom. */
+.tooltip-hint {
+  position: fixed;
+  inset: auto;
+  inset-block-start: anchor(bottom);
+  justify-self: anchor-center;
+  overflow: visible;
+  margin-block: var(--tooltip-gap) 0;
+  margin-inline: var(--tooltip-edge-gutter);
+  position-try-fallbacks: --tooltip-flip-up;
+  animation: fadein 120ms var(--ease) both;
+}
+
+/* Hover settles before a hint opens, and it closes as soon as interest is gone. */
+[interestfor] {
+  interest-delay: 400ms 0s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tooltip-hint {
+    animation: none;
+  }
 }

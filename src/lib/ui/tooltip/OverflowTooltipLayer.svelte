@@ -1,12 +1,7 @@
 <script lang="ts">
-  import { routeDataTooltips } from "@/lib/ui/tooltip/data-tooltip-route";
   import { overflowTooltipState } from "@/lib/ui/tooltip/overflow-tooltip.svelte";
-  import { onMount } from "svelte";
 
   const POPOVER_OPEN_SELECTOR = ":popover-open";
-
-  // Every `data-tooltip` in the window shows through this bubble too.
-  onMount(routeDataTooltips);
 
   // The bubble is a manual [popover] so it renders in the TOP LAYER - above the
   // workspace switcher's own popover menu (a plain fixed div would paint behind
@@ -36,7 +31,7 @@
 >{overflowTooltipState.active?.text ?? ""}</p>
 
 <style>
-  /* The bubble's look, its frame included, is shared with the [data-tooltip]
+  /* The bubble's look, its frame included, is shared with every `hint()`
      pseudo (theme.css); only its placement lives here. */
   .overflow-tooltip {
     position: fixed;

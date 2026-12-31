@@ -294,10 +294,12 @@ is checked, or not, further in.
      subfolders (the loader refuses a duplicate). (Bare typographic
      affordances like a `▾` disclosure caret or a `\` path separator are text, not
      icons, and stay as-is.)
-   - No `title` attribute: a hover hint is the app's CSS tooltip
-     (`data-tooltip="…"`, shown through the one top-layer bubble by
-     `lib/ui/tooltip/data-tooltip-route`, so it is never clipped wherever the
-     trigger sits),
+   - No `title` attribute: a hover hint is the platform's interest hint
+     (`{@attach hint(() => "…")}` from `@/lib/ui/tooltip/hint.svelte`: an
+     `interestfor` trigger and a `popover="hint"` the browser opens in the top
+     layer, so it is never clipped wherever the trigger sits; a trigger that
+     is no interest invoker, such as a mark inside a button or a disabled
+     button, opens the same hint from hover and focus),
      never the native `title` tooltip, which ignores the theme and lags. A
      component prop that happens to be named `title` (a dialog's heading) is not
      the attribute and stays. The one exception is an `<iframe>`'s `title`: it
@@ -305,8 +307,8 @@ is checked, or not, further in.
      content, never a tooltip. A tooltip that repeats text the element already
      shows appears only while that text is cut short: use `truncationTooltip`
      (`@/lib/ui/tooltip/truncation-tooltip`, which counts an ellipsis or a line clamp),
-     never an always-on `data-tooltip` that echoes a readable label.
-     `data-tooltip` stays for what the element does not say in words: an
+     never an always-on `hint()` that echoes a readable label.
+     `hint()` stays for what the element does not say in words: an
      icon-only button's label, or information it doesn't show.
    - Inline single-use event handlers: a function that handles an event and has
      exactly one use - bound to a DOM `on*` attribute, a `<svelte:window>` /

@@ -5,6 +5,7 @@
   import type { RunnerRow } from "@/lib/stores/tasks/runners.svelte";
   import { beginReorder } from "@/lib/ui/drag/reorder/drag-reorder";
   import { Axis } from "@/lib/ui/drag/reorder/reorder-types";
+  import { hint } from "@/lib/ui/tooltip/hint.svelte";
 
   // One task runner in the dock: its bar (kind, status, controls - and the drag
   // handle that sorts it among its siblings) over its streamed output, or over a
@@ -59,26 +60,28 @@
     tabindex={0}
   >
     <span class="kind {row.kind}">{row.kind}</span>
-    <span
+    <button
       class="dot"
       class:done={isSucceeded}
       class:failed={row.isFailed}
+      {@attach hint(() => status)}
       aria-label={status}
-      data-tooltip={status}
-    ></span>
+      type="button"
+    ></button>
     <span class="name">{row.label}</span>
     {#if row.attached}
       <!-- The agent owns this process; PADE only reflects + can stop it. -->
-      <span
+      <button
         class="attached-tag"
-        data-tooltip="Started by the agent · PADE can stop it, but its output stays in the agent's terminal"
-      >agent</span>
+        {@attach hint(() => "Started by the agent · PADE can stop it, but its output stays in the agent's terminal")}
+        type="button"
+      >agent</button>
     {:else}
       {#if activeSessionId}
         <button
           class="pipe"
+          {@attach hint(() => "Send output to the active agent")}
           aria-label="Send output to the active agent"
-          data-tooltip="Send output to the active agent"
           onclick={async () => await pipeRunner({
             id: row.id,
             sessionId: activeSessionId
@@ -87,8 +90,8 @@
       {/if}
       <button
         class="rerun"
+        {@attach hint(() => "Re-run · Shift-click keeps previous output")}
         aria-label="Re-run task"
-        data-tooltip="Re-run · Shift-click keeps previous output"
         onclick={async e => await rerunRunner({
           id: row.id,
           shouldPreserve: e.shiftKey
@@ -97,8 +100,8 @@
     {/if}
     <button
       class="stop"
+      {@attach hint(() => "Stop")}
       aria-label="Stop runner"
-      data-tooltip="Stop"
       onclick={async () => await stopRunner(row.id)}
     ><Icon name="close" /></button>
   </header>
@@ -174,8 +177,11 @@
     flex: none;
     block-size: 8px;
     inline-size: 8px;
+    padding: 0;
+    border: 0;
     border-radius: var(--radius-full);
     background: var(--primary);
+    cursor: inherit;
     animation: pulse 1100ms var(--ease) infinite;
 
     &.done {
@@ -244,13 +250,16 @@
     flex: none;
     padding-block: 2px;
     padding-inline: 7px;
+    border: 0;
     border-radius: var(--radius-full);
     background: var(--tertiary-wash);
     color: var(--tertiary);
+    font: inherit;
     font-weight: 700;
     font-size: 0.625rem;
     letter-spacing: 0.04em;
     text-transform: uppercase;
+    cursor: inherit;
   }
 
   /* Stand-in for the output pane on an attached runner - there is nothing to

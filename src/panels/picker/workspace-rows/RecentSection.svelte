@@ -3,6 +3,7 @@
   import Icon from "@/lib/Icon.svelte";
   import type { Ide } from "@/lib/types/editor";
   import { collapseRow } from "@/lib/ui/motion";
+  import { hint } from "@/lib/ui/tooltip/hint.svelte";
   import { truncationTooltip } from "@/lib/ui/tooltip/truncation-tooltip";
   import { displayName, isTemporaryWorkspace } from "@/lib/util/paths";
   import LanguageBar from "@/lib/workspace/display/LanguageBar.svelte";
@@ -11,6 +12,8 @@
   import type { WorkspaceLifecycle } from "@/panels/picker/workspace-rows/lifecycle.svelte";
   import OpenInEditorButton from "@/panels/picker/workspace-rows/OpenInEditorButton.svelte";
   import RowMenu from "@/panels/picker/workspace-rows/RowMenu.svelte";
+
+  const TEMPORARY_LABEL_HINT = "Its label lives in PADE - the folder keeps its path";
 
   // Recent projects: open-on-click rows with temp/project tags, the shared
   // row menu, and the inline-rename form driven by the shared lifecycle.
@@ -66,9 +69,13 @@
               {/if}
             </form>
           {:else}
-            <button class="recent-item" onclick={() => onopen({ path })}>
+            <button
+              class="recent-item"
+              {@attach hint(() => (isTemporaryWorkspace(path) ? TEMPORARY_LABEL_HINT : ""))}
+              onclick={() => onopen({ path })}
+            >
               {#if isTemporaryWorkspace(path)}
-                <TempBadge data-tooltip="Its label lives in PADE - the folder keeps its path" />
+                <TempBadge />
               {:else if lifecycle.isOwned(path)}
                 <span class="project-tag">project</span>
               {/if}

@@ -2,6 +2,7 @@
   import RunnerCard from "@/lib/runners/RunnerCard.svelte";
   import { dockBlockSize, isAttachedOnlyDock, runnerDock } from "@/lib/stores/tasks/runnerDock.svelte";
   import { projectRunnerRows } from "@/lib/stores/tasks/runners.svelte";
+  import { hint } from "@/lib/ui/tooltip/hint.svelte";
   import { formatCount } from "@/lib/util/format";
 
   const { activeSessionId, project }: {
@@ -37,9 +38,9 @@
          dock has nothing to grow into, so it has no grip. -->
       <div
         class="grip"
+        {@attach hint(() => "Drag to resize")}
         aria-label="Resize task runner dock"
         aria-orientation="horizontal"
-        data-tooltip="Drag to resize"
         onpointerdown={e => {
           e.preventDefault();
 

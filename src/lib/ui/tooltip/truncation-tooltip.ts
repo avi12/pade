@@ -1,3 +1,4 @@
+import { HINT_TRIGGER_ATTRIBUTE } from "@/lib/ui/tooltip/hint.svelte";
 import { clearOverflowTooltip, showOverflowTooltip } from "@/lib/ui/tooltip/overflow-tooltip.svelte";
 
 /** A tooltip text, or a thunk for one that must stay live (e.g. it names the
@@ -14,8 +15,8 @@ let nextAnchorId = 0;
 
 const ANCHOR_NAME_PROPERTY = "anchor-name";
 /** Marks a trigger of these attachments - it shows its own bubble. */
-export const TRIGGER_ATTRIBUTE = "data-overflow-tooltip";
-const NESTED_TOOLTIP_SELECTOR = `[data-tooltip], [${TRIGGER_ATTRIBUTE}]`;
+const TRIGGER_ATTRIBUTE = "data-overflow-tooltip";
+const NESTED_TOOLTIP_SELECTOR = `[${HINT_TRIGGER_ATTRIBUTE}], [${TRIGGER_ATTRIBUTE}]`;
 interface Bubble {
   text: string;
   fontFamily?: string;
@@ -23,8 +24,8 @@ interface Bubble {
 
 const NO_BUBBLE: Bubble = { text: "" };
 
-/** A descendant with its own tooltip - a `[data-tooltip]` (a chat row's pause
- *  mark) or a trigger of this same bubble (a language bar segment) - speaks
+/** A descendant with its own tooltip - a `hint()` trigger (a row's
+ *  last-accessed time) or a trigger of this same bubble (a language bar segment) - speaks
  *  for itself, so over it the trigger's bubble steps aside and the two never
  *  stack. */
 function isOverNestedTooltip({
@@ -45,8 +46,7 @@ function isOverNestedTooltip({
 /** The attachment's plumbing: name the trigger as an anchor, then show/hide
  *  the single top-layer bubble on hover/focus. `bubbleToShow` returns the text
  *  for the current state (empty string = no bubble). A hint that is always on
- *  is a plain `data-tooltip` (data-tooltip-route), shown through the same
- *  bubble. */
+ *  is a `hint()` popover the browser opens itself. */
 function overflowTooltip(bubbleToShow: (elTrigger: HTMLElement) => Bubble) {
   return (elTrigger: HTMLElement) => {
     const anchorName = `--overflow-tooltip-${nextAnchorId++}`;

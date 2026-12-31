@@ -2,6 +2,7 @@
   import { Command, EventType, onMessage, sendMessage } from "@/lib/ipc/messaging";
   import type { Commit, CommitDetail } from "@/lib/types/vcs";
   import { Key } from "@/lib/ui/keyboard/keys";
+  import { hint } from "@/lib/ui/tooltip/hint.svelte";
   import CommitModal from "@/lib/vcs/CommitModal.svelte";
   import CommitStats from "@/lib/vcs/CommitStats.svelte";
   import { repositoryCommitUrl } from "@/lib/vcs/repository-links";
@@ -103,9 +104,9 @@
       <li class:incoming={incomingIds.has(commit.id)}>
         <button
           class="commit"
+          {@attach hint(() => "Enter to view · Ctrl-click or Ctrl-Enter opens on remote")}
           aria-label="Commit {commit.short}: {commit.summary}, by {commit.author} {commit.when}"
           data-commit
-          data-tooltip="Enter to view · Ctrl-click or Ctrl-Enter opens on remote"
           onclick={async e => {
             const wantsRemote = e.ctrlKey || e.metaKey;
             if (wantsRemote) {

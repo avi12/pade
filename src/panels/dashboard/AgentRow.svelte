@@ -3,6 +3,7 @@
   import type { BoardAgent } from "@/lib/dashboard/board/board-protocol";
   import { AGENT_STATE_TEXT, agentState } from "@/lib/dashboard/board/board-state";
   import Icon from "@/lib/Icon.svelte";
+  import { hint } from "@/lib/ui/tooltip/hint.svelte";
   import { formatAge, formatTimestamp } from "@/lib/util/format";
   import SummaryText from "@/panels/dashboard/SummaryText.svelte";
 
@@ -20,11 +21,11 @@
 </script>
 
 <li class="agent" data-state={state}>
-  <button class="open" onclick={onfocus} type="button">
+  <button class="open" {@attach hint(() => formatTimestamp(agent.statusSince))} onclick={onfocus} type="button">
     <span class="head">
       <Icon name={agentIconName(agent.agentId)} size={16} />
       <span class="name">{agent.name}</span>
-      <span class="state" data-tooltip={formatTimestamp(agent.statusSince)}>
+      <span class="state">
         <span class="dot"></span>
         {AGENT_STATE_TEXT[state]} · {formatAge({
           stamp: agent.statusSince,

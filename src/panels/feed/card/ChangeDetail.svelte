@@ -9,6 +9,7 @@
   import { windowedEditorFor } from "@/lib/stores/workspace/active-project/editors.svelte";
   import type { ChangeEvent } from "@/lib/types/feed";
   import { DiffStyle } from "@/lib/types/theme";
+  import { hint } from "@/lib/ui/tooltip/hint.svelte";
   import { truncationTooltip } from "@/lib/ui/tooltip/truncation-tooltip";
   import { relativeToRoot } from "@/lib/util/paths";
   import ChangePreview from "@/panels/feed/preview/ChangePreview.svelte";
@@ -74,7 +75,7 @@
     <Icon name="external" size={14} />
     <!-- Usually clipped in this narrow panel; the tooltip then carries
          the full path with the open-in action, and just the action when
-         the path already reads in full - the shared CSS `[data-tooltip]`
+         the path already reads in full - the shared top-layer
          bubble, which caps at 320px + wraps and anchor-positions with a
          flip-up fallback. -->
     <span class="file-path">{relativeToRoot({
@@ -88,8 +89,8 @@
   {/if}
   <button
     class="close"
+    {@attach hint(() => "Close")}
     aria-label="Close diff"
-    data-tooltip="Close"
     onclick={onClose}
   >
     <Icon name="close" size={14} />

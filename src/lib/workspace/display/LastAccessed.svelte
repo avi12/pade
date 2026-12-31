@@ -1,5 +1,6 @@
 <script lang="ts">
   import { settings } from "@/lib/settings/settings.svelte";
+  import { hint } from "@/lib/ui/tooltip/hint.svelte";
   import { formatAge, formatTimestamp } from "@/lib/util/format";
 
   // When a project was last opened or left, as a compact age ("3d ago") with the
@@ -18,7 +19,7 @@
 {#if lastUsed !== undefined}
   <time
     class="last-accessed"
-    data-tooltip={`Last accessed ${formatTimestamp(lastUsed)}`}
+    {@attach hint(() => `Last accessed ${formatTimestamp(lastUsed)}`)}
     datetime={new Date(lastUsed).toISOString()}
   >{formatAge({
     stamp: lastUsed,

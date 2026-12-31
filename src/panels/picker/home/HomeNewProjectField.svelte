@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from "@/lib/Icon.svelte";
+  import { hint } from "@/lib/ui/tooltip/hint.svelte";
   import { baseName, displaySeparator } from "@/lib/util/paths";
   import { NEW_PROJECT_PLACEHOLDER } from "@/panels/picker/home/home-composer";
   import HomeProjectSuggestions from "@/panels/picker/home/HomeProjectSuggestions.svelte";
@@ -185,8 +186,8 @@
   </span>
   <button
     class="caret-button"
+    {@attach hint(() => CARET_LABEL)}
     aria-label={CARET_LABEL}
-    data-tooltip={CARET_LABEL}
     popovertarget={menuId}
     type="button"
   >

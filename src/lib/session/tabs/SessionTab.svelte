@@ -16,6 +16,7 @@
   } from "@/lib/stores/session/sessionNaming.svelte";
   import { sessionStatus } from "@/lib/stores/session/sessions.svelte";
   import type { AgentSession } from "@/lib/types/agent";
+  import { hint } from "@/lib/ui/tooltip/hint.svelte";
   import PacingBadge from "@/lib/usage/pacing/badge/PacingBadge.svelte";
 
   const {
@@ -104,9 +105,10 @@
   </button>
   <ModelTag isMeasuring={isMirror} {session} />
   <PacingBadge isMeasuring={isMirror} sessionId={session.id} />
-  <span class="ai-wrap" class:on={isNamingShown} data-tooltip={namingHint}>
+  <span class="ai-wrap" class:on={isNamingShown}>
     <button
       class="ai"
+      {@attach hint(() => namingHint)}
       aria-label="Auto-name this session with AI"
       data-noreorder
       disabled={isNamingUnavailable()}
@@ -121,9 +123,9 @@
 {/if}
 <button
   class="close-button"
+  {@attach hint(() => "Close session")}
   aria-label="Close session"
   data-noreorder
-  data-tooltip="Close session"
   onclick={onclose}
 ><Icon name="close" size={13} /></button>
 
@@ -226,8 +228,8 @@
         opacity: 0.85;
       }
 
-      /* The tooltip belongs to `.ai-wrap`, outside this faded icon button, so
-         the indicator can stay subdued without dimming or clipping its bubble. */
+      /* The hint opens in the top layer, so the indicator can stay subdued
+         without dimming or clipping its bubble. */
       :global(.tab:hover) .ai-wrap &:hover,
       :global(.tab.active) .ai-wrap &:hover,
       &:hover {

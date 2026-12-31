@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from "@/lib/Icon.svelte";
+  import { hint } from "@/lib/ui/tooltip/hint.svelte";
   import type { Limit } from "@/lib/usage/groups/usage-model";
   import UsageBoostTag from "@/lib/usage/meter/UsageBoostTag.svelte";
   import { severityClass } from "@/lib/usage/meter/usage-meter";
@@ -13,14 +14,8 @@
     isJustReset: boolean;
   } = $props();
 
-  const percentTooltip = $derived.by(() => {
-    if (limit.isUncapped) {
-      return "Spent on extra usage this month";
-    }
-
-    return undefined;
-  });
-  const resetTooltip = $derived(limit.resetAt || undefined);
+  const UNCAPPED_HINT = "Spent on extra usage this month";
+  const BALANCE_HINT = "Prepaid usage credits left to spend";
 </script>
 
 <div class={["limit severity", severityClass(limit.level)]}>
@@ -28,18 +23,24 @@
   <span class="limit-track">
     <span style:inline-size="{limit.percentage}%" class="limit-fill"></span>
   </span>
-  <output class="limit-percent" class:just-reset={isJustReset} data-tooltip={percentTooltip}>{limit.reading}</output>
+  <output class="limit-percent" class:just-reset={isJustReset}>
+    {#if limit.isUncapped}
+      <button class="hint-trigger" {@attach hint(() => UNCAPPED_HINT)} type="button">{limit.reading}</button>
+    {:else}
+      {limit.reading}
+    {/if}
+  </output>
   {#if limit.balance}
-    <span class="limit-balance" data-tooltip="Prepaid usage credits left to spend">
+    <button class="limit-balance hint-trigger" {@attach hint(() => BALANCE_HINT)} type="button">
       <Icon name="wallet" />{limit.balance} left
-    </span>
+    </button>
   {:else}
     <span class="limit-reset">
       {#if limit.boost}
         <UsageBoostTag mark={limit.boost} tooltip={limit.boostTooltip} />
       {/if}
       {#if limit.reset}
-        <span class="limit-countdown" data-tooltip={resetTooltip}><Icon name="clock" />{limit.reset}</span>
+        <button class="limit-countdown hint-trigger" {@attach hint(() => limit.resetAt)} type="button"><Icon name="clock" />{limit.reset}</button>
       {/if}
     </span>
   {/if}
@@ -94,6 +95,16 @@
     border-radius: var(--radius-full);
     background: var(--severity-color);
     transition: inline-size 300ms var(--ease), background 300ms var(--ease);
+  }
+
+  .hint-trigger {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: inherit;
+    cursor: inherit;
   }
 
   .limit-percent {

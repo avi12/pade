@@ -2,6 +2,7 @@
   import type { RunnerTask } from "@/lib/stores/tasks/runners.svelte";
   import type { TaskGroup } from "@/lib/types/terminal";
   import { collapseRow, emphasized, expandRow, flipDuration } from "@/lib/ui/motion";
+  import { hint } from "@/lib/ui/tooltip/hint.svelte";
   import { baseName } from "@/lib/util/paths";
   import TaskRow from "@/panels/tasks/TaskRow.svelte";
   import { flip } from "svelte/animate";
@@ -16,7 +17,7 @@
 
 <h3>
   <span class="kind {group.kind}">{group.kind}</span>
-  <span class="manifest" data-tooltip={group.dir}>{baseName(group.dir)}</span>
+  <button class="manifest" {@attach hint(() => group.dir)} type="button">{baseName(group.dir)}</button>
 </h3>
 {#each group.tasks as task (task.name)}
   <div
@@ -87,11 +88,16 @@
   .manifest {
     overflow: hidden;
     min-inline-size: 0;
+    padding: 0;
+    border: 0;
+    background: none;
     color: var(--on-surface-variant);
+    font: inherit;
     font-family: var(--font-monospace);
     font-size: 0.75rem;
     text-overflow: ellipsis;
     white-space: nowrap;
+    cursor: inherit;
   }
 
   .row {

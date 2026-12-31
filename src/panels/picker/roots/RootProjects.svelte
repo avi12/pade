@@ -3,6 +3,7 @@
   import type { Ide } from "@/lib/types/editor";
   import type { ProjectEntry } from "@/lib/types/workspace";
   import { collapseRow } from "@/lib/ui/motion";
+  import { hint } from "@/lib/ui/tooltip/hint.svelte";
   import { formatQuantity } from "@/lib/util/format";
   import LanguageBar from "@/lib/workspace/display/LanguageBar.svelte";
   import type { WorkspaceLifecycle } from "@/panels/picker/workspace-rows/lifecycle.svelte";
@@ -41,8 +42,8 @@
     {/if}
     <button
       class="remove"
+      {@attach hint(() => "Remove root")}
       aria-label="Remove root"
-      data-tooltip="Remove root"
       onclick={async () => await onremove(root)}
     ><Icon name="close" size={14} /></button>
   </div>

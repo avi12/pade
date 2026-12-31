@@ -6,6 +6,7 @@
 
   import { adaptedChoice } from "@/lib/stores/usage/usageAdapt.svelte";
   import { pacingStatus } from "@/lib/stores/usage/pacingStatus.svelte";
+  import { hint } from "@/lib/ui/tooltip/hint.svelte";
   import PacingDetails from "@/lib/usage/pacing/badge/PacingDetails.svelte";
   import { pacingFactText, pacingResume } from "@/lib/usage/pacing/engine/steps/pacing-policy";
 
@@ -32,7 +33,7 @@
   });
   // Only when it is back to normal: the badge already says it is held, and a
   // click opens the why.
-  const hint = $derived.by(() => {
+  const resumeHint = $derived.by(() => {
     if (!resume) {
       return "";
     }
@@ -63,12 +64,12 @@
 </script>
 
 {#if status && resume}
-  <!-- While the details are open the tab's hints stay quiet (data-tooltip-route). -->
+  <!-- While the details are open the tab's hints stay quiet (hint.svelte). -->
   <button
     style:anchor-name={anchorName}
     class="badge"
+    {@attach hint(() => resumeHint)}
     data-noreorder
-    data-tooltip={hint}
     popovertarget={popoverTarget}
     type="button"
   >

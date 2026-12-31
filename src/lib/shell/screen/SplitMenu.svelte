@@ -1,6 +1,7 @@
 <script lang="ts">
   import Icon from "@/lib/Icon.svelte";
   import type { Agent, AgentSession } from "@/lib/types/agent";
+  import { hint } from "@/lib/ui/tooltip/hint.svelte";
 
   // Thin strip at the right of the terminal row that opens the split menu: add
   // a session that is not shown yet, or launch a new instance beside the panes.
@@ -16,8 +17,8 @@
   <button
     style:anchor-name="--pane-anchor"
     class="add-pane menu-trigger"
+    {@attach hint(() => "Split - add an agent instance")}
     aria-label="Split - add an agent instance"
-    data-tooltip="Split - add an agent instance"
     popovertarget="pane-menu"
   ><Icon name="columns" /></button>
   <ul id="pane-menu" style:position-anchor="--pane-anchor" class="pane-menu popover-menu" popover>

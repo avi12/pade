@@ -16,6 +16,7 @@
   import type { SidebarProject } from "@/lib/session/chats/sidebar-projects";
   import { activityCounts, liveChatActivity } from "@/lib/shell/sidebar/chats/chat-activity";
   import ProjectChatList from "@/lib/shell/sidebar/chats/ProjectChatList.svelte";
+  import { hint } from "@/lib/ui/tooltip/hint.svelte";
   import { displayName } from "@/lib/util/paths";
   import { isNewWindowClick } from "@/lib/workspace/open-windows";
   import ProjectRowMain from "@/lib/workspace/switcher/projects/ProjectRowMain.svelte";
@@ -165,9 +166,9 @@
     ><Icon name="chevronDown" size={12} /></button>
     <button
       class="new-chat"
+      {@attach hint(() => NEW_CHAT)}
       aria-label="{NEW_CHAT} in {name}"
       data-sidebar-item
-      data-tooltip={NEW_CHAT}
       onclick={onnewchat}
       tabindex="-1"
       type="button"
