@@ -7,6 +7,7 @@
   import { DiffStyle } from "@/lib/types/theme";
   import { VcsKind } from "@/lib/types/vcs";
   import type { StatusEntry } from "@/lib/types/vcs";
+  import { latestOnly } from "@/lib/util/async/latest-only";
   import { formatCount } from "@/lib/util/format";
   import { baseName } from "@/lib/util/paths";
 
@@ -18,33 +19,64 @@
     entries: StatusEntry[];
   } = $props();
 
-  let selected = $state<StatusEntry | null>(null);
-  let diff = $state("");
+  // A selected file and its diff belong to one repository, so they are kept
+  // with it and never show over another workspace's entries in this
+  // long-lived lazy panel.
+  let selection = $state<{
+    project: string;
+    entry: StatusEntry;
+    diff: string;
+  } | null>(null);
+  const current = $derived.by(() => {
+    const isSelectedHere = selection?.project === project;
+    if (!isSelectedHere) {
+      return null;
+    }
+
+    return selection;
+  });
+  const selected = $derived(current?.entry ?? null);
+  const diff = $derived(current?.diff ?? "");
+  // Fast clicks: only the newest asked-for file's diff lands.
+  const settleLatestDiff = latestOnly();
 
   const unstaged = $derived(entries.filter(entry => !entry.staged));
   const staged = $derived(entries.filter(entry => entry.staged));
 
-  // A selected file/diff belongs to one repository. Clear it before the parent
-  // paints another workspace's entries into this long-lived lazy panel.
-  $effect(() => {
-    if (!project) {
-      return;
+  async function readDiff({ workspace, entry }: { workspace: string; entry: StatusEntry }) {
+    const isUntracked = entry.kind === VcsKind.enum.untracked;
+    if (isUntracked) {
+      return "(new file - not yet tracked)";
     }
 
-    selected = null;
-    diff = "";
-  });
+    return await sendMessage(Command.VCS_DIFF, {
+      cwd: workspace,
+      path: entry.path,
+      isStaged: entry.staged
+    });
+  }
 
   async function open(entry: StatusEntry) {
-    selected = entry;
-    const isUntracked = entry.kind === VcsKind.enum.untracked;
-    diff = isUntracked
-      ? "(new file - not yet tracked)"
-      : await sendMessage(Command.VCS_DIFF, {
-        cwd: project,
-        path: entry.path,
-        isStaged: entry.staged
-      });
+    const workspace = project;
+    selection = {
+      project: workspace,
+      entry,
+      diff: ""
+    };
+    const answer = await settleLatestDiff({
+      promise: readDiff({
+        workspace,
+        entry
+      }),
+      isCurrent: () => workspace === project
+    });
+    if (answer.isFresh) {
+      selection = {
+        project: workspace,
+        entry,
+        diff: answer.value
+      };
+    }
   }
 
   // Diff rendering funnels through the shared parser and the shared DiffView

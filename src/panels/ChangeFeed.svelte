@@ -4,7 +4,7 @@
   import { countExtensions, filterByExtension } from "@/lib/feed/filter/type-filter";
   import { createFeedPreviews } from "@/lib/feed/preview/feed-previews";
   import { watchSummary } from "@/lib/feed/watch/feed-status";
-  import { Command, EventType, onMessage, sendMessage } from "@/lib/ipc/messaging";
+  import { Command, sendMessage } from "@/lib/ipc/messaging";
   import { effective } from "@/lib/settings/prefs.svelte";
   import { prefs } from "@/lib/settings/settings.svelte";
   import { setPanelHeader } from "@/lib/stores/ui/sidePanel.svelte";
@@ -14,12 +14,11 @@
   import { onWatchesArmed } from "@/lib/stores/workspace/change-feed/project-watch";
   import type { ChangeEvent, WatchStatus } from "@/lib/types/feed";
   import { latestOnly } from "@/lib/util/async/latest-only";
-  import { settledValue } from "@/lib/util/async/settled";
   import FeedCards from "@/panels/feed/FeedCards.svelte";
   import FeedEmptyState from "@/panels/feed/FeedEmptyState.svelte";
   import FeedToolbar from "@/panels/feed/toolbar/FeedToolbar.svelte";
   import GroupChips from "@/panels/feed/toolbar/GroupChips.svelte";
-  import type { UnlistenFn } from "@tauri-apps/api/event";
+  import { remoteUrls } from "@/panels/vcs/remoteUrls.svelte";
   import { onDestroy, onMount } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
 
@@ -37,20 +36,15 @@
   // fresh local project (git-init'd but no origin) or a non-repo has nothing to
   // pull. `remoteUrl` is null with no remote and rejects outside a repo, so the
   // button stays hidden in both cases and appears only for a repo with a remote.
-  // A late answer for a project the window has already left is dropped.
-  const settleLatestRemote = latestOnly();
-  async function loadRemote(root: string) {
-    const answer = await settleLatestRemote({
-      promise: settledValue({
-        promise: sendMessage(Command.VCS_REMOTE_URL, { cwd: root }),
-        fallback: null
-      }),
-      isCurrent: () => root === project
-    });
-    if (answer.isFresh) {
-      hasRemote = answer.value !== null;
+  // The panels' one remote store follows the project, re-reading it on a
+  // git-state change.
+  $effect(() => {
+    if (!project) {
+      return;
     }
-  }
+
+    return remoteUrls.follow(project);
+  });
 
   // The workspace's members (backend census: a package by its manifest, a
   // checkout by its own `.git`) - the grouping ground truth change-groups
@@ -58,9 +52,9 @@
   // front project; with none, the convention fallback stays in charge.
   const workspaceMembers = $derived(storedMembers());
 
-  // Whether the workspace has a git remote to sync from - gates the whole button
-  // (see loadRemote). A fresh local project or a non-repo has nothing to pull.
-  let hasRemote = $state(false);
+  // Whether the workspace has a git remote to sync from - gates the whole button.
+  // A fresh local project or a non-repo has nothing to pull.
+  const hasRemote = $derived((remoteUrls.of(project) ?? null) !== null);
 
   // Inline viewer: only one card expands at a time.
   let expandedId = $state<string | null>(null);
@@ -72,9 +66,6 @@
   // A reactive clock so relative timestamps ("3m ago") tick forward on their own.
   let now = $state(Date.now());
   let clock: ReturnType<typeof setInterval> | undefined;
-  // The live git-state subscription - a branch switch, remote change, or git
-  // init in the workspace re-reads the branch subtitle without a remount.
-  let unlistenGitState: UnlistenFn | undefined;
 
   // Only repaint when a label can actually change: per second while the
   // newest card still shows a seconds age ("41s ago"), else once a minute
@@ -87,17 +78,12 @@
     return shouldShowSecondsAge || hasMinuteRolledOver;
   }
 
-  onMount(async () => {
+  onMount(() => {
     clock = setInterval(() => {
       if (isAgeLabelStale()) {
         now = Date.now();
       }
     }, AGE_LABEL_REFRESH_MS);
-    unlistenGitState = await onMessage(EventType.GIT_STATE, async ({ data: { root } }) => {
-      if (root === project) {
-        await loadRemote(project);
-      }
-    }).ready();
   });
 
   // The window arms its watches after the panel can mount, so a status read on
@@ -109,7 +95,6 @@
       clearInterval(clock);
     }
 
-    unlistenGitState?.();
     unlistenWatchesArmed();
   });
 
@@ -117,30 +102,16 @@
   // project the window holds), so the feed just reads the store their stream
   // fills - no need to arm anything here.
 
-  // The workspace's remote gating and watch status, loaded together
-  // (concurrently) on mount and on a project switch. Each callee owns its own
-  // error handling, so the gathered promise never rejects. The members, their
-  // branches and the project's editors are not here: they belong to the shared
-  // stores that follow the front project on their own.
-  async function loadWorkspaceState(workspace: string) {
-    await Promise.all([
-      loadRemote(workspace),
-      // What the backend is actually watching, so an empty feed can say why.
-      loadWatchStatus()
-    ]);
-  }
-
-  // Re-read the workspace state on mount and whenever the window switches
-  // projects (the feed store shows the front project's events on its own).
-  // Reacts to `project` - the loads write state this effect doesn't read, so
-  // this fires per workspace, never per tick.
+  // What the backend is actually watching, so an empty feed can say why: read
+  // on mount and whenever the window switches projects (the feed store shows
+  // the front project's events on its own, and the remote store follows the
+  // project through the effect above).
   $effect(() => {
-    const workspace = project;
-    if (!workspace) {
+    if (!project) {
       return;
     }
 
-    loadWorkspaceState(workspace);
+    loadWatchStatus();
   });
 
   const expandedEvent = $derived(feedStore.events.find(item => item.id === expandedId) ?? null);
@@ -235,12 +206,10 @@
   });
 
   // Publish the live event count to the shared side-panel header.
-  $effect(() => {
-    setPanelHeader({
-      count: shownEvents.length,
-      refresh: null
-    });
-  });
+  $effect(() => setPanelHeader({
+    count: shownEvents.length,
+    refresh: null
+  }));
 
   // ── The empty panel's self-description ──────────────────────────────────────
   // An empty list is ambiguous: nothing changed, or this project has no watch.
@@ -250,8 +219,8 @@
   // the moment the answer could have gone stale unnoticed.
   let watchStatus = $state<WatchStatus | null>(null);
 
-  // Never rejects: a diagnostic that fails must not take the panel's other load
-  // (loadRemote) down with it, so the failure is surfaced as a toast and the
+  // Never rejects: a diagnostic that fails must not take the panel down with
+  // it, so the failure is surfaced as a toast and the
   // summary falls back to its not-known-yet wording. A late answer for a
   // project the window has already left is dropped either way.
   const settleLatestWatchStatus = latestOnly();

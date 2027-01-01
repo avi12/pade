@@ -3,6 +3,7 @@
   import { Command, sendMessage } from "@/lib/ipc/messaging";
   import type { RestoreCandidate } from "@/lib/types/vcs";
   import { Key } from "@/lib/ui/keyboard/keys";
+  import { latestOnly } from "@/lib/util/async/latest-only";
   import { formatPercent } from "@/lib/util/format";
   import { parseInput, RestoreQuery } from "@/lib/validate";
 
@@ -19,19 +20,9 @@
   let restoreDone = $state<string | null>(null);
   let isSearching = $state(false);
 
-  // Reset a prior repository's search/result when this lazy component receives
-  // a new project from VcsPanel.
-  $effect(() => {
-    if (!project) {
-      return;
-    }
-
-    restoreQuery = "";
-    candidates = [];
-    restoreError = null;
-    restoreDone = null;
-    isSearching = false;
-  });
+  // VcsPanel keys this section by project, so a prior repository's search and
+  // result never carry over. Within one, only the newest search may land.
+  const settleLatestSearch = latestOnly();
 
   async function runRestore() {
     const query = parseInput({
@@ -46,16 +37,24 @@
     restoreError = null;
     restoreDone = null;
     try {
-      candidates = await sendMessage(Command.VCS_RESTORE_CANDIDATES, {
-        cwd: project,
-        query
+      const answer = await settleLatestSearch({
+        promise: sendMessage(Command.VCS_RESTORE_CANDIDATES, {
+          cwd: project,
+          query
+        }),
+        isCurrent: () => true
       });
+      if (!answer.isFresh) {
+        return;
+      }
+
+      candidates = answer.value;
     } catch (error) {
       restoreError = String(error);
       candidates = [];
-    } finally {
-      isSearching = false;
     }
+
+    isSearching = false;
   }
 
   // Confidence as a 0..100 percentage - scores run 0..≈1.5, clamped for display.

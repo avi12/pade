@@ -1,56 +1,75 @@
 <script lang="ts">
-  import { Command, EventType, onMessage, sendMessage } from "@/lib/ipc/messaging";
+  import { Command, sendMessage } from "@/lib/ipc/messaging";
   import type { Commit, CommitDetail } from "@/lib/types/vcs";
   import { Key } from "@/lib/ui/keyboard/keys";
   import { hint } from "@/lib/ui/tooltip/hint.svelte";
+  import { latestOnly } from "@/lib/util/async/latest-only";
   import CommitModal from "@/lib/vcs/CommitModal.svelte";
   import CommitStats from "@/lib/vcs/CommitStats.svelte";
   import { repositoryCommitUrl } from "@/lib/vcs/repository-links";
-  import type { UnlistenFn } from "@tauri-apps/api/event";
-  import { onDestroy, onMount, tick } from "svelte";
+  import { remoteUrls } from "@/panels/vcs/remoteUrls.svelte";
+  import { tick } from "svelte";
 
   // Recent commits: click a row to open the detail modal, Ctrl/Cmd-click (or
   // Ctrl/Cmd-Enter) to open the commit at its remote provider, arrow keys to move
-  // through the log. This section owns the modal and its cached remote URL.
+  // through the log. This section owns the modal; the remote URL comes from the
+  // panels' one remote store.
   const { project, commits }: {
     project: string;
     commits: Commit[];
   } = $props();
 
-  let openCommit = $state<CommitDetail | null>(null);
-  let remoteUrl = $state<string | null>(null);
-  let elLog = $state<HTMLElement | null>(null);
-  let unlistenGitState: UnlistenFn | undefined;
-
-  async function loadRemoteUrl(workspace = project) {
-    try {
-      const next = await sendMessage(Command.VCS_REMOTE_URL, { cwd: workspace });
-      if (workspace !== project) {
-        return;
-      }
-
-      remoteUrl = next;
-    } catch {
-      if (workspace !== project) {
-        return;
-      }
-
-      remoteUrl = null;
+  // The opened commit remembers its repository, so it never shows over
+  // another one once this component (kept mounted) retargets.
+  let opened = $state<{
+    project: string;
+    detail: CommitDetail;
+  } | null>(null);
+  const openCommit = $derived.by(() => {
+    const current = opened;
+    const isOpenedHere = current?.project === project;
+    if (!current || !isOpenedHere) {
+      return null;
     }
-  }
 
-  onMount(async () => {
-    await loadRemoteUrl();
-    // A `git remote add`/`remove` (or git init) flips whether remote links
-    // exist - re-read the remote the moment the live git state changes.
-    unlistenGitState = await onMessage(EventType.GIT_STATE, async ({ data: { root } }) => {
-      if (root === project) {
-        await loadRemoteUrl();
-      }
-    }).ready();
+    return current.detail;
+  });
+  const remoteUrl = $derived(remoteUrls.of(project) ?? null);
+  let elLog = $state<HTMLElement | null>(null);
+  // Fast clicks: only the newest asked-for commit, for the repository still
+  // shown, may open.
+  const settleLatestCommit = latestOnly();
+
+  // A `git remote add`/`remove` (or git init) flips whether remote links
+  // exist - the store re-reads the remote the moment the live git state changes.
+  $effect(() => {
+    if (!project) {
+      return;
+    }
+
+    return remoteUrls.follow(project);
   });
 
-  onDestroy(() => unlistenGitState?.());
+  async function showCommit(sha: string) {
+    const workspace = project;
+    try {
+      const answer = await settleLatestCommit({
+        promise: sendMessage(Command.VCS_COMMIT, {
+          cwd: workspace,
+          sha
+        }),
+        isCurrent: () => workspace === project
+      });
+      if (answer.isFresh) {
+        opened = {
+          project: workspace,
+          detail: answer.value
+        };
+      }
+    } catch {
+      opened = null;
+    }
+  }
 
   // Commits that just arrived (a pull, or a commit landing while the panel is
   // open) pop in; the first read of a repository and a switch to another one
@@ -66,17 +85,6 @@
     shownProject = project;
   });
 
-  // This component stays mounted while the parent panel retargets. The commit
-  // detail and remote from the old repository must not bleed into the next one.
-  $effect(() => {
-    if (!project) {
-      return;
-    }
-
-    openCommit = null;
-    loadRemoteUrl(project);
-  });
-
   // Opening the commit externally is best-effort - a missing remote or a
   // failed browser launch must not surface as an error here.
   async function openCommitOnRemote(commit: Commit) {
@@ -84,8 +92,7 @@
   }
 
   async function openOnRemote(commit: Commit) {
-    const base = remoteUrl ?? (await sendMessage(Command.VCS_REMOTE_URL, { cwd: project }));
-    remoteUrl = base;
+    const base = remoteUrl ?? (await remoteUrls.load(project));
 
     const commitUrl = repositoryCommitUrl({
       remoteUrl: base,
@@ -115,14 +122,7 @@
               return;
             }
 
-            try {
-              openCommit = await sendMessage(Command.VCS_COMMIT, {
-                cwd: project,
-                sha: commit.id
-              });
-            } catch {
-              openCommit = null;
-            }
+            await showCommit(commit.id);
           }}
           onkeydown={async e => {
             const isDown = e.key === Key.ARROW_DOWN;
@@ -160,7 +160,7 @@
 </section>
 
 {#if openCommit}
-  <CommitModal commit={openCommit} onclose={() => (openCommit = null)} {project} {remoteUrl} />
+  <CommitModal commit={openCommit} onclose={() => (opened = null)} {project} {remoteUrl} />
 {/if}
 
 <style>
