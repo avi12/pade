@@ -6,16 +6,19 @@ import type { AgentSession } from "@/lib/types/agent";
 const switching: {
   finish: () => void;
   outcome: string;
+  sent: unknown[];
 } = vi.hoisted(() => ({
   finish: () => undefined,
-  outcome: "applied"
+  outcome: "applied",
+  sent: []
 }));
 
 vi.mock("@/lib/ipc/messaging", () => ({
   Command: {
     AGENT_APPLY_MODEL: "agent_apply_model"
   },
-  async sendMessage() {
+  async sendMessage(_command: string, payload: { choice: unknown }) {
+    switching.sent.push(payload.choice);
     await new Promise<void>(resolve => {
       switching.finish = resolve;
     });
@@ -162,5 +165,62 @@ describe("a switch for an agent that can't resume its chat", () => {
 
     expect(relaunched).toEqual([]);
     expect(reports).toHaveLength(1);
+  });
+});
+
+describe("two picks made quickly on a session that relaunches", () => {
+  it("applies them one at a time, the second merged, and relaunches once", async () => {
+    const relaunched: string[] = [];
+    const session = {
+      ...SESSION,
+      id: "d"
+    };
+    setSessionStatus({
+      id: "d",
+      status: SessionStatus.enum.ready
+    });
+    switching.outcome = "needsRestart";
+    switching.sent = [];
+    const switcherForD = createModelSwitcher({
+      isHandingOff: () => false,
+      rememberChoice: () => undefined,
+      async relaunch(id) {
+        relaunched.push(id);
+      },
+      isOpen: () => true,
+      report: () => undefined
+    });
+    const first = switcherForD.request({
+      session,
+      choice: {
+        model: "claude-opus-5-5"
+      }
+    });
+    await Promise.resolve();
+    const second = switcherForD.request({
+      session,
+      choice: {
+        effort: "high"
+      }
+    });
+    await vi.waitFor(() => expect(switching.sent).toHaveLength(1));
+    switching.finish();
+    await vi.waitFor(() => expect(switching.sent).toHaveLength(2));
+    expect(isModelSwitchApplying("d")).toBe(true);
+    switching.finish();
+    await Promise.all([first, second]);
+    switching.outcome = "applied";
+
+    expect(switching.sent).toEqual([
+      {
+        model: "claude-opus-5-5"
+      },
+      {
+        model: "claude-opus-5-5",
+        effort: "high"
+      }
+    ]);
+    expect(relaunched).toEqual(["d"]);
+    expect(isModelSwitchApplying("d")).toBe(false);
   });
 });

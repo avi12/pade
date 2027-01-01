@@ -123,6 +123,12 @@ async function untilQuiet(id: string) {
 }
 
 export function createModelSwitcher(host: ModelSwitchHost) {
+  /** The one switch running per session; a later pick joins it instead of
+   *  starting a second one. */
+  const runningSwitches = new Map<string, Promise<void>>();
+  /** Bumped by every pick, so a run can tell a newer pick replaced its own. */
+  const pickGenerations = new Map<string, number>();
+
   function setPending({ id, choice, waitingFor }: { id: string; choice: ModelChoice; waitingFor: SwitchWait }) {
     pendingBySession.set(id, {
       choice,
@@ -130,10 +136,10 @@ export function createModelSwitcher(host: ModelSwitchHost) {
     });
   }
 
-  async function relaunchWhenQuiet(session: AgentSession) {
+  async function relaunchWhenQuiet({ session, isLatestPick }: { session: AgentSession; isLatestPick: () => boolean }) {
     await untilQuiet(session.id);
 
-    const isStillRelaunchable = host.isOpen(session.id) && !host.isHandingOff(session.id);
+    const isStillRelaunchable = isLatestPick() && host.isOpen(session.id) && !host.isHandingOff(session.id);
     if (!isStillRelaunchable) {
       return;
     }
@@ -141,7 +147,15 @@ export function createModelSwitcher(host: ModelSwitchHost) {
     await host.relaunch(session.id);
   }
 
-  async function apply({ session, choice }: { session: AgentSession; choice: ModelChoice }) {
+  async function apply({
+    session,
+    choice,
+    isLatestPick
+  }: {
+    session: AgentSession;
+    choice: ModelChoice;
+    isLatestPick: () => boolean;
+  }) {
     const conversationId = session.conversationId;
     if (conversationId === undefined) {
       return;
@@ -153,6 +167,10 @@ export function createModelSwitcher(host: ModelSwitchHost) {
       conversationId,
       choice
     });
+    if (!isLatestPick()) {
+      return;
+    }
+
     host.rememberChoice({
       id: session.id,
       choice
@@ -172,7 +190,68 @@ export function createModelSwitcher(host: ModelSwitchHost) {
       choice,
       waitingFor: SwitchWait.QUIET
     });
-    await relaunchWhenQuiet(session);
+    await relaunchWhenQuiet({
+      session,
+      isLatestPick
+    });
+  }
+
+  /** Apply the session's pending pick, then any pick made meanwhile, one at a
+   *  time, until the newest one has landed. */
+  async function applyPendingPicks(session: AgentSession) {
+    const id = session.id;
+    applyingSessions.add(id);
+    try {
+      for (;;) {
+        const pending = pendingBySession.get(id);
+        const isApplicable = pending !== undefined && pending.waitingFor !== SwitchWait.SUCCESSOR && host.isOpen(id);
+        if (!isApplicable) {
+          return;
+        }
+
+        const generation = pickGenerations.get(id);
+        function isLatestPick() {
+          return pickGenerations.get(id) === generation;
+        }
+
+        try {
+          await apply({
+            session,
+            choice: pending.choice,
+            isLatestPick
+          });
+        } catch (error) {
+          host.report(`Couldn't switch ${session.agent.label}'s model - ${String(error)}`);
+        }
+
+        if (isLatestPick()) {
+          pendingBySession.delete(id);
+          return;
+        }
+      }
+    } finally {
+      endApplying(id);
+      endRun(id);
+    }
+  }
+
+  /** Forgets the run in the same step that decided it is over, so a pick
+   *  arriving after that starts a new run instead of joining a finished one. */
+  function endRun(id: string) {
+    runningSwitches.delete(id);
+    pickGenerations.delete(id);
+  }
+
+  async function runSwitch(session: AgentSession) {
+    await whenSessionStarted(session.id);
+
+    if (!host.isOpen(session.id)) {
+      pendingBySession.delete(session.id);
+      endRun(session.id);
+      return;
+    }
+
+    await applyPendingPicks(session);
   }
 
   /** Switch `session` to a picked model and/or effort - merged over a switch
@@ -196,6 +275,7 @@ export function createModelSwitcher(host: ModelSwitchHost) {
       choice: merged,
       waitingFor: SwitchWait.APPLYING
     });
+    pickGenerations.set(session.id, (pickGenerations.get(session.id) ?? 0) + 1);
     // A session picked while it is still starting up (the default changed right
     // after it opened): a relaunch takes the choice from here on, and the
     // commands wait until the agent takes input, or they are lost.
@@ -203,25 +283,10 @@ export function createModelSwitcher(host: ModelSwitchHost) {
       id: session.id,
       choice: merged
     });
-    await whenSessionStarted(session.id);
 
-    if (!host.isOpen(session.id)) {
-      pendingBySession.delete(session.id);
-      return;
-    }
-
-    applyingSessions.add(session.id);
-    try {
-      await apply({
-        session,
-        choice: merged
-      });
-    } catch (error) {
-      host.report(`Couldn't switch ${session.agent.label}'s model - ${String(error)}`);
-    } finally {
-      pendingBySession.delete(session.id);
-      endApplying(session.id);
-    }
+    const running = runningSwitches.get(session.id) ?? runSwitch(session);
+    runningSwitches.set(session.id, running);
+    await running;
   }
 
   return { request };
