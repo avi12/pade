@@ -61,7 +61,7 @@ export function createAgentRetheme(host: AgentRethemeHost) {
   const awaitingRetheme = new SvelteSet<string>();
   // A session whose restart has begun: it is being replaced, so no later pass
   // may restart it a second time while its old id is still listed.
-  const restartingSessions = new Set<string>();
+  const restartingSessions = new SvelteSet<string>();
   // Publishing and restarting run one pass at a time, so two flips never
   // interleave their restarts or land their publishes out of order.
   const enqueue = createSerialQueue();

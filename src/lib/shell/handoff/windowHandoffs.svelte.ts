@@ -109,9 +109,9 @@ export function createWindowHandoffs(host: WindowHandoffsHost) {
   // A session opened here while a move was in flight is moved too, so none is
   // left behind when the window closes.
   async function mergeInTurn(label: string) {
-    const handedIds = new Set<string>();
+    const handedIds: string[] = [];
     function sessionsStillHere() {
-      return windowSessions.sessions.filter(session => !handedIds.has(session.id));
+      return windowSessions.sessions.filter(session => !handedIds.includes(session.id));
     }
 
     let sessions = sessionsStillHere();
@@ -127,9 +127,7 @@ export function createWindowHandoffs(host: WindowHandoffsHost) {
       }
 
       const ids = sessions.map(session => session.id);
-      for (const id of ids) {
-        handedIds.add(id);
-      }
+      handedIds.push(...ids);
 
       windowSessions.release(ids);
       sessions = sessionsStillHere();

@@ -129,10 +129,10 @@ export function publishToBoard({
   // moment of a change is an outside fact no derived value can read, so it is
   // recorded here - and a closed session's stamp and summary go with it.
   $effect(() => {
-    const liveIds = new Set(windowSessions.sessions.map(session => session.id));
+    const liveIds = windowSessions.sessions.map(session => session.id);
     untrack(() => {
       for (const id of [...statusSince.keys(), ...summaries.keys()]) {
-        if (!liveIds.has(id)) {
+        if (!liveIds.includes(id)) {
           statusSince.delete(id);
           summaries.delete(id);
         }
