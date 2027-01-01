@@ -5,11 +5,17 @@
 // difference; this module owns the set the window last asked for.
 
 import { Command, sendMessage } from "@/lib/ipc/messaging";
+import { createSerialQueue } from "@/lib/util/async/serial-queue";
 
 const ROOT_SEPARATOR = "\n";
 
 let heldRoots: string[] = [];
 let heldKey: string | undefined;
+/** Bumped by every new held set, so a failed ask clears only its own key. */
+let heldGeneration = 0;
+/** The backend takes the whole set each time: asks run one at a time, in order,
+ *  so an older set never lands after a newer one. */
+const enqueueWatch = createSerialQueue();
 const armedListeners = new Set<() => Promise<void>>();
 
 /** Run `listener` each time a watch request settles - what a reader of
@@ -52,10 +58,16 @@ export async function watchHeldProjects(roots: string[]) {
 
   heldKey = key;
   heldRoots = roots;
+  heldGeneration += 1;
+  const ownGeneration = heldGeneration;
   try {
-    await askToWatch(roots);
+    await enqueueWatch(async () => await askToWatch(roots));
   } catch (error) {
-    heldKey = undefined;
+    const isStillHeld = ownGeneration === heldGeneration;
+    if (isStillHeld) {
+      heldKey = undefined;
+    }
+
     throw error;
   }
 }
@@ -63,5 +75,5 @@ export async function watchHeldProjects(roots: string[]) {
 /** Ask for the held set again - the backend arms any of it that is not watched,
  *  so a project whose watch failed to arm gets another try. */
 export async function rewatchHeldProjects() {
-  await askToWatch(heldRoots);
+  await enqueueWatch(async () => await askToWatch(heldRoots));
 }

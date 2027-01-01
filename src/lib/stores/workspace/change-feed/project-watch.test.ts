@@ -73,4 +73,35 @@ describe("watchHeldProjects", () => {
 
     expect(vi.mocked(sendMessage)).toHaveBeenCalledTimes(2);
   });
+
+  it("sends overlapping sets one at a time, in the order asked", async () => {
+    vi.mocked(sendMessage).mockClear();
+    const first = Promise.withResolvers<null>();
+    vi.mocked(sendMessage).mockImplementationOnce(async () => first.promise);
+
+    const older = watchHeldProjects(["C:/work/one"]);
+    const newer = watchHeldProjects(["C:/work/two"]);
+    await Promise.resolve();
+    expect(vi.mocked(sendMessage)).toHaveBeenCalledTimes(1);
+    first.resolve(null);
+    await Promise.all([older, newer]);
+
+    expect(vi.mocked(sendMessage).mock.calls.map(([, data]) => data)).toEqual([
+      { roots: ["C:/work/one"] },
+      { roots: ["C:/work/two"] }
+    ]);
+  });
+
+  it("keeps a newer set held when an older ask fails", async () => {
+    vi.mocked(sendMessage).mockClear();
+    vi.mocked(sendMessage).mockRejectedValueOnce(new Error("locked"));
+
+    const older = watchHeldProjects(["C:/work/old"]);
+    const newer = watchHeldProjects(["C:/work/new"]);
+    await expect(older).rejects.toThrow("locked");
+    await newer;
+    await watchHeldProjects(["C:/work/new"]);
+
+    expect(vi.mocked(sendMessage)).toHaveBeenCalledTimes(2);
+  });
 });
