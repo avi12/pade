@@ -6,7 +6,7 @@
 use std::io::Read;
 
 use crate::agents::running_model::hook_report::HookReport;
-use crate::agents::running_model::state::{fold, read_state, state_file, write_json};
+use crate::agents::running_model::state::{fold, state_file, update_state};
 use crate::agents::running_model::{claude, hook_sink, pacing_control, CONVERSATION_VARIABLE};
 use crate::util::now_milliseconds;
 
@@ -49,12 +49,8 @@ fn record_hook_report() -> Result<(), String> {
     }
 
     let path = state_file(&conversation_id).ok_or("no PADE data directory")?;
-    let next = fold(
-        read_state(&path).unwrap_or_default(),
-        &report,
-        now_milliseconds(),
-    );
-    write_json(&path, &next).map_err(|error| error.to_string())
+    let now = now_milliseconds();
+    update_state(&path, |state| fold(state, &report, now)).map_err(|error| error.to_string())
 }
 
 fn read_hook_report() -> Result<HookReport, String> {

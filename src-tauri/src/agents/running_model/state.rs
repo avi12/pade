@@ -9,14 +9,12 @@ use std::path::{Path, PathBuf};
 use crate::agents::running_model::claude::STOP_FAILURE;
 use crate::agents::running_model::hook_report::HookReport;
 use crate::agents::running_model::{ModelChoice, RunningModel};
-use crate::util::now_milliseconds;
+use crate::util::{now_milliseconds, with_file_lock, write_json_atomically};
 
 /// PADE's data subfolder holding one state file per session, and that file's
 /// extension - the watcher reads the session id back off the name.
 pub(super) const STATE_DIRECTORY_NAME: &str = "agent-model";
 pub(super) const STATE_FILE_EXTENSION: &str = ".json";
-/// Where a state file is written before it is renamed into place.
-pub(super) const PARTIAL_STATE_EXTENSION: &str = "json.partial";
 
 /// Fold one hook report into a session's state. The fields are the ones Claude
 /// and Codex hooks share: `model` (or `to_model` on a model switch), an
@@ -159,16 +157,18 @@ pub(super) fn record_choice(conversation_id: &str, choice: &ModelChoice) {
         return;
     };
     let now = now_milliseconds();
-    let mut state = read_state(&path).unwrap_or_default();
-    if let Some(model) = &choice.model {
-        state.model = Some(model.clone());
-        state.model_at = now;
-    }
-    if let Some(effort) = &choice.effort {
-        state.effort = Some(effort.clone());
-        state.effort_at = now;
-    }
-    if let Err(error) = write_json(&path, &state) {
+    let recorded = update_state(&path, |mut state| {
+        if let Some(model) = &choice.model {
+            state.model = Some(model.clone());
+            state.model_at = now;
+        }
+        if let Some(effort) = &choice.effort {
+            state.effort = Some(effort.clone());
+            state.effort_at = now;
+        }
+        state
+    });
+    if let Err(error) = recorded {
         eprintln!("pade: could not record the model choice: {error}");
     }
 }
@@ -189,9 +189,11 @@ pub(super) fn record_agent_session(conversation_id: &str, agent_session: &str) {
     let Some(path) = state_file(conversation_id) else {
         return;
     };
-    let mut state = read_state(&path).unwrap_or_default();
-    state.agent_session = Some(agent_session.to_string());
-    if let Err(error) = write_json(&path, &state) {
+    let recorded = update_state(&path, |mut state| {
+        state.agent_session = Some(agent_session.to_string());
+        state
+    });
+    if let Err(error) = recorded {
         eprintln!("pade: could not record the agent's session id: {error}");
     }
 }
@@ -201,7 +203,18 @@ pub(super) fn write_json(path: &Path, value: &impl Serialize) -> std::io::Result
     if let Some(directory) = path.parent() {
         std::fs::create_dir_all(directory)?;
     }
-    let partial = path.with_extension(PARTIAL_STATE_EXTENSION);
-    std::fs::write(&partial, serde_json::to_vec(value)?)?;
-    std::fs::rename(partial, path)
+    write_json_atomically(path, value)
+}
+
+/// Read a session's state, change it and write it back while holding the
+/// file's cross-process lock: the agent's hooks each run as their own process,
+/// and two folding at once would otherwise each drop the other's report.
+pub(super) fn update_state(
+    path: &Path,
+    change: impl FnOnce(SessionState) -> SessionState,
+) -> std::io::Result<()> {
+    with_file_lock(path, || {
+        let next = change(read_state(path).unwrap_or_default());
+        write_json(path, &next)
+    })?
 }
