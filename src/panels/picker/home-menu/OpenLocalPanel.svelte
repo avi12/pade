@@ -7,9 +7,7 @@
   import { isDragOverElement } from "@/lib/ui/drag/drag-position";
   import { FolderPath, parseInput } from "@/lib/validate";
   import PathCombobox from "@/panels/picker/path-field/PathCombobox.svelte";
-  import type { UnlistenFn } from "@tauri-apps/api/event";
   import { open as openDialog } from "@tauri-apps/plugin-dialog";
-  import { onDestroy, onMount } from "svelte";
 
   // The composer menu's Open tab: choose an existing folder - typed (with
   // live validation, directory autocomplete and Ctrl+Space completion), picked
@@ -62,42 +60,32 @@
   // A folder dragged from Explorer / an IDE onto the Local field fills its
   // path (Tauri's native DnD events carry the absolute paths the web API
   // withholds). The `over` stream drives the field's drop affordance.
-  let unlistenDragOver: UnlistenFn | undefined;
-  let unlistenDragDrop: UnlistenFn | undefined;
-  let unlistenDragLeave: UnlistenFn | undefined;
+  $effect(() => onMessage(EventType.DRAG_OVER, ({ data: { position } }) => {
+    isDropReady = isOverLocalField(position);
+  }));
+  $effect(() => onMessage(EventType.DRAG_LEAVE, () => {
+    isDropReady = false;
+  }));
+  $effect(() => onMessage(EventType.DRAG_DROP, ({ data: { paths, position } }) => {
+    const [dropped] = paths;
+    const landsOnField = dropped !== undefined && isOverLocalField(position);
+    isDropReady = false;
 
-  onMount(async () => {
-    unlistenDragOver = await onMessage(EventType.DRAG_OVER, ({ data: { position } }) => {
-      isDropReady = isOverLocalField(position);
-    }).ready();
-    unlistenDragLeave = await onMessage(EventType.DRAG_LEAVE, () => (isDropReady = false)).ready();
-    unlistenDragDrop = await onMessage(EventType.DRAG_DROP, ({ data: { paths, position } }) => {
-      const [dropped] = paths;
-      const landsOnField = dropped !== undefined && isOverLocalField(position);
-      isDropReady = false;
+    if (!landsOnField) {
+      return;
+    }
 
-      if (!landsOnField) {
-        return;
-      }
+    const path = parseInput({
+      schema: FolderPath,
+      raw: dropped
+    });
+    if (path === null) {
+      return;
+    }
 
-      const path = parseInput({
-        schema: FolderPath,
-        raw: dropped
-      });
-      if (path === null) {
-        return;
-      }
-
-      localPath = path;
-      elLocalInput?.focus();
-    }).ready();
-  });
-
-  onDestroy(() => {
-    unlistenDragOver?.();
-    unlistenDragDrop?.();
-    unlistenDragLeave?.();
-  });
+    localPath = path;
+    elLocalInput?.focus();
+  }));
 </script>
 
 <form

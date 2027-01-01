@@ -6,8 +6,6 @@
   import { ProjectName } from "@/lib/validate";
   import { RELOCATE_STEP_TEXT } from "@/lib/workspace/relocate/relocate-steps";
   import type { Relocator } from "@/lib/workspace/relocate/workspace-relocate";
-  import type { UnlistenFn } from "@tauri-apps/api/event";
-  import { onDestroy, onMount } from "svelte";
 
   // Rename a project's folder on disk, where it stands. Unlike a relabel, the
   // path itself changes, so everything that knows the folder by path follows it:
@@ -26,20 +24,13 @@
   // editors' lists, thousands of package links - so the busy button names the
   // step the move is on rather than one "Renaming…" that reads as stuck.
   let step = $state<RelocateStep | null>(null);
-  let unlistenProgress: UnlistenFn | undefined;
 
-  onMount(async () => {
-    unlistenProgress = await onMessage(EventType.RELOCATE_PROGRESS, ({ data }) => {
-      const isThisFolder = normalizePath(data.from) === normalizePath(path);
-      if (isThisFolder) {
-        step = data.step;
-      }
-    }).ready();
-  });
-
-  onDestroy(() => {
-    unlistenProgress?.();
-  });
+  $effect(() => onMessage(EventType.RELOCATE_PROGRESS, ({ data }) => {
+    const isThisFolder = normalizePath(data.from) === normalizePath(path);
+    if (isThisFolder) {
+      step = data.step;
+    }
+  }));
 </script>
 
 <NameDialog
