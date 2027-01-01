@@ -82,9 +82,12 @@ export function createInitialPromptDelivery({
   // while the verify timer is still deciding. The verify callback owns the retry.
   let isAwaitingVerify = false;
   let verifyTimer: ReturnType<typeof setTimeout> | undefined;
+  // The session ended or the pane went: nothing more is written or re-armed,
+  // even by a step that was already past its await when cancel landed.
+  let isCancelled = false;
 
   function isPending() {
-    return Boolean(prompt()) && !isDelivered;
+    return Boolean(prompt()) && !isDelivered && !isCancelled;
   }
 
   // Still `working` at the verdict means the agent took the prompt up and is
@@ -94,10 +97,17 @@ export function createInitialPromptDelivery({
   // swallowed, or the TUI wasn't reading yet - so try again (a separate Enter when
   // the paste already landed, else a fresh paste).
   function verifySubmission() {
+    if (isCancelled) {
+      return;
+    }
+
     isAwaitingVerify = true;
     clearTimeout(verifyTimer);
     verifyTimer = setTimeout(async () => {
       isAwaitingVerify = false;
+      if (isCancelled) {
+        return;
+      }
 
       if (isWorking()) {
         finishDelivery();
@@ -116,7 +126,7 @@ export function createInitialPromptDelivery({
   // guard swallowed the first one.
   async function deliverIfReady() {
     const text = prompt();
-    if (!text || isDelivered || isAwaitingVerify) {
+    if (!text || isDelivered || isAwaitingVerify || isCancelled) {
       return;
     }
 
@@ -161,6 +171,10 @@ export function createInitialPromptDelivery({
       markTyped();
       await write(pastedText(text));
       await afterDelay(PROMPT_SUBMIT_SETTLE_MS);
+      if (isCancelled) {
+        return;
+      }
+
       await write(ENTER);
     }
 
@@ -225,6 +239,7 @@ export function createInitialPromptDelivery({
     },
     /** The session ended or the pane is going: drop a pending verdict. */
     cancel() {
+      isCancelled = true;
       clearTimeout(verifyTimer);
     }
   };

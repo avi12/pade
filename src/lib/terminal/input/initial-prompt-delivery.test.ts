@@ -153,4 +153,22 @@ describe("createInitialPromptDelivery", () => {
     await delivery.deliverIfReady();
     expect(written).toEqual([]);
   });
+  it("writes no Enter once cancelled while the paste settles", async () => {
+    const { delivery, written } = deliveryFor();
+    const delivering = delivery.deliverIfReady();
+    delivery.cancel();
+    await vi.advanceTimersByTimeAsync(1_200);
+    await delivering;
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(written).toEqual([pastedText(PROMPT)]);
+  });
+
+  it("re-arms no verdict after cancel", async () => {
+    const { delivery, written } = deliveryFor({ isTyped: true });
+    delivery.cancel();
+    delivery.watchOutput(PROMPT);
+    await delivery.deliverIfReady();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(written).toEqual([]);
+  });
 });
