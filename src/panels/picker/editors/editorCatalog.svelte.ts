@@ -2,6 +2,7 @@ import { Command, sendMessage } from "@/lib/ipc/messaging";
 import { sendSettingsMessage } from "@/lib/settings/settings-requests";
 import { settings } from "@/lib/settings/settings.svelte";
 import type { EditorKind, Ide } from "@/lib/types/editor";
+import { latestOnly } from "@/lib/util/async/latest-only";
 
 /** The machine's editors as the picker knows them: the detected editors, the
  *  project kinds the rules engine shows (straight from the backend registry, its
@@ -13,8 +14,19 @@ export function createEditorCatalog() {
   let kinds = $state<EditorKind[]>([]);
   let kindOptions = $state<Record<string, string[]>>({});
 
+  // Every writer of the detected editors (the mount's full detection, an add,
+  // a rescan) goes through this one channel, so an older detection landing
+  // late never drops an editor a newer one found.
+  const settleLatestIdes = latestOnly();
+
   async function redetectEditors() {
-    ides = await sendMessage(Command.IDE_DETECT);
+    const answer = await settleLatestIdes({
+      promise: sendMessage(Command.IDE_DETECT),
+      isCurrent: () => true
+    });
+    if (answer.isFresh) {
+      ides = answer.value;
+    }
   }
 
   return {
@@ -30,12 +42,11 @@ export function createEditorCatalog() {
     /** Full detection - editors, kinds and per-kind options (≈1.8s of
      *  registry/PATH probing, so only mount pays for it). */
     async detect() {
-      const [detectedIdes, detectedKinds, detectedKindOptions] = await Promise.all([
-        sendMessage(Command.IDE_DETECT),
+      const [, detectedKinds, detectedKindOptions] = await Promise.all([
+        redetectEditors(),
         sendMessage(Command.IDE_KINDS),
         sendMessage(Command.IDE_KIND_OPTIONS)
       ]);
-      ides = detectedIdes;
       kinds = detectedKinds;
       kindOptions = detectedKindOptions;
     },

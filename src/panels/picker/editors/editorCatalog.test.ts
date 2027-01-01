@@ -17,7 +17,10 @@ function ide(id: string) {
   } satisfies Ide;
 }
 
-const detected: { ides: Ide[] } = { ides: [ide("code")] };
+const detected: {
+  ides: Ide[];
+  held?: PromiseWithResolvers<Ide[]>;
+} = { ides: [ide("code")] };
 
 const mocks = vi.hoisted(() => ({
   sendSettingsMessage: vi.fn(async () => undefined)
@@ -29,7 +32,9 @@ vi.mock("@/lib/ipc/messaging", async importOriginal => {
     ...messaging,
     sendMessage: vi.fn(async (command: string) => {
       if (command === messaging.Command.IDE_DETECT) {
-        return detected.ides;
+        const { held } = detected;
+        detected.held = undefined;
+        return held ? await held.promise : detected.ides;
       }
 
       if (command === messaging.Command.IDE_KINDS) {
@@ -57,6 +62,7 @@ vi.mock("@/lib/settings/settings-requests", () => ({
 
 beforeEach(() => {
   detected.ides = [ide("code")];
+  detected.held = undefined;
   settings.prefs.addedEditors = [];
   mocks.sendSettingsMessage.mockReset();
 });
@@ -83,6 +89,20 @@ describe("editor catalog", () => {
     });
     const catalog = createEditorCatalog();
     await expect(catalog.add(` ${SUBLIME_PATH} `)).resolves.toEqual({ label: "Sublime Text" });
+    expect(catalog.ides.map(editor => editor.id)).toEqual(["code", "sublime"]);
+  });
+
+  it("keeps an added editor when the mount's slower detection lands after it", async () => {
+    mocks.sendSettingsMessage.mockImplementation(async () => {
+      detected.ides = [ide("code"), ide("sublime")];
+    });
+    const slowDetection = Promise.withResolvers<Ide[]>();
+    detected.held = slowDetection;
+    const catalog = createEditorCatalog();
+    const detecting = catalog.detect();
+    await catalog.add(SUBLIME_PATH);
+    slowDetection.resolve([ide("code")]);
+    await detecting;
     expect(catalog.ides.map(editor => editor.id)).toEqual(["code", "sublime"]);
   });
 
