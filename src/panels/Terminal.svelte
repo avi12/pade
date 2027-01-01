@@ -19,7 +19,6 @@
   import type { AgentSession } from "@/lib/types/agent";
   import type { DragHint } from "@/lib/ui/drag/reorder/reorder-types";
   import { isEditingText } from "@/lib/ui/keyboard/focus";
-  import type { Terminal } from "@xterm/xterm";
   import "@xterm/xterm/css/xterm.css";
   import { onDestroy, onMount, untrack } from "svelte";
 
@@ -58,11 +57,6 @@
 
   let elHost: HTMLDivElement;
   let elViewport: HTMLDivElement;
-  // The terminal once it is built and attached - reactive, so the effects below
-  // (and the right-to-left overlay) can wait for it, since it is created inside
-  // onMount long after the first effects have run. Its presence IS "attached":
-  // one value rather than a flag kept beside it.
-  let attachedTerminal = $state<Terminal | undefined>();
   /** The /buddy pet's line while no blank cells by the pet hold its bubble. */
   let buddySpilledLine = $state<string | null>(null);
   // The pane's find bar (lib/terminal/find/TerminalFind), bound so Ctrl+F can ask it to open.
@@ -136,7 +130,9 @@
   $effect(() => {
     const family = effective.monospaceFamily;
     const fontSize = terminalFontSize();
-    const terminal = pane.terminal;
+    // Untracked: the terminal is built with these already, so its arrival is no
+    // reason to re-apply them.
+    const terminal = untrack(() => pane.terminal);
     if (!terminal) {
       return;
     }
@@ -160,12 +156,10 @@
   // already-running process and redraws its own TUI without a restart or
   // context loss.
   $effect(() => {
-    // Read the palette BEFORE the guard: `pane.terminal` is not reactive, so a
-    // guard that short-circuits on it would run once at mount (when there is no
-    // terminal yet), never reach this read, and leave the effect subscribed to
-    // nothing at all - a palette change would then repaint no terminal, ever.
+    // Read the palette BEFORE the guard, so the effect always follows it. The
+    // terminal is untracked: it is built in the current palette already.
     const painted = paintedPalette;
-    const terminal = pane.terminal;
+    const terminal = untrack(() => pane.terminal);
     if (!terminal || !painted) {
       return;
     }
@@ -180,8 +174,8 @@
   // agent button in onboarding) and the agent looks like it is ignoring you: you
   // have to click into the pane before it will hear a single key.
   $effect(() => {
-    if (isActive && attachedTerminal) {
-      attachedTerminal.focus();
+    if (isActive && pane.terminal) {
+      pane.terminal.focus();
     }
   });
 
@@ -189,11 +183,12 @@
   // not need a cursor-blink paint loop or foreground output cadence until the
   // user can see it again.
   $effect(() => {
-    if (!attachedTerminal) {
+    const terminal = pane.terminal;
+    if (!terminal) {
       return;
     }
 
-    attachedTerminal.options.cursorBlink = isShown && isWindowFocused;
+    terminal.options.cursorBlink = isShown && isWindowFocused;
     pane.output.schedule();
   });
 
@@ -202,7 +197,6 @@
       elHost,
       elPane: elViewport
     });
-    attachedTerminal = grid;
     await pane.start({
       grid,
       elPane: elViewport
@@ -227,8 +221,8 @@
     isWindowFocused = true;
     pane.output.schedule();
 
-    if (isActive && attachedTerminal && !isEditingText(document.activeElement)) {
-      attachedTerminal.focus();
+    if (isActive && pane.terminal && !isEditingText(document.activeElement)) {
+      pane.terminal.focus();
     }
   }}
 />
@@ -255,21 +249,21 @@
         <TerminalRtl
           isEnabled={pane.isRightToLeftSeen}
           isFocused={isKeyboardHere}
-          terminal={attachedTerminal}
+          terminal={pane.terminal}
         />
         <BuddyBubble
           conversationId={session.conversationId}
           isEnabled={session.agent.id === AgentId.CLAUDE}
-          terminal={attachedTerminal}
+          terminal={pane.terminal}
           bind:spilledLine={buddySpilledLine}
         />
       </div>
     </div>
     <TerminalFind
       bind:this={findBar}
-      onclose={() => attachedTerminal?.focus()}
+      onclose={() => pane.terminal?.focus()}
       palette={paintedPalette}
-      terminal={attachedTerminal}
+      terminal={pane.terminal}
     />
   </div>
 </div>

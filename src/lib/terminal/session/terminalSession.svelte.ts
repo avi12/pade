@@ -35,6 +35,7 @@ import { createScreenSampler, viewportRows } from "@/lib/terminal/output/screen-
 import { createTerminalOutputScheduler } from "@/lib/terminal/output/terminal-output-scheduler";
 import { createPtyStream } from "@/lib/terminal/pty/pty-stream";
 import { createPtyWriter } from "@/lib/terminal/pty/pty-writer";
+import { registerSessionWriter } from "@/lib/terminal/pty/session-input";
 import { containsRtl } from "@/lib/terminal/rtl/terminal-rtl";
 import { createTerminal } from "@/lib/terminal/session/create-terminal";
 import { createSessionReadings } from "@/lib/terminal/session/session-readings";
@@ -42,6 +43,7 @@ import { colorSchemeReport, createColorSchemeRelay } from "@/lib/terminal/theme/
 import { SessionStatus } from "@/lib/types/agent";
 import type { AgentSession } from "@/lib/types/agent";
 import type { PtyChunk } from "@/lib/types/terminal";
+import { settledValue } from "@/lib/util/async/settled";
 import { errorMessage } from "@/lib/util/errors/errors";
 
 const CONTEXT_SCREEN_SAMPLE_MS = 1000;
@@ -63,7 +65,9 @@ export function createTerminalSession({
   /** The PTY exited on its own. */
   onexit: (id: string) => void;
 }) {
-  let terminal: Terminal | undefined;
+  // Reactive, so the pane's effects and overlays can wait for it: it is built
+  // inside onMount, long after their first run. Raw: xterm is never proxied.
+  let terminal = $state.raw<Terminal | undefined>();
   let elViewport: HTMLElement | undefined;
   const listeners: UnlistenFn[] = [];
   // Guards the async start against a teardown that runs before its awaits
@@ -80,12 +84,14 @@ export function createTerminalSession({
 
   const activity = createSessionActivity({ onSettled: () => delivery.deliverIfReady() });
   const writeToPty = createPtyWriter({
-    send: data =>
-      sendMessage(Command.PTY_WRITE, {
+    async send(data) {
+      await sendMessage(Command.PTY_WRITE, {
         id: session().id,
         data
-      }),
-    onTransportLost: () => activity.markExited()
+      });
+      activity.markReachable();
+    },
+    onTransportLost: () => activity.markTransportLost()
   });
   // Keys typed while a model or effort switch types its own commands into the
   // agent wait for it and then go in order, so they never land inside those
@@ -107,6 +113,12 @@ export function createTerminalSession({
     await whenModelSwitchApplied(session().id);
     await writeToPty(heldInput.splice(0).join(""));
   }
+  // Automated input (a pasted request, a "continue") goes through the same
+  // writer, so it queues behind the user's keys and any held input.
+  const unregisterInput = registerSessionWriter({
+    id: session().id,
+    write: writeTyped
+  });
   // A new-project first prompt is NOT sent on mount: a fresh agent gates on a
   // "trust this folder?" prompt before its input is live, so it's delivered once
   // the agent has accepted that gate and settled at its REPL.
@@ -135,10 +147,11 @@ export function createTerminalSession({
           cols: columns,
           rows
         });
+        activity.markReachable();
       } catch {
-        // A failed IPC write means this WebView can no longer reach the session;
-        // reflect that rather than pretending the grid is still live.
-        activity.markExited();
+        // This WebView cannot reach the session right now; say so until a call
+        // gets through again, rather than pretending the grid is still live.
+        activity.markTransportLost();
       }
     },
     noteResize: () => activity.noteResize()
@@ -229,29 +242,27 @@ export function createTerminalSession({
   // Subscribe to this session's events. Events are filtered by id so sibling
   // sessions don't cross-write. False when the pane was torn down meanwhile.
   async function listenToSession({ grid, elPane }: { grid: Terminal; elPane: HTMLElement }) {
-    const isDataListening = keepListening([
-      await onMessage(EventType.PTY_DATA, ({ data: chunk }) => {
-        if (chunk.id === session().id) {
-          stream.accept(chunk);
-        }
-      }).ready()
-    ]);
-    if (!isDataListening) {
+    const stopData = onMessage(EventType.PTY_DATA, ({ data: chunk }) => {
+      if (chunk.id === session().id) {
+        stream.accept(chunk);
+      }
+    });
+    const stopExit = onMessage(EventType.PTY_EXIT, ({ data: { id } }) => {
+      if (id !== session().id) {
+        return;
+      }
+
+      delivery.cancel();
+      activity.markExited();
+      onexit(id);
+    });
+    if (!keepListening([stopData, stopExit])) {
       return false;
     }
 
-    const isExitListening = keepListening([
-      await onMessage(EventType.PTY_EXIT, ({ data: { id } }) => {
-        if (id !== session().id) {
-          return;
-        }
+    await Promise.all([stopData.ready(), stopExit.ready()]);
 
-        delivery.cancel();
-        activity.markExited();
-        onexit(id);
-      }).ready()
-    ]);
-    if (!isExitListening) {
+    if (isDestroyed) {
       return false;
     }
 
@@ -384,20 +395,32 @@ export function createTerminalSession({
   // empty and this costs nothing. Live chunks that arrived meanwhile were parked
   // and go in after it (see lib/terminal/pty/pty-stream).
   async function replayHistory(grid: Terminal) {
-    const history = await sendMessage(Command.PTY_HISTORY, { id: session().id });
+    const history = await settledValue({
+      promise: sendMessage(Command.PTY_HISTORY, { id: session().id }),
+      fallback: undefined
+    });
     if (isDestroyed) {
       return;
     }
 
-    if (history.data) {
-      await paintHistory({
-        grid,
-        data: history.data,
-        alternate: history.alternate
-      });
+    // Unread history still goes live: a pane that parked its output forever
+    // would sit blank while the parked chunks grew without end.
+    if (!history) {
+      stream.goLiveWithoutHistory();
+      return;
     }
 
-    stream.goLive(history.seq);
+    try {
+      if (history.data) {
+        await paintHistory({
+          grid,
+          data: history.data,
+          alternate: history.alternate
+        });
+      }
+    } finally {
+      stream.goLive(history.seq);
+    }
 
     if (history.alternate) {
       fit.repaintAgent();
@@ -476,7 +499,7 @@ export function createTerminalSession({
     fit,
     output,
     readings,
-    /** The xterm instance once opened - deliberately not reactive. */
+    /** The xterm instance once opened, undefined until then. */
     get terminal() {
       return terminal;
     },
@@ -497,6 +520,7 @@ export function createTerminalSession({
     start,
     dispose() {
       isDestroyed = true;
+      unregisterInput();
       for (const stopListening of listeners) {
         stopListening();
       }
