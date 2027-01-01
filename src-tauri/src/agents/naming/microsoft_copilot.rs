@@ -93,8 +93,11 @@ const SIGNALR_RESULT: u64 = 2;
 const SIGNALR_COMPLETION: u64 = 3;
 const SIGNALR_CLOSE: u64 = 7;
 
-/// A token and when it was minted.
+/// A token and when it was minted. Locked only to read or replace it.
 static TOKEN: Mutex<Option<(String, Instant)>> = Mutex::new(None);
+/// Held while a token is minted (seconds of PowerShell), so concurrent misses
+/// wait for one mint without blocking a caller that only reads [`TOKEN`].
+static MINTING: Mutex<()> = Mutex::new(());
 
 type Socket = WebSocket<MaybeTlsStream<TcpStream>>;
 
@@ -143,13 +146,14 @@ pub(crate) fn run_chat_if(prompt: &str, may_send: &dyn Fn() -> bool) -> Result<S
     let token = cached_token()
         .filter(|_| may_send())
         .ok_or(NoReply::NotAsked)?;
+    let refused = token.clone();
     chat(HUB, &token, prompt).map_err(|error| match error {
         ChatError::AllowanceSpent(reset) => {
             allowance::remember_spent(reset);
             NoReply::NotAsked
         }
         ChatError::TokenRefused => {
-            *lock(&TOKEN) = None;
+            forget_token(&mut lock(&TOKEN), &refused);
             NoReply::NotAsked
         }
         ChatError::Unanswered => NoReply::Unusable,
@@ -163,18 +167,35 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
+fn fresh_token() -> Option<String> {
+    let cached = lock(&TOKEN);
+    let (token, minted) = cached.as_ref()?;
+    let is_token_fresh = minted.elapsed() < TOKEN_LIFETIME;
+    is_token_fresh.then(|| token.clone())
+}
+
 /// The cached token while it is fresh, else a new one from Windows.
 fn cached_token() -> Option<String> {
-    let mut cached = lock(&TOKEN);
-    if let Some((token, minted)) = cached.as_ref() {
-        let is_token_fresh = minted.elapsed() < TOKEN_LIFETIME;
-        if is_token_fresh {
-            return Some(token.clone());
-        }
+    if let Some(token) = fresh_token() {
+        return Some(token);
+    }
+    let _minting = lock(&MINTING);
+    if let Some(token) = fresh_token() {
+        return Some(token);
     }
     let token = windows_token()?;
-    *cached = Some((token.clone(), Instant::now()));
+    *lock(&TOKEN) = Some((token.clone(), Instant::now()));
     Some(token)
+}
+
+/// Drop the cached token after the service refused `refused` - but only while
+/// it is still that token, so a caller whose old token was refused never
+/// throws away the fresh one another caller just minted.
+fn forget_token(cached: &mut Option<(String, Instant)>, refused: &str) {
+    let is_refused_token = cached.as_ref().is_some_and(|(token, _)| token == refused);
+    if is_refused_token {
+        *cached = None;
+    }
 }
 
 /// Where Git for Windows may keep `msalruntime.dll` under `root`, newest layout first.
@@ -437,6 +458,15 @@ fn lost(is_asked: bool) -> ChatError {
 mod tests {
     use crate::agents::naming::microsoft_copilot::*;
     use std::net::TcpListener;
+
+    #[test]
+    fn a_refused_token_never_clears_a_newer_one() {
+        let mut cached = Some(("new".to_string(), Instant::now()));
+        forget_token(&mut cached, "old");
+        assert!(cached.is_some());
+        forget_token(&mut cached, "new");
+        assert!(cached.is_none());
+    }
 
     #[test]
     fn git_dlls_try_the_newer_ucrt64_layout_first() {
