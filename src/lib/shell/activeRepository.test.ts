@@ -110,4 +110,45 @@ describe("createActiveRepository", () => {
     expect(repository.branches).toEqual([]);
     expect(repository.hasRemote).toBe(false);
   });
+
+  it("drops an older read of the same repository that answers after a newer one", async () => {
+    let releaseOlder: ((branches: string[]) => void) | undefined;
+    let branchReads = 0;
+    sendMessageMock.mockImplementation(async (...call) => {
+      const [command] = call;
+      if (command !== Command.VCS_BRANCHES) {
+        throw new Error(`unanswered command ${command}`);
+      }
+
+      branchReads += 1;
+      const isOlderRead = branchReads === 1;
+      if (!isOlderRead) {
+        return ["newer"];
+      }
+
+      return await new Promise<string[]>(resolve => {
+        releaseOlder = resolve;
+      });
+    });
+    const repository = createActiveRepository({ project: () => ROOT });
+
+    const older = repository.load();
+    await vi.waitFor(() => expect(releaseOlder).toBeDefined());
+    await repository.load();
+    releaseOlder?.(["older"]);
+    await older;
+
+    expect(repository.branches).toEqual(["newer"]);
+  });
+
+  it("drops a read that a clear outran", async () => {
+    answerAsRepository();
+    const repository = createActiveRepository({ project: () => ROOT });
+
+    const loading = repository.load();
+    repository.clear();
+    await loading;
+
+    expect(repository.branches).toEqual([]);
+  });
 });

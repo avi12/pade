@@ -6,6 +6,7 @@
 
 import { Command, sendMessage } from "@/lib/ipc/messaging";
 import { activeMemberIn } from "@/lib/stores/workspace/active-project/workspaceMembers.svelte";
+import { latestOnly } from "@/lib/util/async/latest-only";
 import { settledValue } from "@/lib/util/async/settled";
 
 export function createActiveRepository({
@@ -26,7 +27,13 @@ export function createActiveRepository({
   // browser, so the pill's Ctrl-click-opens-on-remote affordance is suppressed.
   let hasRemote = $state(false);
 
+  // Each load supersedes the ones before it, and a clear supersedes them all:
+  // an older read answering late never shows another repository's branches.
+  const settleLoad = latestOnly();
+  let clearCount = 0;
+
   function clear() {
+    clearCount += 1;
     branches = [];
     remoteBranches = [];
     currentBranch = "";
@@ -41,7 +48,7 @@ export function createActiveRepository({
     }
 
     // Not a git repository (or git missing) reads as no branches and no remote.
-    const [next, onlyRemote, heads, remote] = await Promise.all([
+    const reads = Promise.all([
       settledValue({
         promise: sendMessage(Command.VCS_BRANCHES, { cwd: member }),
         fallback: []
@@ -59,12 +66,16 @@ export function createActiveRepository({
         fallback: null
       })
     ]);
-    // A project (or member) switch can outrun this read. Keep the branch list
-    // attached to what it came from instead of flashing another repository's.
-    if (member !== activeMemberIn(project())) {
+    const clearsAtStart = clearCount;
+    const answer = await settleLoad({
+      promise: reads,
+      isCurrent: () => clearCount === clearsAtStart && member === activeMemberIn(project())
+    });
+    if (!answer.isFresh) {
       return;
     }
 
+    const [next, onlyRemote, heads, remote] = answer.value;
     branches = next;
     remoteBranches = onlyRemote;
     currentBranch = heads[member] ?? "";
