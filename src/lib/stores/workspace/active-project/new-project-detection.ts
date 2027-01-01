@@ -2,10 +2,9 @@
 // filesystem event arms a cheap marker probe; project-kind and editor stores
 // remain responsible for their own cached state.
 
-import type { UnlistenFn } from "@tauri-apps/api/event";
-
+import type { MessageSubscription } from "@/lib/ipc/define-tauri-messaging";
 import { EventType, onMessage } from "@/lib/ipc/messaging";
-import { refreshEditors } from "@/lib/stores/workspace/active-project/editors.svelte";
+import { invalidateEditors, refreshEditors } from "@/lib/stores/workspace/active-project/editors.svelte";
 import { refreshProjectKind } from "@/lib/stores/workspace/project-rows/projectKinds.svelte";
 import { ChangeKind } from "@/lib/types/feed";
 import { isUnderDirectory } from "@/lib/workspace/relocate/workspace-relocate";
@@ -15,7 +14,7 @@ const MARKER_SETTLE_MS = 300;
 const newProjects = new Set<string>();
 
 const markerTimers = new Map<string, ReturnType<typeof setTimeout>>();
-let unlistenEvidence: UnlistenFn | undefined;
+let stopEvidence: MessageSubscription | undefined;
 
 async function detectNewProjectMarker(project: string) {
   markerTimers.delete(project);
@@ -25,6 +24,7 @@ async function detectNewProjectMarker(project: string) {
   }
 
   newProjects.delete(project);
+  invalidateEditors(project);
   await refreshEditors(project);
 }
 
@@ -45,30 +45,38 @@ function scheduleMarkerDetection(project: string) {
 /** Subscribe once to filesystem changes. Only newly-created workspaces are armed;
  * their cheap registry marker probe retires permanently after its first match. */
 export async function initNewProjectDetection() {
-  if (unlistenEvidence) {
+  if (stopEvidence) {
     return;
   }
 
-  try {
-    unlistenEvidence = await onMessage(EventType.FEED_CHANGE, ({ data: event }) => {
-      if (event.kind !== ChangeKind.enum.created) {
-        return;
-      }
+  const subscription = onMessage(EventType.FEED_CHANGE, ({ data: event }) => {
+    if (event.kind !== ChangeKind.enum.created) {
+      return;
+    }
 
-      for (const project of newProjects) {
-        if (
-          isUnderDirectory({
-            directory: event.path,
-            base: project
-          })
-        ) {
-          scheduleMarkerDetection(project);
-        }
+    for (const project of newProjects) {
+      if (
+        isUnderDirectory({
+          directory: event.path,
+          base: project
+        })
+      ) {
+        scheduleMarkerDetection(project);
       }
-    }).ready();
-  } catch {
-    // Project launch remains usable, and a later initializer can retry.
-    unlistenEvidence = undefined;
+    }
+  });
+  stopEvidence = subscription;
+
+  try {
+    await subscription.ready();
+  } catch (error) {
+    subscription();
+    const isStillOwn = stopEvidence === subscription;
+    if (isStillOwn) {
+      stopEvidence = undefined;
+    }
+
+    console.warn("pade: could not watch for new project markers, a later open retries", error);
   }
 }
 
@@ -77,8 +85,8 @@ export function armNewProjectDetection(project: string) {
 }
 
 export function disposeNewProjectDetection() {
-  unlistenEvidence?.();
-  unlistenEvidence = undefined;
+  stopEvidence?.();
+  stopEvidence = undefined;
   for (const timer of markerTimers.values()) {
     clearTimeout(timer);
   }
