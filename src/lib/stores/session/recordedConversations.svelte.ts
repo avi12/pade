@@ -6,6 +6,7 @@
 // them (a conversation started, renamed, grown or handed off).
 
 import { Command, EventType, onMessage, sendMessage } from "@/lib/ipc/messaging";
+import { standingSubscription } from "@/lib/ipc/standing-subscription";
 import { projectsToReread } from "@/lib/stores/session/conversation-reread";
 import type { RecordedConversation } from "@/lib/types/chat-storage";
 import { settledValue } from "@/lib/util/async/settled";
@@ -17,7 +18,6 @@ let conversationsByProject = $state.raw<Readonly<Record<string, readonly Recorde
 
 // The projects on screen, so a reported change re-reads only what is shown.
 let listedProjects: readonly string[] = [];
-let isListening = false;
 // The newest read asked for each project: an older read that lands after it
 // is dropped, so a burst of changes never leaves the list behind.
 const latestReads: Record<string, number> = {};
@@ -34,21 +34,16 @@ export async function refreshRecordedConversations(projects: readonly string[]) 
   await rereadConversations(projects);
 }
 
-async function listenForConversationChanges() {
-  if (isListening) {
-    return;
-  }
-
-  isListening = true;
-  await onMessage(EventType.AGENT_CONVERSATIONS_CHANGED, async ({ data }) => {
+const listenForConversationChanges = standingSubscription(() =>
+  onMessage(EventType.AGENT_CONVERSATIONS_CHANGED, async ({ data }) => {
     await rereadConversations(
       projectsToReread({
         listed: listedProjects,
         changedProject: data.project
       })
     );
-  }).ready();
-}
+  })
+);
 
 async function rereadConversations(projects: readonly string[]) {
   await Promise.all(projects.map(project => readProjectConversations(project)));

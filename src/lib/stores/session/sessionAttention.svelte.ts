@@ -11,6 +11,7 @@ import { SvelteMap, SvelteSet } from "svelte/reactivity";
 
 import { detectChoicePrompt } from "@/lib/agent/choice-prompt";
 import { EventType, onMessage } from "@/lib/ipc/messaging";
+import { standingSubscription } from "@/lib/ipc/standing-subscription";
 import { registerSessionState, SessionStateKey } from "@/lib/session/lifecycle/session-scope";
 import { sessionStatus } from "@/lib/stores/session/sessions.svelte";
 import { SessionStatus } from "@/lib/types/agent";
@@ -26,18 +27,11 @@ const awaiting = new SvelteMap<string, boolean>();
 // one reactive-collection type; nothing subscribes to it).
 const settledReady = new SvelteSet<string>();
 
-let isListening = false;
-
 /** Subscribe once to the PTY stream and flag any session that shows a choice
  *  prompt (call from App onMount, mirroring `ensureRunnerListeners`). A TUI
  *  repaints its prompt every frame, so a session already flagged is left alone. */
-export async function ensureChoiceAttention() {
-  if (isListening) {
-    return;
-  }
-
-  isListening = true;
-  await onMessage(EventType.PTY_DATA, ({ data: { id, data } }) => {
+export const ensureChoiceAttention = standingSubscription(() =>
+  onMessage(EventType.PTY_DATA, ({ data: { id, data } }) => {
     const isNotNewPrompt = awaiting.get(id) || !detectChoicePrompt(data);
     if (isNotNewPrompt) {
       return;
@@ -45,8 +39,8 @@ export async function ensureChoiceAttention() {
 
     awaiting.set(id, true);
     settledReady.delete(id);
-  }).ready();
-}
+  })
+);
 
 /** Whether a session is waiting on the user to answer a multiple-choice prompt
  *  (reactive). */
