@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { Command, EventType, onMessage, sendMessage } from "@/lib/ipc/messaging";
+  import { EventType, onMessage } from "@/lib/ipc/messaging";
+  import { watchDirectories } from "@/lib/stores/window/watched-directories";
+  import { debounced } from "@/lib/util/async/debounce";
   import { watchedDirectories } from "@/panels/picker/roots/project-roots";
-  import type { UnlistenFn } from "@tauri-apps/api/event";
-  import { onDestroy, onMount, untrack } from "svelte";
+  import { untrack } from "svelte";
 
   // The left rail's eyes on the folders it lists, so one deleted or renamed
   // outside PADE leaves the list while it is on screen. It watches the PARENTS
@@ -19,25 +20,20 @@
   /** A delete lands as several events; act once it has settled. */
   const SETTLE_MILLISECONDS = 250;
 
-  let settleTimer: ReturnType<typeof setTimeout> | undefined;
-  let unlistenDirectories: UnlistenFn | undefined;
-
-  async function watchFolders(dirs: string[]) {
-    try {
-      await sendMessage(Command.WATCH_DIRS, { dirs });
-    } catch (error) {
-      console.warn("pade: could not watch the switcher's folders", error);
-    }
-  }
-
+  // The window's one watch owner sends these alongside the picker's folders,
+  // so neither wipes the other's watch.
   $effect(() => {
-    const dirs = isActive
-      ? watchedDirectories({
+    if (!isActive) {
+      return;
+    }
+
+    return watchDirectories({
+      dirs: watchedDirectories({
         roots: [],
         recentProjects: projects
-      })
-      : [];
-    watchFolders(dirs);
+      }),
+      onError: error => console.warn("pade: could not watch the switcher's folders", error)
+    });
   });
 
   // A folder that went while the menu was closed is caught as it opens.
@@ -47,16 +43,16 @@
     }
   });
 
-  onMount(async () => {
-    unlistenDirectories = await onMessage(EventType.DIRECTORIES_CHANGED, () => {
-      clearTimeout(settleTimer);
-      settleTimer = setTimeout(onvanish, SETTLE_MILLISECONDS);
-    }).ready();
+  const settle = debounced({
+    task: () => onvanish(),
+    delayMilliseconds: SETTLE_MILLISECONDS
   });
 
-  onDestroy(() => {
-    clearTimeout(settleTimer);
-    unlistenDirectories?.();
-    watchFolders([]);
+  $effect(() => {
+    const stop = onMessage(EventType.DIRECTORIES_CHANGED, () => settle.schedule());
+    return () => {
+      settle.cancel();
+      stop();
+    };
   });
 </script>
