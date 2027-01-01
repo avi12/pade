@@ -73,6 +73,11 @@ impl From<crate::terminal::pty_host::protocol::FrameError> for HostError {
 pub(crate) struct HostClient {
     app: AppHandle,
     slot: tokio::sync::Mutex<Option<Arc<Connection>>>,
+    /// The last connection established, readable without waiting on `slot`
+    /// (which a caller holds for as long as it takes to find or start a host),
+    /// so ending a window's sessions is never skipped just because another
+    /// caller was looking the connection up at that moment.
+    latest: std::sync::Mutex<Option<Arc<Connection>>>,
 }
 
 impl HostClient {
@@ -80,6 +85,7 @@ impl HostClient {
         Self {
             app,
             slot: tokio::sync::Mutex::new(None),
+            latest: std::sync::Mutex::new(None),
         }
     }
 
@@ -95,14 +101,18 @@ impl HostClient {
         }
         let connection = establish(&self.app).await?;
         *slot = Some(Arc::clone(&connection));
+        if let Ok(mut latest) = self.latest.lock() {
+            *latest = Some(Arc::clone(&connection));
+        }
         Ok(connection)
     }
 
     /// The open connection if there is one right now - never starting a host,
     /// and never waiting on one being started.
     fn current(&self) -> Option<Arc<Connection>> {
-        let slot = self.slot.try_lock().ok()?;
-        slot.as_ref()
+        let latest = self.latest.lock().ok()?;
+        latest
+            .as_ref()
             .filter(|connection| connection.is_open.load(Ordering::Acquire))
             .cloned()
     }
@@ -125,6 +135,7 @@ impl HostClient {
         launch: SessionLaunch,
     ) -> Result<(), HostError> {
         let connection = self.connection().await?;
+        connection.expect_session(id);
         let request = Request::Spawn {
             id: id.to_string(),
             owner: owner.to_string(),
@@ -239,7 +250,7 @@ impl HostClient {
         match connection.call(request).await? {
             Outcome::Done => {
                 for id in ids {
-                    connection.note_session(id, to);
+                    connection.move_session(id, to);
                 }
                 Ok(())
             }

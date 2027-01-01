@@ -1,6 +1,6 @@
 //! One live connection to the PTY host: the writer queue, request-reply correlation, the known-session ledger and the reader task that turns host messages into events.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -49,7 +49,17 @@ pub(super) struct Connection {
     /// connection has seen (the roster at connect, then spawns, moves and
     /// exits). Kept for one moment only: should the host vanish, its sessions
     /// went with it, and each owner window must still get its `pty://exit`.
-    pub(super) known_sessions: Mutex<HashMap<String, String>>,
+    pub(super) known_sessions: Mutex<SessionLedger>,
+}
+
+/// The sessions a connection knows, and the ids whose exit arrived before the
+/// reply that would have noted them (a session can end before its spawn's
+/// `Done` is read). Noting such an id consumes its mark instead of re-adding a
+/// dead session, which a later host loss would report as a second exit.
+#[derive(Default)]
+pub(super) struct SessionLedger {
+    owners: HashMap<String, String>,
+    exited_early: HashSet<String>,
 }
 
 impl Connection {
@@ -100,15 +110,45 @@ impl Connection {
         }
     }
 
+    /// Record a session the host reported running, unless its exit already
+    /// arrived.
     pub(super) fn note_session(&self, id: &str, owner: &str) {
+        let Ok(mut known) = self.known_sessions.lock() else {
+            return;
+        };
+        if known.exited_early.remove(id) {
+            return;
+        }
+        known.owners.insert(id.to_string(), owner.to_string());
+    }
+
+    /// Prepare for a spawn of `id`: an exit mark left by an earlier session of
+    /// the same id must not swallow the new one.
+    pub(super) fn expect_session(&self, id: &str) {
         if let Ok(mut known) = self.known_sessions.lock() {
-            known.insert(id.to_string(), owner.to_string());
+            known.exited_early.remove(id);
         }
     }
 
+    /// Record that a known session moved to window `owner`. A session that
+    /// exited meanwhile stays gone.
+    pub(super) fn move_session(&self, id: &str, owner: &str) {
+        let Ok(mut known) = self.known_sessions.lock() else {
+            return;
+        };
+        if let Some(known_owner) = known.owners.get_mut(id) {
+            owner.clone_into(known_owner);
+        }
+    }
+
+    /// The host reported `id` exited. An id not noted yet is marked, so the
+    /// reply still in flight does not note it.
     pub(super) fn forget_session(&self, id: &str) {
-        if let Ok(mut known) = self.known_sessions.lock() {
-            known.remove(id);
+        let Ok(mut known) = self.known_sessions.lock() else {
+            return;
+        };
+        if known.owners.remove(id).is_none() {
+            known.exited_early.insert(id.to_string());
         }
     }
 
@@ -121,7 +161,7 @@ impl Connection {
         }
         self.known_sessions
             .lock()
-            .map_or_default(|mut known| std::mem::take(&mut *known))
+            .map_or_default(|mut known| std::mem::take(&mut *known).owners)
     }
 }
 
@@ -133,7 +173,7 @@ pub(super) fn open_connection(app: &AppHandle, link: Link) -> Arc<Connection> {
         pending: Mutex::new(HashMap::new()),
         next_request_id: AtomicU64::new(1),
         is_open: AtomicBool::new(true),
-        known_sessions: Mutex::new(HashMap::new()),
+        known_sessions: Mutex::new(SessionLedger::default()),
     });
     let Link { reader, mut writer } = link;
     {
