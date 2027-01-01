@@ -112,11 +112,15 @@ export function createVisiblePathBatch<Value>({
     isLoading = false;
 
     for (const [i, answer] of answers.entries()) {
-      const isPublishable = answer.isFresh && answer.value.isLoaded;
-      if (isPublishable) {
+      if (!answer.isFresh) {
+        continue;
+      }
+
+      const outcome = answer.value;
+      if (outcome.isLoaded) {
         publish({
           key: keys[i],
-          value: answer.value.loaded[paths[i]] ?? null
+          value: outcome.loaded[paths[i]] ?? null
         });
       }
     }

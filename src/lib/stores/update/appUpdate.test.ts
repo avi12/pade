@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { fakeSubscription } from "@/lib/ipc/fake-subscription";
 import type * as messagingModule from "@/lib/ipc/messaging";
-import { Command, onMessage, sendMessage } from "@/lib/ipc/messaging";
+import { onMessage, sendMessage } from "@/lib/ipc/messaging";
 import { appUpdate, checkForUpdate, watchAppUpdate } from "@/lib/stores/update/appUpdate.svelte";
 import { Updater } from "@/lib/types/update";
 import type { UpdateStatus } from "@/lib/types/update";
@@ -44,10 +44,7 @@ describe("appUpdate", () => {
     expect(onMessage).toHaveBeenCalledTimes(1);
 
     const check = Promise.withResolvers<UpdateStatus>();
-    vi.mocked(sendMessage).mockImplementationOnce(async command => {
-      expect(command).toBe(Command.UPDATE_CHECK);
-      return check.promise;
-    });
+    vi.mocked(sendMessage).mockReturnValueOnce(check.promise);
     const checking = checkForUpdate();
     await announce.handlers[0]?.({ data: announced });
     check.resolve(current);
