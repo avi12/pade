@@ -62,4 +62,27 @@ describe("createSessionActivity", () => {
     attached.markActivity();
     expect(attached.status).toBe(SessionStatus.enum.exited);
   });
+  it("reads a lost transport as exited until a call gets through again", () => {
+    const { activity } = settledActivity();
+    activity.markTransportLost();
+    expect(activity.status).toBe(SessionStatus.enum.exited);
+
+    activity.markReachable();
+    expect(activity.status).toBe(SessionStatus.enum.ready);
+  });
+
+  it("recovers from a lost transport when output arrives", () => {
+    const activity = createSessionActivity({ onSettled: vi.fn() });
+    activity.markTransportLost();
+    activity.markActivity();
+    expect(activity.status).toBe(SessionStatus.enum.working);
+  });
+
+  it("stays exited once the process is gone, whatever gets through", () => {
+    const activity = createSessionActivity({ onSettled: vi.fn() });
+    activity.markExited();
+    activity.markReachable();
+    activity.markActivity();
+    expect(activity.status).toBe(SessionStatus.enum.exited);
+  });
 });

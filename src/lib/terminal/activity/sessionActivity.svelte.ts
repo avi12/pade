@@ -1,6 +1,8 @@
 // A pane's session status, read off its PTY. Output flowing = working; a quiet
 // gap while the process is alive = ready (done with its task, waiting for you);
-// exit = done.
+// exit = done. A failed IPC call is not an exit: the pane reads as exited
+// while this WebView cannot reach the session, and recovers the moment a call
+// or a chunk of output gets through again.
 
 import { IDLE_MS } from "@/lib/terminal/activity/activity-timing";
 import { ENTER } from "@/lib/terminal/input/terminal-sequences";
@@ -22,16 +24,19 @@ export function createSessionActivity({
   onSettled: () => void;
 }) {
   let status = $state<SessionStatus>(SessionStatus.enum.starting);
+  let isTransportLost = $state(false);
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
   let lastKeystrokeAt = 0;
   let lastResizeAt = 0;
 
   return {
     get status() {
-      return status;
+      return isTransportLost ? SessionStatus.enum.exited : status;
     },
     /** A chunk of output arrived - a sign of life, unless it is an echo. */
     markActivity() {
+      isTransportLost = false;
+
       if (status === SessionStatus.enum.exited) {
         return;
       }
@@ -83,7 +88,15 @@ export function createSessionActivity({
         status = SessionStatus.enum.ready;
       }
     },
-    /** The process is gone, or this WebView can no longer reach it. */
+    /** A call to the session failed: this WebView cannot reach it for now. */
+    markTransportLost() {
+      isTransportLost = true;
+    },
+    /** A call to the session got through again. */
+    markReachable() {
+      isTransportLost = false;
+    },
+    /** The process is gone for good. */
     markExited() {
       clearTimeout(idleTimer);
       status = SessionStatus.enum.exited;
