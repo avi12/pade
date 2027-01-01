@@ -127,3 +127,20 @@ fn a_real_command_streams_into_history_and_is_reaped() {
     }
     assert_eq!(registry.count(), 0, "the exited session is reaped");
 }
+
+/// A killed session's pump reaching EOF after its id was respawned must not
+/// announce an exit for the new session; with the id vacant or still its own,
+/// it must.
+#[test]
+fn a_late_exit_never_ends_the_respawned_session() {
+    let old = Arc::new(1_u8);
+    let old_identity = Arc::downgrade(&old);
+    let respawned = Arc::new(2_u8);
+    let mut sessions = HashMap::from([("a".to_string(), Arc::clone(&old))]);
+    assert!(!is_superseded(&sessions, "a", &old_identity));
+    sessions.remove("a");
+    drop(old);
+    assert!(!is_superseded(&sessions, "a", &old_identity));
+    sessions.insert("a".to_string(), respawned);
+    assert!(is_superseded(&sessions, "a", &old_identity));
+}

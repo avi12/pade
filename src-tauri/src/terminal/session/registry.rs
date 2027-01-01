@@ -27,7 +27,7 @@ use self::teardown::Teardowns;
 
 use crate::terminal::session::launch::{launch_process, pty_size, SessionLaunch};
 use crate::terminal::session::output::{
-    spawn_output_pump, History, HistorySnapshot, OutputBuffers, SessionEvents,
+    spawn_output_pump, History, HistorySnapshot, OutputBuffers, OutputPump, SessionEvents,
 };
 
 /// How many sessions one window may hold.
@@ -88,12 +88,7 @@ impl SessionRegistry {
             if is_already_live {
                 return Ok(());
             }
-            let owner_session_count = sessions
-                .values()
-                .filter(|pty| pty.owner.matches_label(owner))
-                .count();
-            let is_window_at_session_limit = owner_session_count >= MAXIMUM_SESSIONS_PER_WINDOW;
-            if is_window_at_session_limit {
+            if is_window_at_session_limit(&sessions, owner) {
                 return Err(SessionError::WindowFull);
             }
         }
@@ -115,13 +110,18 @@ impl SessionRegistry {
             history: Arc::clone(&history),
         });
 
-        // A concurrent duplicate is ended here, which terminates the unregistered
-        // child through `Pty::drop`.
+        let own_session = Arc::downgrade(&pty);
+        // A concurrent duplicate, or one that a concurrent spawn pushed past the
+        // window's limit, is ended here, which terminates the unregistered child
+        // through `Pty::drop`.
         let duplicate = {
             let mut sessions = self.sessions.lock()?;
             let existing = session_access(&sessions, id, owner).map(|found| found.is_some());
             let is_known_absent = existing == Ok(false);
-            if is_known_absent {
+            let is_full = is_known_absent && is_window_at_session_limit(&sessions, owner);
+            if is_full {
+                Some((pty, Err(SessionError::WindowFull)))
+            } else if is_known_absent {
                 sessions.insert(id.to_string(), pty);
                 None
             } else {
@@ -133,16 +133,24 @@ impl SessionRegistry {
             return existing.map(|_| ());
         }
 
-        spawn_output_pump(
-            Arc::clone(&self.events),
-            session_owner,
-            id.to_string(),
-            launched.reader,
-            OutputBuffers {
+        let announcement = ExitAnnouncement {
+            registry: Arc::downgrade(self),
+            own_session,
+            events: Arc::clone(&self.events),
+            owner: session_owner.clone(),
+            id: id.to_string(),
+        };
+        spawn_output_pump(OutputPump {
+            events: Arc::clone(&self.events),
+            owner: session_owner,
+            id: id.to_string(),
+            reader: launched.reader,
+            buffers: OutputBuffers {
                 transcript,
                 history,
             },
-        );
+            announce_exit: Box::new(move || announcement.announce()),
+        });
         spawn_exit_monitor(Arc::downgrade(self), id.to_string());
         Ok(())
     }
@@ -341,6 +349,52 @@ impl SessionRegistry {
     fn owned(&self, owner: &str, id: &str) -> Result<Option<Arc<Pty>>, SessionError> {
         let sessions = self.sessions.lock()?;
         Ok(session_access(&sessions, id, owner)?.cloned())
+    }
+}
+
+/// Whether `owner` already holds as many sessions as one window may.
+fn is_window_at_session_limit(sessions: &HashMap<String, Arc<Pty>>, owner: &str) -> bool {
+    let owner_session_count = sessions
+        .values()
+        .filter(|pty| pty.owner.matches_label(owner))
+        .count();
+    owner_session_count >= MAXIMUM_SESSIONS_PER_WINDOW
+}
+
+/// Whether a different session than `own` now holds `id`: a kill and respawn
+/// of one id leaves the old pump running until its EOF, which must not end
+/// the new session. Generic so the identity rule is testable without a PTY.
+fn is_superseded<T>(sessions: &HashMap<String, Arc<T>>, id: &str, own: &Weak<T>) -> bool {
+    sessions
+        .get(id)
+        .is_some_and(|active| !std::ptr::eq(Arc::as_ptr(active), own.as_ptr()))
+}
+
+/// The exit a session's pump reports at its EOF, sent only while no newer
+/// session holds the id.
+struct ExitAnnouncement {
+    registry: Weak<SessionRegistry>,
+    own_session: Weak<Pty>,
+    events: Arc<dyn SessionEvents>,
+    owner: SessionOwner,
+    id: String,
+}
+
+impl ExitAnnouncement {
+    /// Sent while the registry lock is held, so a respawn of this id cannot be
+    /// published (and start streaming) between the check and the exit.
+    fn announce(self) {
+        let Some(registry) = self.registry.upgrade() else {
+            self.events.exited(&self.owner.label(), &self.id);
+            return;
+        };
+        let Ok(sessions) = registry.sessions.lock() else {
+            return;
+        };
+        if is_superseded(&sessions, &self.id, &self.own_session) {
+            return;
+        }
+        self.events.exited(&self.owner.label(), &self.id);
     }
 }
 

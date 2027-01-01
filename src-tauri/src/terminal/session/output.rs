@@ -282,16 +282,32 @@ pub(super) struct OutputBuffers {
     pub(super) history: Arc<Mutex<History>>,
 }
 
+/// Everything one session's output pump needs.
+pub(super) struct OutputPump {
+    pub(super) events: Arc<dyn SessionEvents>,
+    pub(super) owner: SessionOwner,
+    pub(super) id: String,
+    pub(super) reader: Box<dyn Read + Send>,
+    pub(super) buffers: OutputBuffers,
+    /// Announces the end of the stream. The registry decides whether this
+    /// session still speaks for its id, so a killed session's late EOF never
+    /// ends the respawn that took the id over.
+    pub(super) announce_exit: Box<dyn FnOnce() + Send>,
+}
+
 /// Pump one session's output after it has been published in the registry. A chunk
 /// enters replay history before it is handed on, so attach/replay handover
 /// remains exact even when the frontend starts listening mid-stream. The owner
 /// is read per chunk, so a session moved to another window streams there next.
 pub(super) fn spawn_output_pump(
-    events: Arc<dyn SessionEvents>,
-    owner: SessionOwner,
-    id: String,
-    mut reader: Box<dyn Read + Send>,
-    buffers: OutputBuffers,
+    OutputPump {
+        events,
+        owner,
+        id,
+        mut reader,
+        buffers,
+        announce_exit,
+    }: OutputPump,
 ) {
     std::thread::spawn(move || {
         let mut buffer = [0_u8; READ_BUFFER_BYTES];
@@ -312,7 +328,7 @@ pub(super) fn spawn_output_pump(
                 _ => break,
             }
         }
-        events.exited(&owner.label(), &id);
+        announce_exit();
     });
 }
 
