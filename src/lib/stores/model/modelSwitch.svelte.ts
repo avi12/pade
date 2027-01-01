@@ -22,6 +22,8 @@ import { agentReportsBusy, whenAgentSettled } from "@/lib/stores/agent/agentActi
 import { whenSessionIdle, whenSessionStarted } from "@/lib/stores/session/sessions.svelte";
 import { SwitchOutcome } from "@/lib/types/agent";
 import type { AgentSession, ModelChoice } from "@/lib/types/agent";
+import { createKeyedInFlight } from "@/lib/util/async/keyed-in-flight";
+import { createKeyCounter } from "@/lib/util/data/key-counter";
 
 /** What a pending switch is waiting for, as the menu tells it. */
 export const SwitchWait = {
@@ -125,9 +127,9 @@ async function untilQuiet(id: string) {
 export function createModelSwitcher(host: ModelSwitchHost) {
   /** The one switch running per session; a later pick joins it instead of
    *  starting a second one. */
-  const runningSwitches = new Map<string, Promise<void>>();
+  const runningSwitches = createKeyedInFlight<string, void>();
   /** Bumped by every pick, so a run can tell a newer pick replaced its own. */
-  const pickGenerations = new Map<string, number>();
+  const pickGenerations = createKeyCounter<string>();
 
   function setPending({ id, choice, waitingFor }: { id: string; choice: ModelChoice; waitingFor: SwitchWait }) {
     pendingBySession.set(id, {
@@ -209,9 +211,9 @@ export function createModelSwitcher(host: ModelSwitchHost) {
           return;
         }
 
-        const generation = pickGenerations.get(id);
+        const generation = pickGenerations.count(id);
         function isLatestPick() {
-          return pickGenerations.get(id) === generation;
+          return pickGenerations.count(id) === generation;
         }
 
         try {
@@ -238,8 +240,8 @@ export function createModelSwitcher(host: ModelSwitchHost) {
   /** Forgets the run in the same step that decided it is over, so a pick
    *  arriving after that starts a new run instead of joining a finished one. */
   function endRun(id: string) {
-    runningSwitches.delete(id);
-    pickGenerations.delete(id);
+    runningSwitches.forget(id);
+    pickGenerations.forget(id);
   }
 
   async function runSwitch(session: AgentSession) {
@@ -275,7 +277,7 @@ export function createModelSwitcher(host: ModelSwitchHost) {
       choice: merged,
       waitingFor: SwitchWait.APPLYING
     });
-    pickGenerations.set(session.id, (pickGenerations.get(session.id) ?? 0) + 1);
+    pickGenerations.increment(session.id);
     // A session picked while it is still starting up (the default changed right
     // after it opened): a relaunch takes the choice from here on, and the
     // commands wait until the agent takes input, or they are lost.
@@ -284,9 +286,10 @@ export function createModelSwitcher(host: ModelSwitchHost) {
       choice: merged
     });
 
-    const running = runningSwitches.get(session.id) ?? runSwitch(session);
-    runningSwitches.set(session.id, running);
-    await running;
+    await runningSwitches.join({
+      key: session.id,
+      start: () => runSwitch(session)
+    });
   }
 
   return { request };

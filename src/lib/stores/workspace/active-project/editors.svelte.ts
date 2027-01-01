@@ -11,6 +11,7 @@ import { SvelteMap } from "svelte/reactivity";
 import { Command, sendMessage } from "@/lib/ipc/messaging";
 import { sendSettingsMessage } from "@/lib/settings/settings-requests";
 import type { Ide } from "@/lib/types/editor";
+import { createKeyedInFlight } from "@/lib/util/async/keyed-in-flight";
 import { latestOnlyByKey } from "@/lib/util/async/latest-only";
 import { settledValue } from "@/lib/util/async/settled";
 
@@ -22,9 +23,9 @@ const rankedByProject = new SvelteMap<string, Ide[]>();
 
 /** One in-flight suggestion per project: simultaneous callers (the IdeMenu and
  *  the Change Feed mounting together) coalesce onto a single backend census
- *  instead of each running their own. A plain `Map`: reading it reactively made
- *  every completed fetch re-run the `$effect` that triggered it. */
-const inFlight = new Map<string, Promise<void>>();
+ *  instead of each running their own. Never reactive: reading it made every
+ *  completed fetch re-run the `$effect` that triggered it. */
+const inFlight = createKeyedInFlight<string, void>();
 
 /** The newest fetch per project wins: one started before an invalidation lands
  *  stale and is dropped instead of publishing its old ranking. */
@@ -82,31 +83,17 @@ async function fetchEditors(project: string) {
  *  language mix) has changed, so the next refresh starts a fresh one and the
  *  old one's answer is dropped. Every change source calls this first. */
 export function invalidateEditors(project: string) {
-  inFlight.delete(project);
+  inFlight.forget(project);
 }
 
 /** Re-resolve the project's editors now (project switch, app visibility
  *  regained, an explicit choice saved). Coalesces with a fetch already in
  *  flight for the same project, unless it was invalidated. */
 export function refreshEditors(project: string) {
-  const running = inFlight.get(project);
-  if (running) {
-    return running;
-  }
-
-  const pendingFetch = fetchEditors(project);
-  inFlight.set(project, pendingFetch);
-
-  async function forgetWhenSettled() {
-    await pendingFetch;
-    const isStillInFlight = inFlight.get(project) === pendingFetch;
-    if (isStillInFlight) {
-      inFlight.delete(project);
-    }
-  }
-
-  queueMicrotask(async () => await forgetWhenSettled());
-  return pendingFetch;
+  return inFlight.join({
+    key: project,
+    start: () => fetchEditors(project)
+  });
 }
 
 /** Persist an explicit editor pick for the project, then re-resolve, so every

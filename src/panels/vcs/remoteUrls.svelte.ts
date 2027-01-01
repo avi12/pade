@@ -10,11 +10,12 @@ import type { MessageSubscription } from "@/lib/ipc/define-tauri-messaging";
 import { Command, EventType, onMessage, sendMessage } from "@/lib/ipc/messaging";
 import { latestOnlyByKey } from "@/lib/util/async/latest-only";
 import { settledValue } from "@/lib/util/async/settled";
+import { createKeyCounter } from "@/lib/util/data/key-counter";
 
 export function createRemoteUrls() {
   /** null: no remote, or not a repository. */
   const remotes = new SvelteMap<string, string | null>();
-  const followers = new Map<string, number>();
+  const followers = createKeyCounter<string>();
   const settle = latestOnlyByKey<string>();
   let subscription: MessageSubscription | undefined;
 
@@ -36,7 +37,7 @@ export function createRemoteUrls() {
   }
 
   async function reloadFollowed(root: string) {
-    const isFollowed = followers.has(root);
+    const isFollowed = followers.count(root) > 0;
     if (isFollowed) {
       await load(root);
     }
@@ -52,15 +53,16 @@ export function createRemoteUrls() {
 
   /** Keep `root`'s remote live while the caller shows it; returns its teardown. */
   function follow(root: string) {
-    const count = followers.get(root) ?? 0;
-    followers.set(root, count + 1);
-    subscription ??= onMessage(EventType.GIT_STATE, ({ data }) => reloadFollowed(data.root));
-    const isFirstFollower = count === 0;
+    const isFirstFollower = followers.increment(root) === 1;
+    const own = (subscription ??= onMessage(EventType.GIT_STATE, ({ data }) => reloadFollowed(data.root)));
     if (isFirstFollower) {
-      loadWhenListening({
-        own: subscription,
-        root
-      });
+      queueMicrotask(
+        async () =>
+          await loadWhenListening({
+            own,
+            root
+          })
+      );
     }
 
     let isFollowing = true;
@@ -70,15 +72,12 @@ export function createRemoteUrls() {
       }
 
       isFollowing = false;
-      const remaining = (followers.get(root) ?? 1) - 1;
-      if (remaining > 0) {
-        followers.set(root, remaining);
+      const isStillFollowed = followers.decrement(root) > 0;
+      if (isStillFollowed) {
         return;
       }
 
-      followers.delete(root);
-
-      if (followers.size === 0) {
+      if (followers.isEmpty()) {
         subscription?.();
         subscription = undefined;
       }
