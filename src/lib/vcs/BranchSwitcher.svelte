@@ -19,6 +19,7 @@
   import { ToggleState, toggleStateOf } from "@/lib/ui/controls/toggle-state";
   import { rovingMenu } from "@/lib/ui/keyboard/roving-menu";
   import { hint } from "@/lib/ui/tooltip/hint.svelte";
+  import { coalesced } from "@/lib/util/async/coalesce";
   import { errorHeadline } from "@/lib/util/errors/error-text";
 
   const {
@@ -54,6 +55,38 @@
   const MENU_ID = "branch-menu";
   const MENU_ANCHOR = "--branch-anchor";
 
+  // One switch at a time: a second pick while git is still moving HEAD is
+  // ignored rather than racing the first.
+  let isSwitching = $state(false);
+  // Refreshes from opening the menu and from a finished switch never overlap;
+  // one asked for mid-run runs once more after it.
+  const refresh = coalesced(() => onrefresh());
+
+  async function switchTo(branch: string) {
+    if (isSwitching) {
+      return;
+    }
+
+    isSwitching = true;
+    try {
+      const landed = await sendMessage(Command.VCS_SWITCH_BRANCH, {
+        cwd,
+        branch
+      });
+      await refresh();
+      showToast(`Switched to ${landed}`);
+    } catch (error) {
+      showToast(
+        errorHeadline({
+          error,
+          fallback: `Could not switch to ${branch}`
+        })
+      );
+    } finally {
+      isSwitching = false;
+    }
+  }
+
   const pillTooltip = $derived.by(() => {
     if (hasRemote) {
       return "Switch branch · Ctrl-click opens on remote";
@@ -72,26 +105,13 @@
       class="menu-item branch-row"
       class:current={isCurrent}
       class:remote={isRemote}
+      disabled={isSwitching}
       onclick={async () => {
-        if (isCurrent) {
+        if (isCurrent || isSwitching) {
           return;
         }
 
-        try {
-          const landed = await sendMessage(Command.VCS_SWITCH_BRANCH, {
-            cwd,
-            branch
-          });
-          await onrefresh();
-          showToast(`Switched to ${landed}`);
-        } catch (error) {
-          showToast(
-            errorHeadline({
-              error,
-              fallback: `Could not switch to ${branch}`
-            })
-          );
-        }
+        await switchTo(branch);
       }}
       popovertarget={MENU_ID}
       popovertargetaction="hide"
@@ -142,7 +162,7 @@
       {@attach rovingMenu}
       ontoggle={async e => {
         if (toggleStateOf(e) === ToggleState.OPEN) {
-          await onrefresh();
+          await refresh();
         }
       }}
       popover
