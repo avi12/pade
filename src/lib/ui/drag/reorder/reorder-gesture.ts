@@ -18,7 +18,7 @@ import {
   unclipAncestors
 } from "@/lib/ui/drag/reorder/reorder-lift";
 import type { OverflowSave } from "@/lib/ui/drag/reorder/reorder-lift";
-import { committedOrderOnDrop, insertionIndex } from "@/lib/ui/drag/reorder/reorder-order";
+import { committedOrderOnDrop, insertionIndex, reconciledOrder } from "@/lib/ui/drag/reorder/reorder-order";
 import type { BeginReorderOptions, DropTarget } from "@/lib/ui/drag/reorder/reorder-types";
 
 const NOT_FOUND = -1;
@@ -277,14 +277,18 @@ function dropOutside(gesture: ReorderGesture) {
   });
   clearItemStyles(gesture.siblings);
   reclipAncestors(gesture.overflowSaves);
-  options.onHint?.(null);
-  options.onDropOutside({
-    id: gesture.draggedId,
-    dropTarget: releaseTarget,
-    pointerX: lastPointerX,
-    pointerY: lastPointerY
-  });
-  gesture.release();
+  try {
+    options.onHint?.(null);
+    options.onDropOutside({
+      id: gesture.draggedId,
+      dropTarget: releaseTarget,
+      pointerX: lastPointerX,
+      pointerY: lastPointerY
+    });
+  } finally {
+    gesture.release();
+  }
+
   return true;
 }
 
@@ -294,26 +298,51 @@ function dropOutside(gesture: ReorderGesture) {
 // a later selection reconciled against that stale order and dropped the tab; the
 // design engine commits `lastOrder ?? ids.slice()` for exactly this reason.
 async function finalizeCommit({ gesture, isCancelled }: { gesture: ReorderGesture; isCancelled: boolean }) {
-  const order = committedOrderOnDrop({
-    ids: gesture.originalIds,
-    fromIndex: gesture.iFrom,
-    toIndex: gesture.iCurrent,
-    cancelled: isCancelled
-  });
-  if (order) {
-    gesture.options.onCommit(order);
-    // Let Svelte apply the committed DOM before stripping the inline translates,
-    // so the two coincide in one frame and the drop never flashes.
-    await tick();
+  try {
+    const planned = committedOrderOnDrop({
+      ids: gesture.originalIds,
+      fromIndex: gesture.iFrom,
+      toIndex: gesture.iCurrent,
+      cancelled: isCancelled
+    });
+    const isListStillShown = gesture.elParent.isConnected;
+    if (planned && isListStillShown) {
+      gesture.options.onCommit(
+        reconciledOrder({
+          planned,
+          live: liveIds(gesture)
+        })
+      );
+      // Let Svelte apply the committed DOM before stripping the inline translates,
+      // so the two coincide in one frame and the drop never flashes.
+      await tick();
+    }
+  } finally {
+    // Strip the inline translates BEFORE restoring the ancestors' overflow: with
+    // clipping back to `auto` first, the still-translated item overflows its
+    // scroll container for the awaited frame and flashes a scrollbar.
+    clearItemStyles(gesture.siblings);
+    reclipAncestors(gesture.overflowSaves);
+    gesture.options.onHint?.(null);
+    gesture.release();
+  }
+}
+
+// The ids the list shows now. An item Svelte is transitioning out is marked
+// `inert` and is already gone from the caller's list.
+function liveIds({ options, elParent }: ReorderGesture) {
+  const ids: string[] = [];
+  for (const sibling of measureSiblings({
+    elParent,
+    itemSelector: options.itemSelector,
+    idAttribute: options.idAttribute
+  })) {
+    if (!sibling.elItem.inert) {
+      ids.push(sibling.id);
+    }
   }
 
-  // Strip the inline translates BEFORE restoring the ancestors' overflow: with
-  // clipping back to `auto` first, the still-translated item overflows its
-  // scroll container for the awaited frame and flashes a scrollbar.
-  clearItemStyles(gesture.siblings);
-  reclipAncestors(gesture.overflowSaves);
-  gesture.options.onHint?.(null);
-  gesture.release();
+  return ids;
 }
 
 // Spring the lifted item from its release point to the target slot (the open gap,
@@ -338,14 +367,17 @@ async function settleIntoSlot({ gesture, isCancelled }: { gesture: ReorderGestur
     return;
   }
 
-  await springToTarget({
-    elDragged,
-    target
-  });
-  await finalizeCommit({
-    gesture,
-    isCancelled
-  });
+  try {
+    await springToTarget({
+      elDragged,
+      target
+    });
+  } finally {
+    await finalizeCommit({
+      gesture,
+      isCancelled
+    });
+  }
 }
 
 /** Drop the shield and restore the page, then either pop out (outside), spring home

@@ -67,6 +67,7 @@ class FakeElement {
   style: Record<string, string> = {};
   children: FakeElement[] = [];
   parentElement: FakeElement | null = null;
+  isConnected = true;
   constructor(private readonly attributes: Record<string, string> = {}) {}
   getAttribute(name: string) {
     return this.attributes[name] ?? null;
@@ -322,6 +323,69 @@ describe("beginReorder", () => {
     const second = setUp();
     beginReorder(second.options);
 
+    expect(listeners.get("pointermove")?.size).toBe(1);
+  });
+  it("drops an item that closed during the drag instead of resurrecting it", async () => {
+    const { options, elItems, onCommit } = setUp();
+    beginReorder(options);
+    pointer({
+      type: "pointermove",
+      x: 140
+    });
+    const elParent = elItems[0].parentElement;
+    if (elParent) {
+      elParent.children = elParent.children.filter(elItem => elItem !== elItems[2]);
+    }
+
+    pointer({
+      type: "pointerup",
+      x: 140
+    });
+    await flush();
+
+    expect(onCommit).toHaveBeenCalledWith(["b", "a"]);
+  });
+
+  it("keeps an item that arrived during the drag", async () => {
+    const { options, elItems, onCommit } = setUp();
+    beginReorder(options);
+    pointer({
+      type: "pointermove",
+      x: 140
+    });
+    const elArrived = new FakeElement({ "data-id": "d" });
+    elItems[0].parentElement?.children.push(elArrived);
+    pointer({
+      type: "pointerup",
+      x: 140
+    });
+    await flush();
+
+    expect(onCommit).toHaveBeenCalledWith(["b", "a", "c", "d"]);
+  });
+
+  it("frees the drag latch even when the commit throws", async () => {
+    const swallowed = vi.fn();
+    process.on("unhandledRejection", swallowed);
+    const first = setUp();
+    first.onCommit.mockImplementation(() => {
+      throw new Error("commit failed");
+    });
+    beginReorder(first.options);
+    pointer({
+      type: "pointermove",
+      x: 140
+    });
+    pointer({
+      type: "pointerup",
+      x: 140
+    });
+    await flush();
+    process.off("unhandledRejection", swallowed);
+    const second = setUp();
+    beginReorder(second.options);
+
+    expect(swallowed).toHaveBeenCalled();
     expect(listeners.get("pointermove")?.size).toBe(1);
   });
 });

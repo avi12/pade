@@ -5,6 +5,7 @@ import {
   insertionIndex,
   paneDropSide,
   paneInsertIndex,
+  reconciledOrder,
   reorderedIds
 } from "@/lib/ui/drag/reorder/reorder-order";
 
@@ -234,5 +235,34 @@ describe("paneInsertIndex", () => {
     });
 
     expect(insertAt).toBe(1);
+  });
+});
+
+describe("reconciledOrder", () => {
+  it("keeps the planned order when the list did not change", () => {
+    expect(
+      reconciledOrder({
+        planned: ["b", "a", "c"],
+        live: ["a", "b", "c"]
+      })
+    ).toEqual(["b", "a", "c"]);
+  });
+
+  it("drops an id that is no longer live", () => {
+    expect(
+      reconciledOrder({
+        planned: ["b", "a", "c"],
+        live: ["a", "c"]
+      })
+    ).toEqual(["a", "c"]);
+  });
+
+  it("places an arrived id after the one it follows in the live list", () => {
+    expect(
+      reconciledOrder({
+        planned: ["b", "a", "c"],
+        live: ["x", "a", "y", "b", "c"]
+      })
+    ).toEqual(["x", "b", "a", "y", "c"]);
   });
 });

@@ -52,6 +52,27 @@ export function committedOrderOnDrop({
   });
 }
 
+/** The committed order squared with the list as it stands at commit time. A drag
+ *  plans its order from the ids it measured on lift, but a session can close or
+ *  arrive during the drag or its settle: an id no longer `live` is dropped, never
+ *  resurrected, and a `live` id the plan never saw keeps its place after the
+ *  item it now follows, never lost. */
+export function reconciledOrder({ planned, live }: { planned: readonly string[]; live: readonly string[] }) {
+  const liveIds = new Set(live);
+  const order = planned.filter(id => liveIds.has(id));
+  const plannedIds = new Set(planned);
+  for (const [i, id] of live.entries()) {
+    if (plannedIds.has(id)) {
+      continue;
+    }
+
+    const iPrevious = i === 0 ? -1 : order.indexOf(live[i - 1] ?? "");
+    order.splice(iPrevious + 1, 0, id);
+  }
+
+  return order;
+}
+
 /** Where the dragged item would land: the count of *other* items whose center
  *  sits before the dragged item's projected `draggedCenter` along the axis.
  *  `centers` holds the siblings' centers in visible order; the slot at `fromIndex`
