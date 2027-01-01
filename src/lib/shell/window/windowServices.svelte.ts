@@ -30,6 +30,7 @@ import { projectKind, requestProjectKind } from "@/lib/stores/workspace/project-
 import { onFrontProjectLanguagesChange } from "@/lib/stores/workspace/project-rows/projectLanguages.svelte";
 import { registerSendShortcut, unregisterSendShortcut } from "@/lib/terminal/input/send-shortcut";
 import { coalesced } from "@/lib/util/async/coalesce";
+import { syncLatest } from "@/lib/util/async/sync-latest";
 
 export function startWindowServices({
   windowSessions,
@@ -79,10 +80,10 @@ export function startWindowServices({
   // Each time a project's task list arrives - the project came to the front,
   // or the window reloaded onto it - bring back the cards of its tasks still
   // running in the backend.
-  $effect(() => {
-    const { snapshot } = taskCatalog;
-    queueMicrotask(async () => await adoptRunningTasks(snapshot));
+  const runningTasks = syncLatest(async (snapshot: typeof taskCatalog.snapshot) => {
+    await adoptRunningTasks(snapshot);
   });
+  $effect(() => runningTasks.push(taskCatalog.snapshot));
 
   // Adopt settings another window - or another PADE instance - changed: it
   // deleted a workspace, created or renamed one, toggled a pin. So this window's
@@ -93,38 +94,38 @@ export function startWindowServices({
   const rereadSettings = coalesced(async () => {
     await Promise.allSettled([sendSettingsMessage(Command.SETTINGS_GET)]);
   });
-  let unlistenSettings: (() => void) | undefined;
-  async function subscribeToSettingsChanges() {
-    unlistenSettings = await onMessage(EventType.SETTINGS_CHANGED, rereadSettings).ready();
-  }
-  onMount(subscribeToSettingsChanges);
-  onDestroy(() => unlistenSettings?.());
+  $effect(() => onMessage(EventType.SETTINGS_CHANGED, rereadSettings));
 
   // Whatever brings a project to the front - opening it, or picking one of its
   // sessions already running here - records it as the most recent, so the
   // rail's order is the order projects were last in front. Best-effort: a
   // project that vanished meanwhile leaves the recents as they were.
-  async function recordFrontProject(path: string) {
+  const recordedFrontProject = syncLatest(async (path: string) => {
     await Promise.allSettled([openWorkspace(path)]);
     await rereadSettings();
-  }
+  });
   $effect(() => {
     const path = frontProject();
     if (!path) {
       return;
     }
 
-    queueMicrotask(async () => await recordFrontProject(path));
+    return recordedFrontProject.push(path);
   });
 
   // The front project's editors, for the top-bar launcher and the Change Feed's
   // reveal - picked again when its language mix moves.
   onFrontProjectLanguagesChange(refreshEditors);
+  const frontEditors = syncLatest(async (root: string) => {
+    await refreshEditors(root);
+  });
   $effect(() => {
     const root = frontProject();
-    if (root) {
-      queueMicrotask(async () => await refreshEditors(root));
+    if (!root) {
+      return;
     }
+
+    return frontEditors.push(root);
   });
 
   // Watch every project the window holds app-wide - not only while the Change
@@ -132,48 +133,49 @@ export function startWindowServices({
   // a manifest edit, and the task-run and auto-name subscribers see changes from
   // the moment a project opens. A project's feed is kept exactly as long as the
   // window holds it.
-  async function watchWindowProjects(roots: string[]) {
+  // Synced one ask at a time, so the set the backend watches is always the
+  // newest one and a failed ask is retried by the next rather than raced.
+  const watchedProjects = syncLatest(async (roots: string[]) => {
     keepFeedsOf(roots);
     try {
       await watchHeldProjects(roots);
     } catch (error) {
       console.warn("pade: could not watch the window's projects", error);
     }
-  }
-  $effect(() => {
-    const roots = heldProjects({
-      sessionProjects: windowSessions.sessions.map(session => session.project),
-      frontProject: frontProject()
-    });
-    queueMicrotask(async () => await watchWindowProjects(roots));
   });
+  $effect(() =>
+    watchedProjects.push(
+      heldProjects({
+        sessionProjects: windowSessions.sessions.map(session => session.project),
+        frontProject: frontProject()
+      })
+    )
+  );
 
   // The branch pill reports the member the switcher points at, so picking a
   // nested checkout re-reads its branch, its branch list and its remote.
+  const memberRepository = syncLatest(repository.load);
   $effect(() => {
     const member = activeMemberIn(frontProject());
     if (!member) {
       return;
     }
 
-    queueMicrotask(repository.load);
+    return memberRepository.push(member);
   });
 
   // Keep the branch pill honest: a branch switch, git init, or remote change in
   // the front project re-fetches what it shows; a project behind re-reads when
   // it comes to the front.
-  let unlistenGitState: (() => void) | undefined;
-  async function subscribeToGitState() {
-    unlistenGitState = await onMessage(EventType.GIT_STATE, async ({ data: { root } }) => {
+  $effect(() =>
+    onMessage(EventType.GIT_STATE, async ({ data: { root } }) => {
       if (root !== frontProject()) {
         return;
       }
 
       await Promise.all([repository.load(), refreshMemberBranches()]);
-    }).ready();
-  }
-  onMount(subscribeToGitState);
-  onDestroy(() => unlistenGitState?.());
+    })
+  );
 
   // ── Discord Rich Presence ────────────────────────────────────────────────────
   // Broadcast "Playing PADE" (opt-in), optionally naming the open project. The
@@ -195,6 +197,9 @@ export function startWindowServices({
       requestProjectKind(shown);
     }
   });
+  const discordPresence = syncLatest(async (presence: Parameters<typeof updateDiscordPresence>[0]) => {
+    await updateDiscordPresence(presence);
+  });
   // Presence follows the FOCUSED window: every PADE window shares one Discord
   // connection (one process), so only the focused window publishes - switching
   // windows switches the reported project, and an unfocused window never
@@ -214,7 +219,7 @@ export function startWindowServices({
       labels: settings.labels,
       kind: discordProjectKind
     };
-    queueMicrotask(async () => await updateDiscordPresence(presence));
+    return discordPresence.push(presence);
   });
 
   // Auto-name a temp workspace once the agent has produced real work

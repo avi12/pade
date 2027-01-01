@@ -11,6 +11,7 @@ import { saveSessionSnapshot } from "@/lib/session/lifecycle/session-restore";
 import { settings } from "@/lib/settings/settings.svelte";
 import type { WindowSessions } from "@/lib/shell/sessions/windowSessions.svelte";
 import { windowQueryFor } from "@/lib/shell/window/window-route";
+import { syncLatest } from "@/lib/util/async/sync-latest";
 import { displayName } from "@/lib/util/paths";
 
 export function syncWindowAddress({
@@ -52,22 +53,28 @@ export function syncWindowAddress({
   // snapshot-less reload (all sessions had exited) lands on the right screen.
   // A crash rebuild reopens the address it was armed with, so the arming
   // follows the address (arming again only moves the address it reopens).
+  const recoveryAddress = syncLatest(async (url: string) => {
+    await Promise.allSettled([sendMessage(Command.RECOVERY_ARM, { url })]);
+  });
   $effect(() => {
     if (!isBooted()) {
       return;
     }
 
     const query = windowQueryFor(project());
-    if (location.search !== query) {
-      history.replaceState(null, "", query);
-      queueMicrotask(armRecoveryAtAddress);
+    if (location.search === query) {
+      return;
     }
+
+    // Not withdrawn by a later run: the address has already moved, so the
+    // arming must follow it even when the next run finds nothing to change.
+    history.replaceState(null, "", query);
+    recoveryAddress.push(location.href);
   });
 
-  async function armRecoveryAtAddress() {
-    await Promise.allSettled([sendMessage(Command.RECOVERY_ARM, { url: location.href })]);
-  }
-
+  const registeredProject = syncLatest(async (path: string) => {
+    await Promise.allSettled([sendMessage(Command.WINDOW_REGISTER_PROJECT, { path })]);
+  });
   // Tell the other windows which project this one has in front - the project
   // of its active session, so it follows every switch - letting their pickers
   // and rails focus this window instead of opening that project twice.
@@ -76,13 +83,8 @@ export function syncWindowAddress({
       return;
     }
 
-    const path = project();
-    queueMicrotask(async () => await registerProject(path));
+    return registeredProject.push(project());
   });
-
-  async function registerProject(path: string) {
-    await Promise.allSettled([sendMessage(Command.WINDOW_REGISTER_PROJECT, { path })]);
-  }
 
   // Name the OS window (title bar + taskbar) `PADE - <workspace>`, where the
   // workspace is the open project's own folder name - the part after the slash,
@@ -90,6 +92,10 @@ export function syncWindowAddress({
   // rows show. The empty picker and a throwaway temp that never earned a name stay
   // the bare product name. Driven off the project, so it re-titles on every
   // open, switch, and close.
+  // Best-effort: a window closing mid-retitle keeps whatever title it had.
+  const windowTitle = syncLatest(async (title: string) => {
+    await Promise.allSettled([setWindowTitle(title)]);
+  });
   const hasNamedProject = $derived(project() !== "" && !isUnnamedTemp());
   $effect(() => {
     const workspace = displayName({
@@ -97,11 +103,6 @@ export function syncWindowAddress({
       labels: settings.labels
     });
     const title = hasNamedProject ? `PADE - ${workspace}` : "PADE";
-    queueMicrotask(async () => await titleWindow(title));
+    return windowTitle.push(title);
   });
-
-  // Best-effort: a window closing mid-retitle keeps whatever title it had.
-  async function titleWindow(title: string) {
-    await Promise.allSettled([setWindowTitle(title)]);
-  }
 }
