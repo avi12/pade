@@ -45,31 +45,34 @@
     }
 
     let isCurrent = true;
-    let stopListening: (() => void) | undefined;
+    // An event says what the pet says now; the first read may have been
+    // answered before it, so once one arrives the read's answer is stale.
+    let isEventSeen = false;
+    const stopListening = onMessage(EventType.AGENT_BUDDY_SPEECH_CHANGED, ({ data }) => {
+      if (data.conversationId === conversation) {
+        isEventSeen = true;
+        line = data.line;
+      }
+    });
     // Listening first, then reading what the pet already says (a reattached
     // pane opens mid-bubble), so no line lands between the two.
-    async function follow(id: string) {
-      const stop = await onMessage(EventType.AGENT_BUDDY_SPEECH_CHANGED, ({ data }) => {
-        if (data.conversationId === id) {
-          line = data.line;
-        }
-      }).ready();
+    async function readCurrentSpeech() {
+      await stopListening.ready();
       if (!isCurrent) {
-        stop();
         return;
       }
 
-      stopListening = stop;
-      const speech = await sendMessage(Command.AGENT_BUDDY_SPEECH, { conversationId: id });
-      if (isCurrent) {
+      const speech = await sendMessage(Command.AGENT_BUDDY_SPEECH, { conversationId: conversation });
+      const isAnswerFresh = isCurrent && !isEventSeen;
+      if (isAnswerFresh) {
         line = speech;
       }
     }
 
-    queueMicrotask(async () => await follow(conversation));
+    queueMicrotask(readCurrentSpeech);
     return () => {
       isCurrent = false;
-      stopListening?.();
+      stopListening();
       line = null;
     };
   });
