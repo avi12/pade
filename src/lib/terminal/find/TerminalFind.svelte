@@ -15,6 +15,7 @@
   import Icon from "@/lib/Icon.svelte";
   import type { IconName } from "@/lib/icon-name";
   import { showToast } from "@/lib/stores/ui/toast.svelte";
+  import { createAddonLoader } from "@/lib/terminal/find/addon-loader";
   import {
     defaultFindOptions,
     FIND_OPTION_TOGGLES,
@@ -56,7 +57,6 @@
   let resultIndex = $state(NO_RESULT_INDEX);
   let resultCount = $state(0);
   let elInput = $state<HTMLInputElement>();
-  let searchAddon: SearchAddon | undefined;
 
   const isSearchable = $derived(
     isSearchablePattern({
@@ -76,14 +76,14 @@
   );
 
   function clearResults() {
-    searchAddon?.clearDecorations();
+    searchAddon.current?.clearDecorations();
     resultIndex = NO_RESULT_INDEX;
     resultCount = 0;
   }
 
-  async function loadedAddon() {
-    if (searchAddon || !terminal) {
-      return searchAddon;
+  const searchAddon = createAddonLoader<SearchAddon>(async () => {
+    if (!terminal) {
+      return undefined;
     }
 
     try {
@@ -94,7 +94,6 @@
         resultIndex = results.resultIndex;
         resultCount = results.resultCount;
       });
-      searchAddon = loaded;
       return loaded;
     } catch (error) {
       showToast(
@@ -105,13 +104,13 @@
       );
       return undefined;
     }
-  }
+  });
 
   async function runSearch({ direction, isIncremental = false }: {
     direction: FindDirection;
     isIncremental?: boolean;
   }) {
-    const addon = await loadedAddon();
+    const addon = await searchAddon.load();
     if (!addon) {
       return;
     }
@@ -162,7 +161,7 @@
   // decorations a palette flip wants) would otherwise leave the old highlights
   // and the old count standing while only the active match moved.
   async function researchFromScratch() {
-    searchAddon?.clearDecorations();
+    searchAddon.current?.clearDecorations();
     await searchAsTyped();
   }
 
@@ -200,10 +199,7 @@
     untrack(researchFromScratch);
   });
 
-  onDestroy(() => {
-    searchAddon?.dispose();
-    searchAddon = undefined;
-  });
+  onDestroy(() => searchAddon.dispose());
 </script>
 
 {#snippet stepButton({ direction, icon, label, chord }: {
