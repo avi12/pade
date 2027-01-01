@@ -27,12 +27,10 @@
   }
 
   // Publish the refresh action to the shared side-panel header.
-  $effect(() => {
-    setPanelHeader({
-      count: null,
-      refresh
-    });
-  });
+  $effect(() => setPanelHeader({
+    count: null,
+    refresh
+  }));
 </script>
 
 <div class="tasks">

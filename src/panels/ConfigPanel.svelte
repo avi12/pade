@@ -26,12 +26,10 @@
   } = $props();
 
   // Config has no count or refresh - clear those slots in the shared header.
-  $effect(() => {
-    setPanelHeader({
-      count: null,
-      refresh: null
-    });
-  });
+  $effect(() => setPanelHeader({
+    count: null,
+    refresh: null
+  }));
 </script>
 
 <div class="configuration">

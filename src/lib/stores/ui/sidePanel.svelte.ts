@@ -14,10 +14,27 @@ const header = $state<PanelHeader>({
   refresh: null
 });
 
-/** Publish the active panel's header bits (call from a panel `$effect`). */
+// Which publish the header shows, so a panel's teardown clears only its own.
+let owner: symbol | undefined;
+
+/** Publish the active panel's header bits. Return the result from the panel's
+ *  `$effect`: the teardown clears the header only while it is still this
+ *  publish's, so a panel leaving never wipes the one that replaced it. */
 export function setPanelHeader({ count, refresh }: PanelHeader) {
+  const own = Symbol("panel header");
+  owner = own;
   header.count = count;
   header.refresh = refresh;
+  return () => {
+    const isStillOwn = owner === own;
+    if (!isStillOwn) {
+      return;
+    }
+
+    owner = undefined;
+    header.count = null;
+    header.refresh = null;
+  };
 }
 
 /** The active panel's count, or `null` when it doesn't show one. */
