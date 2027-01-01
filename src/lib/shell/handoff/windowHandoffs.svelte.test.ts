@@ -111,7 +111,6 @@ describe("createWindowHandoffs", () => {
 
       moved.push(request.sessions);
       const isFirstMove = moved.length === 1;
-
       if (isFirstMove) {
         fake.sessions.push(session("late"));
       }
