@@ -1,9 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type * as messagingModule from "@/lib/ipc/messaging";
+import { sendMessage } from "@/lib/ipc/messaging";
 import {
   activeMemberIn,
+  branchOfMember,
   loadWorkspaceMembers,
+  refreshMemberBranches,
   selectMember
 } from "@/lib/stores/workspace/active-project/workspaceMembers.svelte";
 
@@ -63,5 +66,25 @@ describe("activeMemberIn", () => {
     expect(activeMemberIn(OTHER)).toBe(OTHER);
     await pending;
     expect(activeMemberIn(OTHER)).toBe(OTHER);
+  });
+});
+
+describe("refreshMemberBranches", () => {
+  it("keeps the newest branch read when an older one resolves late", async () => {
+    await loadWorkspaceMembers(ROOT);
+    const older = Promise.withResolvers<Record<string, string>>();
+    const newer = Promise.withResolvers<Record<string, string>>();
+    vi.mocked(sendMessage)
+      .mockImplementationOnce(async () => older.promise)
+      .mockImplementationOnce(async () => newer.promise);
+
+    const olderRefresh = refreshMemberBranches();
+    const newerRefresh = refreshMemberBranches();
+    newer.resolve({ [ROOT]: "feature" });
+    await newerRefresh;
+    older.resolve({ [ROOT]: "main" });
+    await olderRefresh;
+
+    expect(branchOfMember(ROOT)).toBe("feature");
   });
 });

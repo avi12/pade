@@ -13,6 +13,7 @@
 import { Command, sendMessage } from "@/lib/ipc/messaging";
 import { frontProject } from "@/lib/stores/workspace/active-project/frontProject.svelte";
 import type { WorkspaceMember } from "@/lib/types/workspace";
+import { latestOnly, latestOnlyByKey } from "@/lib/util/async/latest-only";
 import { settledValue } from "@/lib/util/async/settled";
 import { memberPath } from "@/lib/workspace/members/workspace-members";
 
@@ -27,6 +28,12 @@ let branchByPath = $state<Partial<Record<string, string>>>({});
 /** The member every "where does this start?" decision points at - always a real
  *  member path, defaulting to the workspace root. */
 let active = $state("");
+
+/** The newest census wins: one for a project left (or re-entered) since drops. */
+const settleMembers = latestOnly();
+/** The newest branch read per workspace wins, so an older read that resolves
+ *  late never overwrites a branch switch already shown. */
+const settleBranches = latestOnlyByKey<string>();
 
 /** The workspace's members, root first. Empty until a project is loaded. */
 export function workspaceMembers() {
@@ -80,15 +87,18 @@ export async function loadWorkspaceMembers(projectRoot: string) {
     return;
   }
 
-  const found = await settledValue({
-    promise: sendMessage(Command.MEMBERS_LIST, { root: projectRoot }),
-    fallback: []
+  const answer = await settleMembers({
+    promise: settledValue({
+      promise: sendMessage(Command.MEMBERS_LIST, { root: projectRoot }),
+      fallback: []
+    }),
+    isCurrent: () => root === projectRoot
   });
-  if (root !== projectRoot) {
+  if (!answer.isFresh) {
     return;
   }
 
-  list = found;
+  list = answer.value;
   await refreshMemberBranches();
 }
 
@@ -102,15 +112,17 @@ export async function refreshMemberBranches() {
     return;
   }
 
-  const heads = await settledValue({
-    promise: sendMessage(Command.VCS_BRANCH_OF, { paths }),
-    fallback: {}
+  const answer = await settleBranches({
+    key: asked,
+    promise: settledValue({
+      promise: sendMessage(Command.VCS_BRANCH_OF, { paths }),
+      fallback: {}
+    }),
+    isCurrent: () => root === asked
   });
-  if (root !== asked) {
-    return;
+  if (answer.isFresh) {
+    branchByPath = answer.value;
   }
-
-  branchByPath = heads;
 }
 
 // Follow the window's front project: each one that comes to the front has its
