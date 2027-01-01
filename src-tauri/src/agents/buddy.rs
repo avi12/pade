@@ -38,10 +38,12 @@ const PLUGIN_FILES: [(&str, &str); 3] = [
         include_str!("buddy/plugin/hooks/hooks.json"),
     ),
     (
-        "hooks/register.ts",
-        include_str!("buddy/plugin/hooks/register.ts"),
+        "hooks/register.js",
+        include_str!(concat!(env!("OUT_DIR"), "/buddy-plugin-register.js")),
     ),
 ];
+/// Files earlier versions installed that the plugin no longer has.
+const RETIRED_PLUGIN_FILES: [&str; 1] = ["hooks/register.ts"];
 
 /// One speech file, as the plugin writes it.
 #[derive(Debug, Deserialize)]
@@ -83,6 +85,12 @@ fn speech_file(conversation_id: &str) -> Option<PathBuf> {
 fn install_plugin(directory: &Path) -> std::io::Result<()> {
     for (relative, text) in PLUGIN_FILES {
         crate::util::write_if_stale(&directory.join(relative), text)?;
+    }
+    for relative in RETIRED_PLUGIN_FILES {
+        match std::fs::remove_file(directory.join(relative)) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error),
+            _ => {}
+        }
     }
     Ok(())
 }

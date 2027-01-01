@@ -24,7 +24,7 @@
   },
   "overrides": [
     {
-      "files": ["src-tauri/src/agents/buddy/plugin/hooks/register.ts"],
+      "files": ["src-tauri/src/agents/buddy/plugin/source/register.ts"],
       "rules": {
         "id-length": ["error", { "min": 3, "exceptions": ["_", "i", "j", "x", "y", "id", "to", "on", "ok", "T", "$"] }],
         "naming/convention": [
