@@ -3,10 +3,11 @@
 // theme data attributes, and saved back through `set_prefs`.
 
 import { DEFAULT_CONTEXT_HANDOFF_PERCENTAGE } from "@/lib/agent/context-level";
+import type { MessageSubscription } from "@/lib/ipc/define-tauri-messaging";
 import { Command, EventType, onMessage, sendMessage } from "@/lib/ipc/messaging";
 import { SIDE_PANEL_DEFAULT_WIDTH } from "@/lib/settings/prefs-bounds";
 import { sendSettingsMessage } from "@/lib/settings/settings-requests";
-import { prefs, registerSettingsAdoptionEffect } from "@/lib/settings/settings.svelte";
+import { holdPrefsPatch, prefs, registerSettingsAdoptionEffect } from "@/lib/settings/settings.svelte";
 import { adoptedMonospaceFace, followsSystemScheme, resolveAppearance } from "@/lib/settings/theme-mode";
 import { isCompactionEarly } from "@/lib/stores/agent/claudeCompaction.svelte";
 import { chosenTerminalScheme, loadTerminalSchemes } from "@/lib/stores/ui/terminalSchemes.svelte";
@@ -18,6 +19,7 @@ import {
 import { type Prefs, StartMode } from "@/lib/types/settings";
 import { DiffStyle, Scheme, ThemeMode, ThemePalette } from "@/lib/types/theme";
 import type { TerminalSchemeChoice } from "@/lib/types/theme";
+import { latestOnly } from "@/lib/util/async/latest-only";
 
 export {
   SIDE_PANEL_DEFAULT_WIDTH,
@@ -223,11 +225,24 @@ function apply() {
   installTerminalPalette(appearance.scheme);
 }
 
-/** Record what the OS is showing and re-apply if we're following it. The scheme
- *  is recorded even on a fixed light/dark mode, so switching back to "system"
- *  lands on the OS's current answer rather than a stale one. */
-function installSystemScheme(scheme: Scheme) {
-  systemScheme = scheme;
+/** The one writer of `systemScheme`. Every signal (the media query, the
+ *  visibility reconcile, the native flip event, the startup probe) settles
+ *  through it, newest first: a flip that lands while the startup probe is still
+ *  answering supersedes that older answer instead of being overwritten by it.
+ *  The scheme is recorded even on a fixed light/dark mode, so switching back to
+ *  "system" lands on the OS's current answer rather than a stale one. */
+const settleSystemScheme = latestOnly();
+
+async function adoptSystemScheme(reading: Promise<Scheme>) {
+  const answer = await settleSystemScheme({
+    promise: reading,
+    isCurrent: () => true
+  });
+  if (!answer.isFresh) {
+    return;
+  }
+
+  systemScheme = answer.value;
 
   if (followsSystemScheme(effective.themeMode)) {
     apply();
@@ -235,8 +250,8 @@ function installSystemScheme(scheme: Scheme) {
 }
 
 // Re-apply when the OS theme flips while we're following it.
-darkSchemeQuery.addEventListener("change", event => {
-  installSystemScheme(schemeOf(event.matches));
+darkSchemeQuery.addEventListener("change", async event => {
+  await adoptSystemScheme(Promise.resolve(schemeOf(event.matches)));
 });
 
 // A PADE window parked on another virtual desktop (or minimized) is hidden, and
@@ -246,15 +261,15 @@ darkSchemeQuery.addEventListener("change", event => {
 // to visible by re-reading the media query live, so a missed flip re-themes xterm
 // and relays the ?997 report through the terminal's own effects. Keyed on
 // visibility, not focus, so it fires the instant the desktop is switched back.
-document.addEventListener("visibilitychange", () => {
+document.addEventListener("visibilitychange", async () => {
   if (document.visibilityState === "visible") {
-    installSystemScheme(schemeOf(darkSchemeQuery.matches));
+    await adoptSystemScheme(Promise.resolve(schemeOf(darkSchemeQuery.matches)));
   }
 });
 
 registerSettingsAdoptionEffect(apply);
 
-let isSystemThemeWatched = false;
+let stopSystemTheme: MessageSubscription | undefined;
 
 /** Follow the native OS theme flip. WebView2 does not reliably deliver the
  *  `prefers-color-scheme` `change` to a window that stays focused/visible, so the
@@ -264,14 +279,25 @@ let isSystemThemeWatched = false;
  *  regardless; follow the scheme IT reports (authoritative - the media query's own
  *  value can still be stale) so a focused window re-themes at once. Armed once. */
 async function watchSystemTheme() {
-  if (isSystemThemeWatched) {
+  if (stopSystemTheme) {
     return;
   }
 
-  isSystemThemeWatched = true;
-  await onMessage(EventType.THEME_CHANGED, ({ data }) => {
-    installSystemScheme(schemeOf(data === Scheme.enum.dark));
-  }).ready();
+  const subscription = onMessage(EventType.THEME_CHANGED, async ({ data }) => {
+    await adoptSystemScheme(Promise.resolve(schemeOf(data === Scheme.enum.dark)));
+  });
+  stopSystemTheme = subscription;
+  try {
+    await subscription.ready();
+  } catch (error) {
+    subscription();
+    const isStillOwn = stopSystemTheme === subscription;
+    if (isStillOwn) {
+      stopSystemTheme = undefined;
+    }
+
+    throw error;
+  }
 }
 
 /** Seed the OS scheme from the native window before anything reads it. The media
@@ -281,7 +307,7 @@ async function watchSystemTheme() {
  *  Best-effort: a failed probe keeps the media query's answer. */
 async function adoptNativeSystemScheme() {
   try {
-    installSystemScheme(await sendMessage(Command.WINDOW_THEME));
+    await adoptSystemScheme(sendMessage(Command.WINDOW_THEME));
   } catch (error) {
     // The media-query seed above stands, and a later flip still corrects it.
     console.debug("pade: native window theme unavailable", error);
@@ -335,9 +361,15 @@ export async function chooseThemePalette(palette: ThemePalette) {
   await updatePrefs(patch);
 }
 
-/** Merge a change, apply it immediately, then persist. */
+/** Merge a change, apply it immediately, then persist. The change is held over
+ *  every settings reply until its own one lands, so an older reply queued
+ *  before it cannot flick the UI back. */
 export async function updatePrefs(patch: Partial<Prefs>) {
-  Object.assign(prefs, patch);
+  const release = holdPrefsPatch(patch);
   apply();
-  await sendSettingsMessage(Command.SET_PREFS, { patch });
+  try {
+    await sendSettingsMessage(Command.SET_PREFS, { patch });
+  } finally {
+    release();
+  }
 }
