@@ -11,19 +11,51 @@
 //! escalated here to destroy the window and rebuild it with the same label and
 //! URL, which is what lets session re-adoption kick in.
 
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::collections::BTreeMap;
+use std::sync::{Mutex, PoisonError};
 
 use tauri::WebviewWindow;
 
-/// Windows whose crashed webview is currently being rebuilt. Read by the app's
+/// Windows whose crashed webview is currently being rebuilt, by label, with how
+/// many rebuilds of that label are in flight. Read by the app's
 /// `ExitRequested` handler: destroying the last window mid-recovery would
-/// otherwise exit the whole app before the replacement exists.
-static PENDING_RECREATES: AtomicUsize = AtomicUsize::new(0);
+/// otherwise exit the whole app before the replacement exists. Keyed by label
+/// so a different window closing for good meanwhile still ends its sessions.
+static PENDING_RECREATES: Mutex<BTreeMap<String, usize>> = Mutex::new(BTreeMap::new());
+
+fn pending_recreates() -> std::sync::MutexGuard<'static, BTreeMap<String, usize>> {
+    PENDING_RECREATES
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+}
 
 /// Whether any window is currently between destroy and rebuild, so an
 /// `ExitRequested` fired by that destroy must be vetoed.
 pub(crate) fn is_recreate_pending() -> bool {
-    PENDING_RECREATES.load(Ordering::Relaxed) > 0
+    !pending_recreates().is_empty()
+}
+
+/// Whether window `label` is between destroy and rebuild, so its destroy must
+/// keep the sessions its replacement re-attaches.
+pub(crate) fn is_recreating(label: &str) -> bool {
+    pending_recreates().contains_key(label)
+}
+
+#[cfg(windows)]
+fn begin_recreate(label: &str) {
+    *pending_recreates().entry(label.to_owned()).or_default() += 1;
+}
+
+#[cfg(windows)]
+fn end_recreate(label: &str) {
+    let mut pending = pending_recreates();
+    let Some(count) = pending.get_mut(label) else {
+        return;
+    };
+    *count = count.saturating_sub(1);
+    if *count == 0 {
+        pending.remove(label);
+    }
 }
 
 /// The address each armed window reopens at, keyed by window label: one entry
@@ -31,7 +63,7 @@ pub(crate) fn is_recreate_pending() -> bool {
 /// exactly while it has one, so arming again only moves the address, and the
 /// crash that takes the entry is the only one that rebuilds the window.
 #[cfg(windows)]
-struct ArmedAddresses(std::collections::BTreeMap<String, tauri::Url>);
+struct ArmedAddresses(BTreeMap<String, tauri::Url>);
 
 #[cfg(windows)]
 impl ArmedAddresses {
@@ -49,8 +81,7 @@ impl ArmedAddresses {
 }
 
 #[cfg(windows)]
-static ARMED_ADDRESSES: std::sync::Mutex<ArmedAddresses> =
-    std::sync::Mutex::new(ArmedAddresses(std::collections::BTreeMap::new()));
+static ARMED_ADDRESSES: Mutex<ArmedAddresses> = Mutex::new(ArmedAddresses(BTreeMap::new()));
 
 #[cfg(windows)]
 fn take_armed_address(label: &str) -> Option<tauri::Url> {
@@ -199,18 +230,18 @@ fn recreate(app: &tauri::AppHandle, label: &str) {
         position: crashed.outer_position().ok(),
         is_maximized: crashed.is_maximized().unwrap_or(false),
     };
-    PENDING_RECREATES.fetch_add(1, Ordering::Relaxed);
+    begin_recreate(label);
     // destroy(), not close(): close asks the frontend to confirm via its
     // close-requested handler - an answer a dead webview can never give.
     if crashed.destroy().is_err() {
-        PENDING_RECREATES.fetch_sub(1, Ordering::Relaxed);
+        end_recreate(label);
         return;
     }
     let app = app.clone();
     let label = label.to_string();
     std::thread::spawn(move || {
         rebuild(&app, &label, &url, &placement);
-        PENDING_RECREATES.fetch_sub(1, Ordering::Relaxed);
+        end_recreate(&label);
     });
 }
 

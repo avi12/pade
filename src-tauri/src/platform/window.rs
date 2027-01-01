@@ -176,7 +176,7 @@ pub(crate) fn on_destroyed(window: &Window) {
         mark_left_in_background(previous);
     }
     crate::platform::recovery::disarm(window.label());
-    if !crate::platform::recovery::is_recreate_pending() {
+    if !crate::platform::recovery::is_recreating(window.label()) {
         crate::terminal::pty::kill_owned(window.app_handle(), window.label());
         crate::terminal::runner::kill_owned(window.app_handle(), window.label());
         handoff::forget(window.app_handle(), window.label());
