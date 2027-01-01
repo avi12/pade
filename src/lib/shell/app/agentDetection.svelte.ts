@@ -1,5 +1,3 @@
-import { onDestroy, onMount } from "svelte";
-
 import { Command, EventType, onMessage, sendMessage } from "@/lib/ipc/messaging";
 import { realAgents as toRealAgents } from "@/lib/types/agent";
 import type { Agent } from "@/lib/types/agent";
@@ -20,18 +18,44 @@ export function createAgentDetection() {
   // Detection order is the registry's priority order, so the first real agent
   // is the best installed one; the shell fallback carries otherwise.
   const bestAgent = $derived(realAgents[0] ?? agents[0]);
-  let unlistenDetected: (() => void) | undefined;
+  // The one writer of `agents`: every source (the boot detection, a redetect,
+  // the backend broadcast) goes through `adopt`, and an answer asked for
+  // before some newer write landed is dropped rather than applied over it.
+  let writeCount = 0;
+  function adopt(next: Agent[]) {
+    writeCount += 1;
+    agents = next;
+  }
 
+  async function adoptUnlessSuperseded(request: Promise<Agent[]>) {
+    const writesAtRequest = writeCount;
+    const next = await request;
+    const isSuperseded = writeCount !== writesAtRequest;
+    if (isSuperseded) {
+      return;
+    }
+
+    adopt(next);
+  }
+
+  async function bootBudgetElapsed() {
+    await new Promise<void>(resolve => {
+      setTimeout(resolve, BOOT_DETECT_TIMEOUT_MS);
+    });
+  }
+
+  // Detection is best-effort: a rejection or a stall both leave the list as
+  // it is rather than blocking the routing that follows. A detection that
+  // outlasts the budget still lands once it answers, unless something newer
+  // was written first.
   async function detectWithinBootBudget() {
-    // Detection is best-effort: a rejection or a stall both yield an empty
-    // list rather than blocking the routing that follows.
-    agents = await Promise.race([
+    const detection = adoptUnlessSuperseded(
       settledValue({
         promise: sendMessage(Command.AGENTS_DETECT),
         fallback: []
-      }),
-      new Promise<Agent[]>(resolve => setTimeout(() => resolve([]), BOOT_DETECT_TIMEOUT_MS))
-    ]);
+      })
+    );
+    await Promise.race([detection, bootBudgetElapsed()]);
   }
 
   // Ask the backend to probe again, so the picker reflects an agent the user
@@ -43,18 +67,19 @@ export function createAgentDetection() {
   // window through the broadcast. Best-effort and never rejecting, so a
   // transient failure keeps the agents already on screen.
   async function redetectAgents() {
-    agents = await settledValue({
-      promise: sendMessage(Command.AGENTS_REDETECT),
-      fallback: agents
-    });
+    await adoptUnlessSuperseded(
+      settledValue({
+        promise: sendMessage(Command.AGENTS_REDETECT),
+        fallback: agents
+      })
+    );
   }
 
-  onMount(async () => {
-    unlistenDetected = await onMessage(EventType.AGENTS_DETECTED, ({ data }) => {
-      agents = data;
-    }).ready();
-  });
-  onDestroy(() => unlistenDetected?.());
+  $effect(() =>
+    onMessage(EventType.AGENTS_DETECTED, ({ data }) => {
+      adopt(data);
+    })
+  );
 
   return {
     get agents() {
