@@ -1,20 +1,18 @@
 <script lang="ts">
-  import { AgentId } from "@/lib/agent/agent-id";
   import {
     accountNoReadings,
-    readingTime,
     refreshAccountReadings,
     shownAccountReadings,
     trackAccountReadings
   } from "@/lib/stores/usage/accountReadings.svelte";
-  import { limitResetOffers, refreshLimitResetOffers } from "@/lib/stores/usage/limitReset.svelte";
+  import { limitResetOffers } from "@/lib/stores/usage/limitReset.svelte";
   import type { AgentSession } from "@/lib/types/agent";
   import { buildGroups } from "@/lib/usage/groups/usage-groups";
   import { justResetLimits, limitPercentages } from "@/lib/usage/groups/usage-spotlight";
   import LimitResetConfirm from "@/lib/usage/limit-reset/LimitResetConfirm.svelte";
   import UsagePanel from "@/lib/usage/meter/UsagePanel.svelte";
   import UsageTrigger from "@/lib/usage/meter/UsageTrigger.svelte";
-  import { untrack } from "svelte";
+  import { minuteTime } from "@/lib/usage/clock";
 
   // The running agent sessions - one usage group per distinct coding agent among
   // them is derived below (the shell's windowSessions owns the list; the shell fallback and
@@ -39,33 +37,22 @@
       accounts,
       noReadings: accountNoReadings(),
       sessions,
-      now: readingTime()
+      now: minuteTime()
     })
   );
-
-  // Each new Claude usage reading re-checks the free reset, so the offer follows
-  // the meter's own refresh instead of keeping a timer of its own.
-  const claudeAccount = $derived(accounts.get(AgentId.CLAUDE));
-  $effect(() => {
-    if (claudeAccount === undefined) {
-      return;
-    }
-
-    untrack(refreshLimitResetOffers);
-  });
 
   // Limits that just started over - on schedule or by a spent free reset - so
   // their numbers can flash. Compared reading to reading; the set is replaced on
   // every new reading, which also clears it for the next reset of the same limit.
-  let justReset = $state<ReadonlySet<string>>(new Set());
   let previousPercentages = new Map<string, number>();
-  $effect(() => {
+  const justReset = $derived.by(() => {
     const current = limitPercentages(groups);
-    justReset = justResetLimits({
+    const started = justResetLimits({
       previous: previousPercentages,
       current
     });
     previousPercentages = current;
+    return started;
   });
 </script>
 

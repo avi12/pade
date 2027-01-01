@@ -9,6 +9,7 @@ import { Command, sendMessage } from "@/lib/ipc/messaging";
 import { showToast } from "@/lib/stores/ui/toast.svelte";
 import type { LimitReset } from "@/lib/types/usage";
 import { limitResetKind } from "@/lib/usage/limit-reset/limit-reset-kind";
+import { latestOnly } from "@/lib/util/async/latest-only";
 import { settledValue } from "@/lib/util/async/settled";
 import { errorMessage } from "@/lib/util/errors/errors";
 
@@ -17,6 +18,10 @@ let isConfirming = $state(false);
 let isClaiming = $state(false);
 let failure = $state<string | null>(null);
 let chosenGrantId = $state<string | null>(null);
+// Only the newest read of the offers lands, and none asked before a reset was
+// spent: that one would put the spent reset back on the list.
+const settleOffers = latestOnly();
+let spentCount = 0;
 
 /** The resets Claude's account can spend now, one per kind (the server's
  *  next kind first) - empty when it holds none. */
@@ -37,10 +42,19 @@ export function limitResetConfirmation() {
 
 /** Re-read the offers - on each of the meter's usage readings, and after a claim. */
 export async function refreshLimitResetOffers() {
-  offers = await settledValue({
-    promise: sendMessage(Command.LIMIT_RESET_OFFERS),
-    fallback: []
+  const spentCountAtAsk = spentCount;
+  const answer = await settleOffers({
+    promise: settledValue({
+      promise: sendMessage(Command.LIMIT_RESET_OFFERS),
+      fallback: []
+    }),
+    isCurrent: () => spentCount === spentCountAtAsk
   });
+  if (!answer.isFresh) {
+    return;
+  }
+
+  offers = answer.value;
   announceNewOffers();
 }
 
@@ -92,6 +106,7 @@ export async function confirmLimitReset(onreset: () => Promise<void>) {
       return;
     }
 
+    spentCount += 1;
     isConfirming = false;
     await onreset();
     await refreshLimitResetOffers();

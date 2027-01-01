@@ -176,3 +176,24 @@ describe("several kinds of reset", () => {
     expect(mocks.claimLimitReset).not.toHaveBeenCalled();
   });
 });
+
+describe("a read of the offers racing a claim", () => {
+  it("drops a read asked before the reset was spent, even when it lands after", async () => {
+    const earlyAnswer = Promise.withResolvers<LimitReset[]>();
+    mocks.limitResetOffers.mockImplementationOnce(async () => earlyAnswer.promise);
+    const earlyRead = refreshLimitResetOffers();
+    mocks.limitResetOffers.mockResolvedValue([]);
+    mocks.claimLimitReset.mockResolvedValue({
+      reset: true,
+      result: "reset"
+    });
+    askToResetLimits(launchReset.grantId);
+    await confirmLimitReset(async () => undefined);
+    expect(limitResetOffers()).toEqual([]);
+
+    earlyAnswer.resolve([launchReset]);
+    await earlyRead;
+
+    expect(limitResetOffers()).toEqual([]);
+  });
+});
