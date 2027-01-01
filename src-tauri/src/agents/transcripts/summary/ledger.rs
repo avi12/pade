@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
-use std::sync::{Mutex, TryLockError};
+use std::sync::{Mutex, PoisonError, TryLockError};
 
 use crate::agents::naming::microsoft_copilot::NoReply;
 
@@ -40,23 +40,38 @@ fn reply_of(text: Option<String>) -> SummaryReply {
     text.map_or(SummaryReply::Nothing, SummaryReply::Written)
 }
 
-/// Every session's last paid-for summary. Holding its lock is what makes
-/// summaries take turns.
+/// Every session's last paid-for summary, and the turn a summary being paid
+/// for holds. Two locks, so a summary already paid for is answered at once even
+/// while another session's is being written.
 #[derive(Default)]
-pub(super) struct SummaryLedger(Mutex<HashMap<String, Asked>>);
+pub(super) struct SummaryLedger {
+    answers: Mutex<HashMap<String, Asked>>,
+    /// Held across one paid ask: summaries take turns, and one that finds the
+    /// turn taken is deferred rather than queued.
+    turn: Mutex<()>,
+}
 
 impl SummaryLedger {
+    fn answered(&self, session: &str, hash: u64) -> Option<SummaryReply> {
+        let answers = self.answers.lock().unwrap_or_else(PoisonError::into_inner);
+        let last = answers.get(session).filter(|last| last.prompt == hash)?;
+        Some(reply_of(last.text.clone()))
+    }
+
     pub(super) fn ask(&self, session: &str, prompt: &str, sources: &Sources<'_>) -> SummaryReply {
-        let mut ledger = match self.0.try_lock() {
-            Ok(ledger) => ledger,
-            Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
-            Err(TryLockError::WouldBlock) => return SummaryReply::Deferred,
-        };
         let mut hasher = DefaultHasher::new();
         prompt.hash(&mut hasher);
         let hash = hasher.finish();
-        if let Some(last) = ledger.get(session).filter(|last| last.prompt == hash) {
-            return reply_of(last.text.clone());
+        if let Some(reply) = self.answered(session, hash) {
+            return reply;
+        }
+        let _turn = match self.turn.try_lock() {
+            Ok(turn) => turn,
+            Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
+            Err(TryLockError::WouldBlock) => return SummaryReply::Deferred,
+        };
+        if let Some(reply) = self.answered(session, hash) {
+            return reply;
         }
         if !(sources.is_watched)() {
             return SummaryReply::Deferred;
@@ -73,13 +88,16 @@ impl SummaryLedger {
             }
         }
 
-        ledger.insert(
-            session.to_string(),
-            Asked {
-                prompt: hash,
-                text: text.clone(),
-            },
-        );
+        self.answers
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(
+                session.to_string(),
+                Asked {
+                    prompt: hash,
+                    text: text.clone(),
+                },
+            );
         reply_of(text)
     }
 }
@@ -201,6 +219,7 @@ mod tests {
     fn a_second_summary_waits_for_the_one_being_written() {
         let ledger = SummaryLedger::default();
         let second = Fake::answering(Ok(SUMMARY));
+        assert_eq!(second.ask(&ledger, "paid"), written());
         let first = ledger.ask(
             "other",
             "one",
@@ -208,6 +227,7 @@ mod tests {
                 is_watched: &|| true,
                 copilot: &|_| {
                     assert_eq!(second.ask(&ledger, "two"), SummaryReply::Deferred);
+                    assert_eq!(second.ask(&ledger, "paid"), written());
                     Ok(SUMMARY.to_string())
                 },
                 agent: &|_| None,
@@ -215,6 +235,6 @@ mod tests {
             },
         );
         assert_eq!(first, written());
-        assert_eq!(second.chats.get(), 0);
+        assert_eq!(second.chats.get(), 1);
     }
 }
