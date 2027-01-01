@@ -3,6 +3,7 @@
   import { AddRootStatus } from "@/lib/types/workspace";
   import type { AddRootOutcome } from "@/lib/types/workspace";
   import { hint } from "@/lib/ui/tooltip/hint.svelte";
+  import { probeWhenQuiet } from "@/lib/util/async/debounce";
   import { nameError, parseInput, ProjectName } from "@/lib/validate";
   import TempBadge from "@/lib/workspace/display/TempBadge.svelte";
   import { isFolderIn, isNameTakenIn, prefillableName, probeSaveTargets } from "@/lib/workspace/save/save-workspace-form";
@@ -68,24 +69,28 @@
   // picker's new-project field uses (CreateProjectPanel) - so a colliding name
   // disables that root's Save with a plain reason instead of a cryptic failure.
   let saveProbes = $state<SaveProbe[]>([]);
+  // Only an answer for the name and roots still on show may land: a newer
+  // name or a changed root list tears the older probe down.
   $effect(() => {
     const name = savableName;
-    if (name === null || roots.length === 0) {
+    const targetRoots = roots;
+    const hasNothingToProbe = name === null || targetRoots.length === 0;
+    if (hasNothingToProbe) {
       saveProbes = [];
       return;
     }
 
-    async function probeRoots(targetName: string) {
-      const probed = await probeSaveTargets({
-        name: targetName,
-        roots
-      });
-      // Only believe an answer that describes the name still in the field.
-      if (targetName === savableName) {
+    return probeWhenQuiet({
+      probe: () => probeSaveTargets({
+        name,
+        roots: targetRoots
+      }),
+      fallback: [],
+      delayMilliseconds: 0,
+      onSettled(probed) {
         saveProbes = probed;
       }
-    }
-    probeRoots(name);
+    });
   });
 
   function isTakenIn(root: string) {
