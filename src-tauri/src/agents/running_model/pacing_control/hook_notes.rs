@@ -34,7 +34,8 @@ impl HookNote {
         let Some(path) = self.file(conversation_id) else {
             return;
         };
-        if let Err(error) = std::fs::write(path, now_milliseconds().to_string()) {
+        let stamp = now_milliseconds().to_string();
+        if let Err(error) = crate::util::write_atomically(&path, stamp.as_bytes()) {
             eprintln!(
                 "pade: could not leave the hook's {} note: {error}",
                 self.extension()
