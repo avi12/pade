@@ -4,8 +4,8 @@
 // the backend stream, and exposes start/stop/pipe. Piping a runner's output into
 // an agent is done here via pty_write (the backend has no such command by design).
 
-import type { MessageSubscription } from "@/lib/ipc/define-tauri-messaging";
 import { Command, EventType, onMessage, sendMessage } from "@/lib/ipc/messaging";
+import { standingSubscription } from "@/lib/ipc/standing-subscription";
 import { showToast } from "@/lib/stores/ui/toast.svelte";
 import { pastedText } from "@/lib/terminal/input/terminal-input";
 import { writeToSession } from "@/lib/terminal/pty/session-input";
@@ -74,7 +74,6 @@ const ATTACHED_ID_PREFIX = "attached";
 const SUCCESS_EXIT_CODE = 0;
 
 let rows = $state<RunnerRow[]>([]);
-let stopRunnerListeners: (() => void) | undefined;
 
 /** The live runners (reactive). */
 export function runnerRows() {
@@ -140,54 +139,37 @@ function appendLines({
   }
 }
 
-/** Subscribe to the backend runner stream exactly once (call from App onMount).
- *  A refused listen stops both listeners and rejects, so the next call retries. */
+const ensureRunnerData = standingSubscription(() =>
+  onMessage(EventType.RUNNER_DATA, ({ data: { id, lines, stream } }) => {
+    const row = rowByBackendId(id);
+    if (!row) {
+      return;
+    }
+
+    appendLines({
+      row,
+      texts: lines,
+      stream
+    });
+  })
+);
+
+const ensureRunnerExit = standingSubscription(() =>
+  onMessage(EventType.RUNNER_EXIT, ({ data: { id, code } }) => {
+    const row = rowByBackendId(id);
+    if (!row) {
+      return;
+    }
+
+    row.isDone = true;
+    row.isFailed = code !== null && code !== SUCCESS_EXIT_CODE;
+  })
+);
+
+/** Subscribe to the backend runner stream once (call from App onMount). A
+ *  refused listen rejects, and the next call opens it again. */
 export async function ensureRunnerListeners() {
-  if (stopRunnerListeners) {
-    return;
-  }
-
-  const subscriptions: MessageSubscription[] = [
-    onMessage(EventType.RUNNER_DATA, ({ data: { id, lines, stream } }) => {
-      const row = rowByBackendId(id);
-      if (!row) {
-        return;
-      }
-
-      appendLines({
-        row,
-        texts: lines,
-        stream
-      });
-    }),
-    onMessage(EventType.RUNNER_EXIT, ({ data: { id, code } }) => {
-      const row = rowByBackendId(id);
-      if (!row) {
-        return;
-      }
-
-      row.isDone = true;
-      row.isFailed = code !== null && code !== SUCCESS_EXIT_CODE;
-    })
-  ];
-  function stopAll() {
-    for (const stop of subscriptions) {
-      stop();
-    }
-  }
-
-  stopRunnerListeners = stopAll;
-  try {
-    await Promise.all(subscriptions.map(async subscription => await subscription.ready()));
-  } catch (error) {
-    stopAll();
-    const isStillOwn = stopRunnerListeners === stopAll;
-    if (isStillOwn) {
-      stopRunnerListeners = undefined;
-    }
-
-    throw error;
-  }
+  await Promise.all([ensureRunnerData(), ensureRunnerExit()]);
 }
 
 /** Launch a task as a tracked runner streaming into the dock. */

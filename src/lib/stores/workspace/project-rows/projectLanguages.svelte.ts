@@ -8,8 +8,8 @@
 import { untrack } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 
-import type { MessageSubscription } from "@/lib/ipc/define-tauri-messaging";
 import { Command, EventType, onMessage, sendMessage } from "@/lib/ipc/messaging";
+import { standingSubscription } from "@/lib/ipc/standing-subscription";
 import { invalidateEditors } from "@/lib/stores/workspace/active-project/editors.svelte";
 import { frontProject } from "@/lib/stores/workspace/active-project/frontProject.svelte";
 import { isFollowedProject, watchedProjectPaths } from "@/lib/stores/workspace/project-rows/followed-projects";
@@ -29,7 +29,6 @@ const RECOUNT_SETTLE_MS = 1_500;
 
 let watchTimer: ReturnType<typeof setTimeout> | undefined;
 const recountTimers = new SvelteMap<string, ReturnType<typeof setTimeout>>();
-let stopChanges: MessageSubscription | undefined;
 /** One recount per project at a time, so each one's before/after compares
  *  against the count the previous one published. */
 const enqueueRecount = createKeyedSerialQueue<string>();
@@ -86,27 +85,8 @@ async function recount(path: string) {
   }
 }
 
-/** Forget a listener the backend refused, so the next caller subscribes again. */
-async function releaseIfRefused(subscription: MessageSubscription) {
-  try {
-    await subscription.ready();
-  } catch (error) {
-    subscription();
-    const isStillOwn = stopChanges === subscription;
-    if (isStillOwn) {
-      stopChanges = undefined;
-    }
-
-    console.warn("pade: could not listen for language changes, the next row retries", error);
-  }
-}
-
-function ensureListening() {
-  if (stopChanges) {
-    return;
-  }
-
-  const subscription = onMessage(EventType.LANGUAGES_CHANGED, ({ data: path }) => {
+const ensureChanges = standingSubscription(() =>
+  onMessage(EventType.LANGUAGES_CHANGED, ({ data: path }) => {
     clearTimeout(recountTimers.get(path));
     recountTimers.set(
       path,
@@ -118,9 +98,20 @@ function ensureListening() {
         });
       }, RECOUNT_SETTLE_MS)
     );
-  });
-  stopChanges = subscription;
-  queueMicrotask(async () => await releaseIfRefused(subscription));
+  })
+);
+
+/** Listen for language changes; a refused listen is retried by the next row. */
+async function listenForChanges() {
+  try {
+    await ensureChanges();
+  } catch (error) {
+    console.warn("pade: could not listen for language changes, the next row retries", error);
+  }
+}
+
+function ensureListening() {
+  queueMicrotask(listenForChanges);
 }
 
 const projectLanguages = createVisiblePathBatch<LanguageShare[]>({

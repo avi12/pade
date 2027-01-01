@@ -3,8 +3,8 @@
 // theme data attributes, and saved back through `set_prefs`.
 
 import { DEFAULT_CONTEXT_HANDOFF_PERCENTAGE } from "@/lib/agent/context-level";
-import type { MessageSubscription } from "@/lib/ipc/define-tauri-messaging";
 import { Command, EventType, onMessage, sendMessage } from "@/lib/ipc/messaging";
+import { standingSubscription } from "@/lib/ipc/standing-subscription";
 import { SIDE_PANEL_DEFAULT_WIDTH } from "@/lib/settings/prefs-bounds";
 import { sendSettingsMessage } from "@/lib/settings/settings-requests";
 import { holdPrefsPatch, prefs, registerSettingsAdoptionEffect } from "@/lib/settings/settings.svelte";
@@ -269,36 +269,19 @@ document.addEventListener("visibilitychange", async () => {
 
 registerSettingsAdoptionEffect(apply);
 
-let stopSystemTheme: MessageSubscription | undefined;
-
 /** Follow the native OS theme flip. WebView2 does not reliably deliver the
  *  `prefers-color-scheme` `change` to a window that stays focused/visible, so the
  *  media-query listener (and the visibility reconcile, which only covers a window
  *  returning to view) can both miss it - the terminal then keeps the old scheme
  *  with the window focused the whole time. Tauri's native `ThemeChanged` fires
  *  regardless; follow the scheme IT reports (authoritative - the media query's own
- *  value can still be stale) so a focused window re-themes at once. Armed once. */
-async function watchSystemTheme() {
-  if (stopSystemTheme) {
-    return;
-  }
-
-  const subscription = onMessage(EventType.THEME_CHANGED, async ({ data }) => {
+ *  value can still be stale) so a focused window re-themes at once. Opened once,
+ *  and again after a refused listen. */
+const watchSystemTheme = standingSubscription(() =>
+  onMessage(EventType.THEME_CHANGED, async ({ data }) => {
     await adoptSystemScheme(Promise.resolve(schemeOf(data === Scheme.enum.dark)));
-  });
-  stopSystemTheme = subscription;
-  try {
-    await subscription.ready();
-  } catch (error) {
-    subscription();
-    const isStillOwn = stopSystemTheme === subscription;
-    if (isStillOwn) {
-      stopSystemTheme = undefined;
-    }
-
-    throw error;
-  }
-}
+  })
+);
 
 /** Seed the OS scheme from the native window before anything reads it. The media
  *  query alone is not enough at startup: WebView2 can answer "light" in a window

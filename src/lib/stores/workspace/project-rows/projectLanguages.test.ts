@@ -179,6 +179,7 @@ describe("followProjects", () => {
       paths: [APP],
       async onchange() {}
     });
+    await vi.advanceTimersByTimeAsync(0);
 
     expect(stop).toHaveBeenCalledTimes(1);
     expect(mocks.onMessage.mock.calls.filter(([type]) => type === EventType.LANGUAGES_CHANGED)).toHaveLength(2);

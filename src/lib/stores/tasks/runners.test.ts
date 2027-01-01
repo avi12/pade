@@ -12,7 +12,7 @@ vi.mock("@/lib/ipc/messaging", async importOriginal => ({
 }));
 
 describe("ensureRunnerListeners", () => {
-  it("stops every listener when one is refused, and subscribes again on the next call", async () => {
+  it("drops a refused listener and opens only that one again on the next call", async () => {
     const stopData = vi.fn();
     const stopExit = vi.fn();
     vi.mocked(onMessage)
@@ -26,11 +26,11 @@ describe("ensureRunnerListeners", () => {
       );
 
     await expect(ensureRunnerListeners()).rejects.toThrow("refused");
-    expect(stopData).toHaveBeenCalledTimes(1);
+    expect(stopData).not.toHaveBeenCalled();
     expect(stopExit).toHaveBeenCalledTimes(1);
 
     await ensureRunnerListeners();
     await ensureRunnerListeners();
-    expect(onMessage).toHaveBeenCalledTimes(4);
+    expect(onMessage).toHaveBeenCalledTimes(3);
   });
 });
