@@ -21,23 +21,35 @@ const HELD_TEXT = "first";
 const COMPOSER_POLL_MS = 10;
 
 vi.mock("@/lib/stores/session/composerDrafts.svelte", () => ({
+  isComposing: () => false,
   async whenComposerFree({ wait }: { wait: (milliseconds: number) => Promise<unknown> }) {
     if (log.isComposerBusy) {
       await wait(COMPOSER_POLL_MS);
     }
   }
 }));
-vi.mock("@/lib/agent/submit-prompt", () => ({
-  async submitPastedPrompt({ id, text }: { id: string; text: string }) {
-    log.steps.push(`start ${id} ${text}`);
+vi.mock("@/lib/stores/session/sessions.svelte", () => ({
+  sessionStatus: () => "working"
+}));
+vi.mock("@/lib/util/async/delay", () => ({
+  async afterDelay() {}
+}));
+vi.mock("@/lib/terminal/input/terminal-input", () => ({
+  pastedText: (text: string) => text,
+  PROMPT_SUBMIT: "enter"
+}));
+vi.mock("@/lib/ipc/messaging", () => ({
+  Command: {
+    PTY_WRITE: "pty_write"
+  },
+  async sendMessage(_command: string, { id, data }: { id: string; data: string }) {
+    log.steps.push(`write ${id} ${data}`);
 
-    if (text === HELD_TEXT) {
+    if (data === HELD_TEXT) {
       await new Promise<void>(resolve => {
         log.release = resolve;
       });
     }
-
-    log.steps.push(`end ${id} ${text}`);
   }
 }));
 
@@ -90,7 +102,7 @@ describe("deliverIdeBridgeSubmit", () => {
       text: "change this"
     });
     expect(delivery).toBe(IdeBridgeDelivery.enum.delivered);
-    expect(log.steps).toEqual(["start session-2 change this", "end session-2 change this"]);
+    expect(log.steps).toEqual(["write session-2 change this", "write session-2 enter"]);
   });
 
   it("answers a session nobody has any more as gone", async () => {
@@ -119,14 +131,14 @@ describe("deliverIdeBridgeSubmit", () => {
       text: "second"
     });
     await vi.waitFor(() => expect(log.release).toBeDefined());
-    expect(log.steps).toEqual([`start session-2 ${HELD_TEXT}`]);
+    expect(log.steps).toEqual([`write session-2 ${HELD_TEXT}`]);
     log.release?.();
     await Promise.all([first, second]);
     expect(log.steps).toEqual([
-      `start session-2 ${HELD_TEXT}`,
-      `end session-2 ${HELD_TEXT}`,
-      "start session-2 second",
-      "end session-2 second"
+      `write session-2 ${HELD_TEXT}`,
+      "write session-2 enter",
+      "write session-2 second",
+      "write session-2 enter"
     ]);
   });
 
