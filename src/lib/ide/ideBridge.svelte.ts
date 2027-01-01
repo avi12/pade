@@ -5,7 +5,7 @@
 // published session follows the one in front, and the folder is withdrawn once
 // it has none.
 
-import { onDestroy, onMount, untrack } from "svelte";
+import { untrack } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 
 import { deliverIdeBridgeSubmit } from "@/lib/ide/ide-bridge-delivery";
@@ -15,12 +15,14 @@ import type { WindowSessions } from "@/lib/shell/sessions/windowSessions.svelte"
 import { isCodingAgentSession } from "@/lib/types/agent";
 import type { AgentSession } from "@/lib/types/agent";
 import type { IdeBridgeDelivery } from "@/lib/types/editor";
+import { createSerialQueue } from "@/lib/util/async/serial-queue";
 import { normalizePath } from "@/lib/util/paths";
 
 /** The folders opened in an editor, in this launch or an earlier one, by their
  *  normalized path, as the editor was given them. */
 const openedFolders = new SvelteMap(loadOpenedFolders().map(folder => [normalizePath(folder), folder]));
-/** The session each opened folder is published with, by normalized path. */
+/** The session each opened folder is published with, by normalized path - as
+ *  the backend holds it: written only once a publish or withdrawal succeeded. */
 const publishedSessions = new SvelteMap<string, string>();
 /** What the bridge reads of the window's sessions. */
 type FollowedSessions = Pick<WindowSessions, "sessions" | "activeSession">;
@@ -55,8 +57,6 @@ interface FolderChoice {
 }
 
 async function publish({ folder, session }: { folder: string; session: AgentSession }) {
-  const key = normalizePath(folder);
-  publishedSessions.set(key, session.id);
   try {
     await sendMessage(Command.IDE_BRIDGE_PUBLISH, {
       project: folder,
@@ -67,13 +67,15 @@ async function publish({ folder, session }: { folder: string; session: AgentSess
       }
     });
   } catch (error) {
+    // The backend still holds the earlier session, so the entry keeps it too.
     console.warn("pade: could not offer the session to the editor", error);
-    publishedSessions.delete(key);
+    return;
   }
+
+  publishedSessions.set(normalizePath(folder), session.id);
 }
 
 async function withdraw({ folder, sessionId }: { folder: string; sessionId: string }) {
-  publishedSessions.delete(normalizePath(folder));
   try {
     await sendMessage(Command.IDE_BRIDGE_WITHDRAW, {
       project: folder,
@@ -81,7 +83,10 @@ async function withdraw({ folder, sessionId }: { folder: string; sessionId: stri
     });
   } catch (error) {
     console.warn("pade: could not withdraw the session from the editor", error);
+    return;
   }
+
+  publishedSessions.delete(normalizePath(folder));
 }
 
 /** Publish `session` for `folder`, or withdraw the folder when it has none -
@@ -108,21 +113,14 @@ async function syncFolder({ folder, session }: FolderChoice) {
   }
 }
 
-/** The folder sync under way; each waits for the one before it, so publishes
- *  and withdrawals reach the app in the order they were decided. The folders
- *  within one sync are distinct, so theirs go out together. */
-let syncing: Promise<void> = Promise.resolve();
+/** Folder syncs run one at a time, so publishes and withdrawals reach the app
+ *  in the order they were decided. The folders within one sync are distinct,
+ *  so theirs go out together. */
+const enqueueSync = createSerialQueue();
 
-async function syncAfter({ previous, choices }: { previous: Promise<void>; choices: readonly FolderChoice[] }) {
-  await previous;
-  await Promise.all(choices.map(syncFolder));
-}
-
-/** Queue a sync of `choices` behind the one under way (`syncing`). */
 function queueSync(choices: readonly FolderChoice[]) {
-  syncing = syncAfter({
-    previous: syncing,
-    choices
+  return enqueueSync(async () => {
+    await Promise.all(choices.map(syncFolder));
   });
 }
 
@@ -142,13 +140,12 @@ async function answer({ requestId, outcome }: { requestId: number; outcome: IdeB
 export async function publishIdeBridge(folder: string) {
   openedFolders.set(normalizePath(folder), folder);
   rememberOpenedFolder(folder);
-  queueSync([
+  await queueSync([
     {
       folder,
       session: sessionFor(folder)
     }
   ]);
-  await syncing;
 }
 
 /** Keep this window's published sessions following `windowSessions`, and type
@@ -157,17 +154,15 @@ export function followIdeBridge(windowSessions: FollowedSessions) {
   followed = windowSessions;
 
   $effect(() => {
-    queueSync(
-      [...openedFolders.values()].map(folder => ({
-        folder,
-        session: sessionFor(folder)
-      }))
-    );
+    const choices = [...openedFolders.values()].map(folder => ({
+      folder,
+      session: sessionFor(folder)
+    }));
+    queueMicrotask(async () => await queueSync(choices));
   });
 
-  let unlisten: (() => void) | undefined;
-  onMount(async () => {
-    unlisten = await onMessage(EventType.IDE_BRIDGE_SUBMIT, async ({ data: submit }) => {
+  $effect(() =>
+    onMessage(EventType.IDE_BRIDGE_SUBMIT, async ({ data: submit }) => {
       const outcome = await deliverIdeBridgeSubmit({
         sessions: windowSessions.sessions,
         submit,
@@ -177,7 +172,6 @@ export function followIdeBridge(windowSessions: FollowedSessions) {
         requestId: submit.requestId,
         outcome
       });
-    }).ready();
-  });
-  onDestroy(() => unlisten?.());
+    })
+  );
 }
