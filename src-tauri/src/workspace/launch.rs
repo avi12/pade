@@ -1,5 +1,6 @@
 //! Where PADE was launched: the launch directory, its canonical form and the launch context the frontend boots from.
 
+use crate::util::off_worker;
 use crate::workspace::store::is_project;
 use crate::workspace::store::LaunchContext;
 use std::path::Path;
@@ -89,11 +90,16 @@ pub(crate) fn webview_data_directory() -> Option<PathBuf> {
     )
 }
 
+// `async` and off the main thread: resolving the launch folder and probing it
+// for project markers touch the disk.
 #[tauri::command]
-pub(crate) fn launch_context() -> LaunchContext {
-    let launch = launch_directory();
-    LaunchContext {
-        has_project: launch.is_explicit || is_project(&launch.path),
-        cwd: launch.path.to_string_lossy().into_owned(),
-    }
+pub(crate) async fn launch_context() -> Result<LaunchContext, String> {
+    off_worker(|| {
+        let launch = launch_directory();
+        Ok(LaunchContext {
+            has_project: launch.is_explicit || is_project(&launch.path),
+            cwd: launch.path.to_string_lossy().into_owned(),
+        })
+    })
+    .await
 }
