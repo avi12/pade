@@ -2,8 +2,6 @@
 // poll race, and whichever sees the doc first ends the wait. Read by the doc
 // request (handoff-doc-request) before it ends the old session.
 
-import type { UnlistenFn } from "@tauri-apps/api/event";
-
 import { Command, EventType, onMessage, sendMessage } from "@/lib/ipc/messaging";
 import type { HandoffTimers } from "@/lib/stores/agent/handoff/handoff-timers";
 import { settledValue } from "@/lib/util/async/settled";
@@ -48,18 +46,46 @@ export function waitForFile({
 }) {
   const { pendingUnlistens, trackTimer, clearTrackedTimer } = timers;
   return new Promise<boolean>(resolve => {
-    let unlisten: UnlistenFn | undefined;
+    const target = name.toLowerCase();
+    let isFinished = false;
     let settleTimer: ReturnType<typeof setTimeout> | undefined;
     let pollTimer: ReturnType<typeof setTimeout> | undefined;
-    // Single teardown path: drop the listener + every timer from the pending
-    // set, cancel them, then resolve. Used by every exit (match, settle, poll,
-    // timeout).
-    function finish(isFound: boolean) {
-      if (unlisten) {
-        pendingUnlistens.delete(unlisten);
-        unlisten();
+
+    // Listening starts here and now, so the teardown below stops it even when
+    // the wait ends before the backend has confirmed the listener.
+    const subscription = onMessage(EventType.FEED_CHANGE, ({ data: event }) => {
+      const isTarget = event.path.replaceAll("\\", "/").toLowerCase().endsWith(target);
+      const isAwaitedChange = isWaiting() && isTarget;
+      if (!isAwaitedChange) {
+        return;
       }
 
+      // Restart the short settle window on each matching change; finish only
+      // fires once it goes quiet (or the deadline hits first).
+      clearTrackedTimer(settleTimer);
+      settleTimer = trackTimer({
+        handler: () => finish(true),
+        delayMs: HANDOFF_SETTLE_MS
+      });
+    });
+    pendingUnlistens.add(subscription);
+    // Over once finished, or once the controller's dispose() dropped the
+    // listener: either way no detector may arm another timer.
+    function isWaiting() {
+      return !isFinished && pendingUnlistens.has(subscription);
+    }
+
+    // Single teardown path, taken once: drop the listener and every timer, then
+    // resolve. Every exit (match, settle, poll, timeout) comes through here, and
+    // a detector still in flight sees `isFinished` and stands down.
+    function finish(isFound: boolean) {
+      if (isFinished) {
+        return;
+      }
+
+      isFinished = true;
+      pendingUnlistens.delete(subscription);
+      subscription();
       for (const timer of [deadlineTimer, settleTimer, pollTimer]) {
         clearTrackedTimer(timer);
       }
@@ -73,19 +99,27 @@ export function waitForFile({
       handler: () => finish(false),
       delayMs: HANDOFF_DOC_TIMEOUT_MS
     });
-    const target = name.toLowerCase();
 
     // Authoritative fallback: stat the doc on disk on a slow tick, so a doc the
     // watcher never reports (ignored path) is still caught within a poll. A
     // session closed meanwhile ends the wait, rather than leaving its status
     // line up for the whole timeout.
     async function pollDisk() {
+      if (!isWaiting()) {
+        return;
+      }
+
       if (!isStillOpen(sessionId)) {
         finish(false);
         return;
       }
 
-      if (await isFileOnDisk(docPath)) {
+      const isOnDisk = await isFileOnDisk(docPath);
+      if (!isWaiting()) {
+        return;
+      }
+
+      if (isOnDisk) {
         finish(true);
         return;
       }
@@ -96,35 +130,9 @@ export function waitForFile({
       });
     }
 
-    // Kick off the async watcher subscription from this sync Promise executor.
-    // It owns its own error handling, so the deadline timer still resolves the
-    // wait even if the subscription never lands.
-    async function subscribeToChanges() {
-      try {
-        unlisten = await onMessage(EventType.FEED_CHANGE, ({ data: event }) => {
-          const isTarget = event.path.replaceAll("\\", "/").toLowerCase().endsWith(target);
-          if (!isTarget) {
-            return;
-          }
-
-          // Restart the short settle window on each matching change; finish only
-          // fires once it goes quiet (or the deadline hits first).
-          clearTrackedTimer(settleTimer);
-          settleTimer = trackTimer({
-            handler: () => finish(true),
-            delayMs: HANDOFF_SETTLE_MS
-          });
-        }).ready();
-        pendingUnlistens.add(unlisten);
-      } catch (error) {
-        console.warn("pade: handoff doc watch failed to arm, relying on the disk poll", error);
-      }
-    }
-
     pollTimer = trackTimer({
       handler: pollDisk,
       delayMs: HANDOFF_DOC_POLL_MS
     });
-    queueMicrotask(subscribeToChanges);
   });
 }
