@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::process::Child;
 use std::sync::{Arc, Mutex};
 
-use super::Runner;
+use crate::terminal::runner::Runner;
 
 /// One spawned runner as its pumps and exit waiter know it: the map key it was
 /// inserted under and the child that entry owned. A restart under the same id
@@ -52,7 +52,7 @@ mod tests {
     use std::collections::HashMap;
     use std::sync::{Arc, Mutex};
 
-    use super::{is_superseded, retire, take_owned, RunnerIdentity};
+    use crate::terminal::runner::registry::{is_superseded, retire, take_owned, RunnerIdentity};
     use crate::terminal::runner::{Runner, RunnerInfo};
     use crate::util::shell_command;
 

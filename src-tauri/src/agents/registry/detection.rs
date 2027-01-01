@@ -111,7 +111,7 @@ fn broadcast(app: &AppHandle, agents: &[Agent]) {
 
 #[cfg(test)]
 mod tests {
-    use super::{settle, Settle};
+    use crate::agents::registry::detection::{settle, Settle};
     use crate::util::Requests;
 
     /// Two overlapping probes finishing in reverse order: the older one must

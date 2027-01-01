@@ -53,7 +53,8 @@ fn end_recreate(label: &str) {
         return;
     };
     *count = count.saturating_sub(1);
-    if *count == 0 {
+    let is_last_recreate = *count == 0;
+    if is_last_recreate {
         pending.remove(label);
     }
 }

@@ -315,7 +315,8 @@ fn claim_destination(destination: &Path) -> Result<(), String> {
         std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
     }
     std::fs::create_dir(destination).map_err(|error| {
-        if error.kind() == std::io::ErrorKind::AlreadyExists {
+        let is_taken = error.kind() == std::io::ErrorKind::AlreadyExists;
+        if is_taken {
             return "that folder already exists - pick another name".to_string();
         }
         error.to_string()

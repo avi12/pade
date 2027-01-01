@@ -302,7 +302,8 @@ pub(crate) async fn runner_start(
                     .map(|runner| runner.owner.as_str()),
                 &owner,
             );
-            if access == OwnerAccess::Vacant {
+            let is_vacant = access == OwnerAccess::Vacant;
+            if is_vacant {
                 let runner = Runner {
                     owner: owner.clone(),
                     child: Arc::clone(&child),

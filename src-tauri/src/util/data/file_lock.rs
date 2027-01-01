@@ -42,7 +42,7 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
 
-    use super::{lock_path, with_file_lock};
+    use crate::util::data::file_lock::{lock_path, with_file_lock};
 
     const WRITERS: usize = 8;
     const ROUNDS: usize = 25;

@@ -188,7 +188,8 @@ impl OfferCache {
     /// nor shown. A failed ask (offline, or the endpoint refusing a burst)
     /// keeps the last answer rather than hiding resets the account still holds.
     fn settle(&mut self, settled: SettledAsk) -> Vec<LimitReset> {
-        if settled.generation != self.generation {
+        let is_overtaken = settled.generation != self.generation;
+        if is_overtaken {
             return Vec::new();
         }
         let Ok(offers) = settled.answer else {
@@ -228,7 +229,7 @@ fn fetch_offers() -> Vec<LimitReset> {
     if let Some(offers) = offer_cache().fresh(Instant::now()) {
         return offers;
     }
-    let gate = super::fetch_gate(super::UsageAgent::Claude);
+    let gate = crate::usage::fetch_gate(crate::usage::UsageAgent::Claude);
     let _asking = gate.lock().unwrap_or_else(PoisonError::into_inner);
     let generation = {
         let cache = offer_cache();
