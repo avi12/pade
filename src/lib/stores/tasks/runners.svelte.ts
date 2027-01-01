@@ -4,9 +4,11 @@
 // the backend stream, and exposes start/stop/pipe. Piping a runner's output into
 // an agent is done here via pty_write (the backend has no such command by design).
 
+import type { MessageSubscription } from "@/lib/ipc/define-tauri-messaging";
 import { Command, EventType, onMessage, sendMessage } from "@/lib/ipc/messaging";
 import { showToast } from "@/lib/stores/ui/toast.svelte";
 import { pastedText } from "@/lib/terminal/input/terminal-input";
+import { writeToSession } from "@/lib/terminal/pty/session-input";
 import type { TaskGroup } from "@/lib/types/terminal";
 import { RunnerStream } from "@/lib/types/terminal";
 import { settledValue } from "@/lib/util/async/settled";
@@ -72,7 +74,7 @@ const ATTACHED_ID_PREFIX = "attached";
 const SUCCESS_EXIT_CODE = 0;
 
 let rows = $state<RunnerRow[]>([]);
-let isListening = false;
+let stopRunnerListeners: (() => void) | undefined;
 
 /** The live runners (reactive). */
 export function runnerRows() {
@@ -138,34 +140,54 @@ function appendLines({
   }
 }
 
-/** Subscribe to the backend runner stream exactly once (call from App onMount). */
+/** Subscribe to the backend runner stream exactly once (call from App onMount).
+ *  A refused listen stops both listeners and rejects, so the next call retries. */
 export async function ensureRunnerListeners() {
-  if (isListening) {
+  if (stopRunnerListeners) {
     return;
   }
 
-  isListening = true;
-  await onMessage(EventType.RUNNER_DATA, ({ data: { id, lines, stream } }) => {
-    const row = rowByBackendId(id);
-    if (!row) {
-      return;
+  const subscriptions: MessageSubscription[] = [
+    onMessage(EventType.RUNNER_DATA, ({ data: { id, lines, stream } }) => {
+      const row = rowByBackendId(id);
+      if (!row) {
+        return;
+      }
+
+      appendLines({
+        row,
+        texts: lines,
+        stream
+      });
+    }),
+    onMessage(EventType.RUNNER_EXIT, ({ data: { id, code } }) => {
+      const row = rowByBackendId(id);
+      if (!row) {
+        return;
+      }
+
+      row.isDone = true;
+      row.isFailed = code !== null && code !== SUCCESS_EXIT_CODE;
+    })
+  ];
+  function stopAll() {
+    for (const stop of subscriptions) {
+      stop();
+    }
+  }
+
+  stopRunnerListeners = stopAll;
+  try {
+    await Promise.all(subscriptions.map(async subscription => await subscription.ready()));
+  } catch (error) {
+    stopAll();
+    const isStillOwn = stopRunnerListeners === stopAll;
+    if (isStillOwn) {
+      stopRunnerListeners = undefined;
     }
 
-    appendLines({
-      row,
-      texts: lines,
-      stream
-    });
-  }).ready();
-  await onMessage(EventType.RUNNER_EXIT, ({ data: { id, code } }) => {
-    const row = rowByBackendId(id);
-    if (!row) {
-      return;
-    }
-
-    row.isDone = true;
-    row.isFailed = code !== null && code !== SUCCESS_EXIT_CODE;
-  }).ready();
+    throw error;
+  }
 }
 
 /** Launch a task as a tracked runner streaming into the dock. */
@@ -405,7 +427,7 @@ export async function pipeRunner({ id, sessionId }: { id: string; sessionId: str
     return;
   }
 
-  await sendMessage(Command.PTY_WRITE, {
+  await writeToSession({
     id: sessionId,
     data: pastedText(row.lines.map(line => line.text).join("\n"))
   });
