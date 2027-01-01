@@ -262,9 +262,7 @@ fn clone_repository(
     password: Option<String>,
 ) -> Result<String, String> {
     let destination = name.path_in(Path::new(root));
-    if destination.exists() {
-        return Err("that folder already exists - pick another name".into());
-    }
+    claim_destination(&destination)?;
 
     let credentials = username.zip(password);
     let clone_url = match &credentials {
@@ -281,18 +279,21 @@ fn clone_repository(
         .as_ref()
         .map(|(_, password)| arm_askpass(&mut clone, password))
         .transpose()?;
-    let output = clone
-        .output()
-        .map_err(|error| format!("failed to run git: {error}"))?;
+    let output = clone.output().map_err(|error| {
+        let _ = std::fs::remove_dir_all(&destination);
+        format!("failed to run git: {error}")
+    })?;
     drop(askpass);
 
     let is_credentialed = credentials.is_some();
     if !output.status.success() {
+        // The folder is this clone's own (see `claim_destination`), so
+        // clearing it never touches another clone's.
+        let _ = std::fs::remove_dir_all(&destination);
         let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
         if !is_credentialed {
             return Err(stderr);
         }
-        let _ = std::fs::remove_dir_all(&destination);
         return Err(stderr.replace(&clone_url, &https_url(url).unwrap_or_default()));
     }
 
@@ -304,6 +305,22 @@ fn clone_repository(
 }
 
 const UNRECOGNIZED_URL_MESSAGE: &str = "unrecognized repository URL";
+
+/// Create the clone's folder, failing when it already exists: creating it is
+/// the one atomic check, so two clones to one name cannot both pass an
+/// exists-check, and a failing clone only ever deletes the folder it made.
+/// Git clones into an empty folder as readily as into a missing one.
+fn claim_destination(destination: &Path) -> Result<(), String> {
+    if let Some(parent) = destination.parent() {
+        std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    }
+    std::fs::create_dir(destination).map_err(|error| {
+        if error.kind() == std::io::ErrorKind::AlreadyExists {
+            return "that folder already exists - pick another name".to_string();
+        }
+        error.to_string()
+    })
+}
 
 /// Point `clone` at a fresh askpass script that hands git `password` from the
 /// environment. The returned guard deletes the script when dropped.
@@ -350,7 +367,21 @@ fn remove_credentials_from_remote(destination: &Path, clean_url: &str) -> Result
 
 #[cfg(test)]
 mod tests {
-    use crate::vcs::clone::{authenticated_url, host_and_path, https_url, is_valid_clone_url};
+    use crate::vcs::clone::{
+        authenticated_url, claim_destination, host_and_path, https_url, is_valid_clone_url,
+    };
+
+    /// Two clones to one name: only the first gets the folder, so the second
+    /// fails before git runs and never deletes the first's work.
+    #[test]
+    fn a_second_clone_to_one_name_is_refused() {
+        let root = std::env::temp_dir().join(format!("pade-clone-claim-{}", std::process::id()));
+        let destination = root.join("repository");
+        assert!(claim_destination(&destination).is_ok());
+        assert!(claim_destination(&destination).is_err());
+        assert!(destination.is_dir());
+        std::fs::remove_dir_all(&root).expect("clean up");
+    }
 
     #[test]
     fn host_and_path_reads_the_three_supported_shapes() {
