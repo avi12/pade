@@ -5,7 +5,7 @@
 // own store; this wires them to the window's sessions and to one another, so
 // the shell only reads the notes they show.
 
-import { onDestroy, onMount } from "svelte";
+import { onDestroy, onMount, untrack } from "svelte";
 
 import { Command, EventType, onMessage, sendMessage } from "@/lib/ipc/messaging";
 import { createDefaultFollower } from "@/lib/model/default-follower";
@@ -155,15 +155,21 @@ export function createSessionAutomation({
     queueMicrotask(async () => await autoHandoff.restartForConfiguration(session));
   }
 
+  // Reads the failed set and the sessions; the drops it makes are writes to
+  // that same set, untracked so they never re-run this effect mid-loop.
   $effect(() => {
-    for (const id of failedMcpReloads()) {
-      const session = windowSessions.sessions.find(candidate => candidate.id === id);
-      if (session) {
-        recoverFailedMcpReload(session);
-      } else {
-        dropMcpReload(id);
+    const failedIds = failedMcpReloads();
+    const sessions = windowSessions.sessions;
+    untrack(() => {
+      for (const id of failedIds) {
+        const session = sessions.find(candidate => candidate.id === id);
+        if (session) {
+          recoverFailedMcpReload(session);
+        } else {
+          dropMcpReload(id);
+        }
       }
-    }
+    });
   });
 
   // ── Usage-limit auto-resume ────────────────────────────────────────────────
@@ -239,9 +245,8 @@ export function createSessionAutomation({
   // SAME agent launches from it. The fresh process reads the changed MCP config;
   // the handoff preserves work that an immediate conversation restart could
   // interrupt. Worktrees remain scoped to their own config directory.
-  let unlistenMcp: (() => void) | undefined;
-  async function subscribeToMcpChanges() {
-    unlistenMcp = await onMessage(EventType.MCP_CHANGED, async ({ data: change }) => {
+  $effect(() =>
+    onMessage(EventType.MCP_CHANGED, async ({ data: change }) => {
       const targets = mcpRestartTargets({
         sessions: windowSessions.sessions,
         change
@@ -264,11 +269,9 @@ export function createSessionAutomation({
           await autoHandoff.restartForConfiguration(target);
         })
       );
-    }).ready();
-  }
+    })
+  );
   onMount(refreshClaudeCompaction);
-  onMount(subscribeToMcpChanges);
-  onDestroy(() => unlistenMcp?.());
 
   return {
     /** Writes the handoff document a saved temp workspace continues from. */
