@@ -1,33 +1,70 @@
 <script lang="ts">
   import { uniqueBy } from "@/lib/util/data/unique";
+  import type { MessageSubscription } from "@/lib/ipc/define-tauri-messaging";
   import { Command, EventType, onMessage, sendMessage } from "@/lib/ipc/messaging";
   import type { ConfigFile } from "@/lib/types/settings";
+  import { latestOnly } from "@/lib/util/async/latest-only";
   import { settledValue } from "@/lib/util/async/settled";
   import { isListedConfigFile } from "@/panels/config/files/config-files";
   import ConfigFileViewer from "@/panels/config/files/ConfigFileViewer.svelte";
   import SectionLabel from "@/panels/config/SectionLabel.svelte";
-  import type { UnlistenFn } from "@tauri-apps/api/event";
-  import { onDestroy, onMount } from "svelte";
 
   // The config files relevant to the active agent, and the viewer for the one
   // picked. Both stay live as agents (or anyone) edit the files.
   const { agent }: { agent: string } = $props();
 
-  let files = $state<ConfigFile[]>([]);
-  let selected = $state<ConfigFile | null>(null);
-  let content = $state("");
-  const selectedRel = $derived(selected?.rel);
+  // The list and the file on show remember the agent they were read for, so
+  // the panel (not remounted when the active agent changes) never shows one
+  // agent's files under another.
+  let listing = $state<{
+    agent: string;
+    files: ConfigFile[];
+  } | null>(null);
+  let shown = $state<{
+    agent: string;
+    file: ConfigFile;
+    content: string;
+  } | null>(null);
+  const files = $derived.by(() => {
+    const isListedHere = listing?.agent === agent;
+    if (!listing || !isListedHere) {
+      return [];
+    }
 
-  /** Lists the agent's files, or null when the agent changed mid-request - its
-   *  answer is superseded and must not land. */
-  async function listFiles(requestedAgent: string) {
-    const listed = await sendMessage(Command.CONFIG_LIST, { agent: requestedAgent });
-    if (requestedAgent !== agent) {
+    return listing.files;
+  });
+  const current = $derived.by(() => {
+    const isShownHere = shown?.agent === agent;
+    if (!shown || !isShownHere) {
       return null;
     }
 
-    files = listed;
-    return listed;
+    return shown;
+  });
+  const selected = $derived(current?.file ?? null);
+  const content = $derived(current?.content ?? "");
+  const selectedRel = $derived(selected?.rel);
+  // Fast clicks or a quick agent switch: only the newest list and the newest
+  // read, for the agent and file still on show, may land.
+  const settleLatestList = latestOnly();
+  const settleLatestRead = latestOnly();
+
+  /** Lists the agent's files, or null when a newer list or another agent
+   *  superseded it - its answer must not land. */
+  async function listFiles(requestedAgent: string) {
+    const answer = await settleLatestList({
+      promise: sendMessage(Command.CONFIG_LIST, { agent: requestedAgent }),
+      isCurrent: () => requestedAgent === agent
+    });
+    if (!answer.isFresh) {
+      return null;
+    }
+
+    listing = {
+      agent: requestedAgent,
+      files: answer.value
+    };
+    return answer.value;
   }
 
   async function readContent(file: ConfigFile) {
@@ -42,16 +79,31 @@
   }
 
   async function open(file: ConfigFile) {
-    selected = file;
-    const text = await readContent(file);
-    // The read can resolve out of order relative to a later selection; only
-    // apply it while this file is still the selected one.
-    if (selected?.rel === file.rel) {
-      content = text;
+    const requestedAgent = agent;
+    const isRereading = current?.file.rel === file.rel;
+    shown = {
+      agent: requestedAgent,
+      file,
+      content: isRereading ? content : ""
+    };
+    const answer = await settleLatestRead({
+      promise: readContent(file),
+      isCurrent: () => requestedAgent === agent && shown?.file.rel === file.rel
+    });
+    if (answer.isFresh) {
+      shown = {
+        agent: requestedAgent,
+        file,
+        content: answer.value
+      };
     }
   }
 
-  async function openFirstFile(requestedAgent: string) {
+  async function openFirstWhenListening({ subscription, requestedAgent }: {
+    subscription: MessageSubscription;
+    requestedAgent: string;
+  }) {
+    await Promise.allSettled([subscription.ready()]);
     const listed = await listFiles(requestedAgent);
     const first = listed?.find(file => file.exists);
     if (first) {
@@ -59,36 +111,33 @@
     }
   }
 
-  // `agent` is a reactive prop and the panel is not remounted when the active
-  // agent changes, so reload the file list whenever it does.
+  // Keep the listed files live: when one of them is written, re-list them - a
+  // file can appear or vanish - and re-read the one on show. Listening before
+  // the first list, so a write between the two is not missed; re-armed with
+  // each agent.
   $effect(() => {
     const requestedAgent = agent;
-    selected = null;
-    content = "";
-    files = [];
-    openFirstFile(requestedAgent);
-  });
-
-  // Keep the listed files live: when one of them is written, re-list them - a
-  // file can appear or vanish - and re-read the one on show.
-  let unlistenFileChanges: UnlistenFn | undefined;
-  onMount(async () => {
-    unlistenFileChanges = await onMessage(EventType.FEED_CHANGE, async ({ data }) => {
-      if (!isListedConfigFile({
+    const subscription = onMessage(EventType.FEED_CHANGE, async ({ data }) => {
+      const isListedChange = isListedConfigFile({
         changedPath: data.path,
         files
-      })) {
+      });
+      if (!isListedChange) {
         return;
       }
 
-      const listed = await listFiles(agent);
-      const shown = listed?.find(file => file.rel === selected?.rel);
-      if (shown) {
-        await open(shown);
+      const listed = await listFiles(requestedAgent);
+      const reshown = listed?.find(file => file.rel === selected?.rel);
+      if (reshown) {
+        await open(reshown);
       }
-    }).ready();
+    });
+    openFirstWhenListening({
+      subscription,
+      requestedAgent
+    });
+    return subscription;
   });
-  onDestroy(() => unlistenFileChanges?.());
 </script>
 
 {#if files.length}
