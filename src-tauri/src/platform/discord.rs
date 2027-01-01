@@ -133,12 +133,15 @@ impl DiscordState {
     }
 }
 
-/// The worker loop: owns the connection and applies each queued update in order,
+/// The worker loop: owns the connection and applies the newest queued update,
 /// off the UI thread, until every sender is dropped (app exit). Each update's result
 /// is intentionally ignored - presence is best-effort.
 fn run_worker(receiver: Receiver<Command>) {
     let mut presence = Presence::default();
-    while let Ok(command) = receiver.recv() {
+    while let Ok(first) = receiver.recv() {
+        // Each update replaces the whole presence, so while a slow socket call
+        // held the worker only the newest queued one still matters.
+        let command = receiver.try_iter().last().unwrap_or(first);
         let _ = match command {
             Command::Set(activity) => presence.set_activity(ActivityInput {
                 details: activity.details.as_deref(),
