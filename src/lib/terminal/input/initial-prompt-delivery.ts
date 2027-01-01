@@ -105,6 +105,7 @@ export function createInitialPromptDelivery({
     clearTimeout(verifyTimer);
     verifyTimer = setTimeout(async () => {
       isAwaitingVerify = false;
+
       if (isCancelled) {
         return;
       }
@@ -171,6 +172,7 @@ export function createInitialPromptDelivery({
       markTyped();
       await write(pastedText(text));
       await afterDelay(PROMPT_SUBMIT_SETTLE_MS);
+
       if (isCancelled) {
         return;
       }

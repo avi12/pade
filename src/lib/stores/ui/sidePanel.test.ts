@@ -17,7 +17,10 @@ describe("panel header", () => {
       count: 3,
       refresh: null
     });
-    const refresh = () => undefined;
+    function refresh() {
+      return undefined;
+    }
+
     setPanelHeader({
       count: 7,
       refresh

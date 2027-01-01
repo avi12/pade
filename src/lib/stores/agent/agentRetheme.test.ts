@@ -95,13 +95,14 @@ async function flip({ retheme, scheme }: { retheme: ReturnType<typeof createAgen
 
 describe("createAgentRetheme", () => {
   it("never restarts a session closed while its resume args were fetched", async () => {
-    const { retheme, restarted, close } = setup([codexSession("a")]);
+    const harness = setup([codexSession("a")]);
+    const { retheme, restarted } = harness;
     await flip({
       retheme,
       scheme: "light"
     });
     await vi.waitFor(() => expect(bridge.resumeAnswers).toHaveLength(1));
-    close("a");
+    harness.close("a");
     bridge.resumeAnswers[0]();
     await new Promise(resolve => setTimeout(resolve, 0));
 

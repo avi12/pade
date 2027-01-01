@@ -108,9 +108,9 @@
           disabled={!canSync}
           onclick={async () =>
             canSync &&
-            (await enqueueAction(async () => {
-              note = SYNC_NOTES[await sendMessage(Command.CALENDAR_SYNC)];
-            }))}
+              (await enqueueAction(async () => {
+                note = SYNC_NOTES[await sendMessage(Command.CALENDAR_SYNC)];
+              }))}
           type="button"
         >
           Sync now
