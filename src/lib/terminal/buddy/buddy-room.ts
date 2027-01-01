@@ -16,6 +16,9 @@ const CLEAR_CELLS = 1;
 /** The pet's own cell beside the prompt: never covered. */
 const PET_COLUMNS = 13;
 const PET_ROWS = 5;
+/** Rows above the pet where it draws a passing prop (its sleeping "z z Z"):
+ *  part of the pet, not chat, so the bubble may stand over them. */
+const PET_PROP_ROWS = 3;
 /** Blank columns kept between any bubble and the pane's right edge. */
 const TRAILING_COLUMNS = 2;
 /** How far up from the bottom a bubble may stand, so it stays by the pet. */
@@ -63,12 +66,17 @@ export function wrappedRows({ text, width }: { text: string; width: number }) {
 /** Cells that show text, read off the grid once, row by row. */
 function shownText(grid: RoomGrid) {
   const isShown = new Uint8Array(grid.rows * grid.columns);
+  const petRow = grid.rows - PET_ROWS;
+  const petColumn = grid.columns - PET_COLUMNS;
   for (let row = 0; row < grid.rows; row += 1) {
     for (let column = 0; column < grid.columns; column += 1) {
-      const isText = !grid.isBlank({
-        row,
-        column
-      });
+      const isPetProp = row >= petRow - PET_PROP_ROWS && row < petRow && column >= petColumn;
+      const isText =
+        !isPetProp &&
+        !grid.isBlank({
+          row,
+          column
+        });
       isShown[row * grid.columns + column] = isText ? 1 : 0;
     }
   }

@@ -67,6 +67,25 @@ describe("findRoom", () => {
     expect(box?.column ?? 0).toBeGreaterThan(textColumns);
   });
 
+  it("stands over the pet's sleeping z's as if they were blank", () => {
+    const base = gridOf(Array.from({ length: ROWS }, () => 20));
+    const grid = {
+      ...base,
+      isBlank: ({ row, column }: { row: number; column: number }) =>
+        !(row === ROWS - 6 && column === COLUMNS - 4) &&
+        base.isBlank({
+          row,
+          column
+        })
+    };
+    const box = findRoom({
+      grid,
+      line: LINE
+    });
+    expect((box?.row ?? 0) + (box?.rows ?? 0)).toBe(ROWS - 5);
+    expect((box?.column ?? 0) + (box?.columns ?? 0)).toBe(COLUMNS - 2);
+  });
+
   it("finds nothing when every row is full", () => {
     expect(
       findRoom({
