@@ -21,6 +21,13 @@ function working() {
 }
 
 function queueAnswering(reply: SummaryReply) {
+  return queueFor({
+    reply,
+    isLive: () => true
+  });
+}
+
+function queueFor({ reply, isLive }: { reply: SummaryReply; isLive: (id: string) => boolean }) {
   const summaries = new Map<string, SessionSummary>();
   const asked: string[] = [];
   const queue = createSummaryQueue({
@@ -28,7 +35,8 @@ function queueAnswering(reply: SummaryReply) {
     async request(session: { id: string }) {
       asked.push(session.id);
       return reply;
-    }
+    },
+    isLive
   });
   function pulse(now = NOW) {
     return queue.pulse({
@@ -46,6 +54,15 @@ function queueAnswering(reply: SummaryReply) {
 }
 
 describe("createSummaryQueue", () => {
+  it("drops a reply for a session closed while it was asked about", async () => {
+    const { summaries, pulse } = queueFor({
+      reply: WRITTEN,
+      isLive: () => false
+    });
+    await pulse();
+    expect(summaries.size).toBe(0);
+  });
+
   it("asks about one session a pulse, never a burst", async () => {
     const { asked, pulse } = queueAnswering(WRITTEN);
     await Promise.all([pulse(), pulse()]);

@@ -6,7 +6,7 @@
 // the user is in - keep each agent's AI summary fresh. Summaries cost a model
 // call, so no one pays for them unwatched.
 
-import { onDestroy, onMount } from "svelte";
+import { onDestroy, onMount, untrack } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 
 import { BOARD_CHANNEL, BoardMessageKind, parseBoardMessage } from "@/lib/dashboard/board/board-protocol";
@@ -51,7 +51,15 @@ export function publishToBoard({
     }
   >();
   const summaries = new SvelteMap<string, SessionSummary>();
+  /** Stands in for a status stamp not recorded yet, so the snapshot stays a pure
+   *  read; the stamping effect writes the real one before the next publish. */
+  const startedAt = Date.now();
+  function isLiveSession(id: string) {
+    return windowSessions.sessions.some(session => session.id === id);
+  }
+
   const summaryQueue = createSummaryQueue({
+    isLive: isLiveSession,
     summaries,
     request: (session: AgentSession) =>
       sendMessage(Command.SESSION_SUMMARIZE, {
@@ -66,7 +74,7 @@ export function publishToBoard({
   }
 
   function statusSinceOf(id: string) {
-    return statusSince.get(id)?.at ?? Date.now();
+    return statusSince.get(id)?.at ?? startedAt;
   }
 
   function boardAgent(session: AgentSession) {
@@ -117,8 +125,20 @@ export function publishToBoard({
   }
 
   // Stamp when each session's status last changed, so the dashboard can say
-  // "working for 5m" and a summary can tell a fresh stop from an old one.
+  // "working for 5m" and a summary can tell a fresh stop from an old one. The
+  // moment of a change is an outside fact no derived value can read, so it is
+  // recorded here - and a closed session's stamp and summary go with it.
   $effect(() => {
+    const liveIds = new Set(windowSessions.sessions.map(session => session.id));
+    untrack(() => {
+      for (const id of [...statusSince.keys(), ...summaries.keys()]) {
+        if (!liveIds.has(id)) {
+          statusSince.delete(id);
+          summaries.delete(id);
+        }
+      }
+    });
+
     for (const session of windowSessions.sessions) {
       const status = sessionStatus(session.id);
       if (statusSince.get(session.id)?.status !== status) {

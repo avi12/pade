@@ -65,11 +65,15 @@ export interface SessionSummary {
 
 export function createSummaryQueue<Session extends { id: string }>({
   summaries,
-  request
+  request,
+  isLive
 }: {
   /** Each session's last summary, by id - the caller's own (reactive) map. */
   summaries: Map<string, SessionSummary>;
   request: (session: Session) => Promise<SummaryReply>;
+  /** Whether the session is still open - a reply for one closed meanwhile is
+   *  dropped rather than written back into the map. */
+  isLive: (id: string) => boolean;
 }) {
   let isAsking = false;
 
@@ -94,6 +98,17 @@ export function createSummaryQueue<Session extends { id: string }>({
         return;
       }
 
+      function record(text: string | null) {
+        if (!isLive(stalest.id)) {
+          return;
+        }
+
+        summaries.set(stalest.id, {
+          text,
+          at: now
+        });
+      }
+
       const [stalest] = sessions
         .filter(session =>
           isSummaryDue({
@@ -115,16 +130,10 @@ export function createSummaryQueue<Session extends { id: string }>({
         }
 
         const isWritten = reply.kind === SummaryReplyKind.enum.written;
-        summaries.set(stalest.id, {
-          text: isWritten ? reply.text : (summaries.get(stalest.id)?.text ?? null),
-          at: now
-        });
+        record(isWritten ? reply.text : (summaries.get(stalest.id)?.text ?? null));
       } catch (error) {
         console.warn("pade: could not summarize a session for the dashboard", error);
-        summaries.set(stalest.id, {
-          text: summaries.get(stalest.id)?.text ?? null,
-          at: now
-        });
+        record(summaries.get(stalest.id)?.text ?? null);
       } finally {
         isAsking = false;
       }
