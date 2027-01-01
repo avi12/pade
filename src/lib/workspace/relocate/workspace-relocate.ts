@@ -49,7 +49,7 @@ export interface RelocateHost {
   /** Drop the killed sessions from tabs/panes and re-point the active one. */
   removeSessions: (ids: ReadonlySet<string>) => void;
   /** Re-point the current project dir after the move. */
-  setCurrentProject: (path: string) => Promise<void>;
+  setCurrentProject: (path: string) => void;
   /** Resume one displaced live session's conversation on its remapped cwd. */
   relaunch: (options: {
     agent: Agent;
@@ -193,7 +193,7 @@ export function createRelocator(host: RelocateHost) {
     await sendSettingsMessage(Command.SETTINGS_GET);
 
     if (isOpenWorkspaceUnder(from)) {
-      await host.setCurrentProject(
+      host.setCurrentProject(
         remapDirectory({
           directory: host.currentProject(),
           from,
@@ -295,7 +295,7 @@ export function createRelocator(host: RelocateHost) {
     await releaseLock(path);
     const settings = await removeFromDisk(path);
     if (isOpenWorkspaceUnder(path)) {
-      await host.setCurrentProject("");
+      host.setCurrentProject("");
     }
 
     return settings;

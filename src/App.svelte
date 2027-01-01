@@ -35,7 +35,6 @@
   import { openWorkspace } from "@/lib/settings/settings-requests";
   import Onboarding from "@/panels/Onboarding.svelte";
   import ProjectPicker from "@/panels/ProjectPicker.svelte";
-  import { tick } from "svelte";
 
   const screen = createScreenPhase();
   const detection = createAgentDetection();
@@ -227,10 +226,7 @@
     stopRunners: stopAllRunners,
     // The project in front moved: point at its new home until its relaunched
     // sessions (remapped there) take the front again.
-    async setCurrentProject(path) {
-      windowSessions.enter(path);
-      await tick();
-    },
+    setCurrentProject: path => windowSessions.enter(path),
     relaunch: windowSessions.launch
   });
 </script>
