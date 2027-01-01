@@ -1,6 +1,6 @@
 //! The settings store: the persisted `Settings` shapes, the config directory, the locked read-modify-write `update_settings` and the change broadcast.
 
-use crate::util::off_worker;
+use crate::util::{off_worker, with_file_lock};
 use crate::workspace::roots::canonical_dedup;
 use crate::workspace::settings_sync;
 use serde::Deserialize;
@@ -305,17 +305,23 @@ impl SettingsRepository {
             .lock
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let before = self.load_unlocked();
-        let mut settings = before.clone();
-        mutate(&mut settings)?;
-        let is_unchanged = settings == before;
-        let written = if is_unchanged {
-            None
-        } else {
-            Some(self.save_unlocked(&settings)?)
-        };
-
-        Ok(Update { settings, written })
+        // Another PADE process (a second instance, the context-menu launcher)
+        // may be mid read-modify-write of the same file; the file lock makes
+        // the two take turns instead of one dropping the other's change.
+        let path = self.path()?;
+        with_file_lock(&path, || {
+            let before = self.load_unlocked();
+            let mut settings = before.clone();
+            mutate(&mut settings)?;
+            let is_unchanged = settings == before;
+            let written = if is_unchanged {
+                None
+            } else {
+                Some(self.save_unlocked(&settings)?)
+            };
+            Ok(Update { settings, written })
+        })
+        .map_err(|error| error.to_string())?
     }
 
     /// Persists `settings` atomically, answering the text it wrote.
@@ -329,6 +335,9 @@ impl SettingsRepository {
             .map_err(|error| error.to_string())?;
         file.sync_all().map_err(|error| error.to_string())?;
 
+        // Recorded before the rename, so the settings-file watcher never sees
+        // this process's own write as news from another one.
+        settings_sync::ANNOUNCED.record(json.clone());
         // Replaces the old file in one step, so quitting mid-save never leaves
         // no settings at all.
         std::fs::rename(&temporary, path).map_err(|error| error.to_string())?;
@@ -359,8 +368,7 @@ pub(super) fn update_settings(
     mutate: impl FnOnce(&mut Settings) -> Result<(), String>,
 ) -> Result<Settings, String> {
     let update = SETTINGS_REPOSITORY.update(mutate)?;
-    if let Some(written) = update.written {
-        settings_sync::ANNOUNCED.record(written);
+    if update.written.is_some() {
         broadcast_settings_changed();
     }
 
