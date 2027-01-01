@@ -110,6 +110,7 @@ export function createTerminalFit({
   let pendingFit: GridSize | undefined;
   let repaintQuietTimer: ReturnType<typeof setTimeout> | undefined;
   let repaintWatchdog: ReturnType<typeof setTimeout> | undefined;
+  let repaintNudgeTimer: ReturnType<typeof setTimeout> | undefined;
   // A repaint nudge resizes the grid itself, so it comes back through the resize path -
   // this is what stops it queueing another repaint off the back of its own.
   let isRepainting = false;
@@ -205,7 +206,8 @@ export function createTerminalFit({
     // repaint off the back of this one, forever.
     isRepainting = true;
     grid.resize(columns, Math.max(1, rows - 1));
-    setTimeout(() => {
+    repaintNudgeTimer = setTimeout(() => {
+      repaintNudgeTimer = undefined;
       // Come back to the size the pane implies NOW, not the one captured when the
       // nudge started. A fit that lands inside these 180ms - the flow control
       // parks a fit while the agent is repainting and applies it the moment the
@@ -488,6 +490,7 @@ export function createTerminalFit({
       clearTimeout(repaintQuietTimer);
       clearTimeout(repaintWatchdog);
       clearTimeout(altFitTimer);
+      clearTimeout(repaintNudgeTimer);
 
       if (fitFrame !== undefined) {
         cancelAnimationFrame(fitFrame);
