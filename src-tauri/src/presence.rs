@@ -30,7 +30,7 @@ use crate::presence::habit::Habit;
 use crate::presence::tracker::{Memory, PresenceReading, Tracker};
 use crate::presence::windows_history::HistoryCache;
 use crate::util::{
-    duration_from_milliseconds, pade_data_directory, read_json, write_json_atomically,
+    duration_from_milliseconds, off_worker, pade_data_directory, read_json, write_json_atomically,
 };
 
 const PRESENCE_FILE_NAME: &str = "presence-hours.json";
@@ -87,19 +87,25 @@ impl TryFrom<f64> for Milliseconds {
 
 /// Whether the person is here, or why Windows' signal is not believed, and the
 /// absences foretold up to `until`.
+// `async` and off the main thread: it reads the registry, may decompress the
+// in-use history and asks Windows for activity signs, none of which may stall
+// the message pump.
 #[tauri::command]
-pub(crate) fn presence_reading(
+pub(crate) async fn presence_reading(
+    app: AppHandle,
     until: Milliseconds,
-    presence: State<'_, Presence>,
-) -> PresenceReading {
-    let now = Moment::now();
-    // A registry value of under a kilobyte, so the command stays synchronous.
-    let history = presence.history().for_forecast(until.0, now.wall);
-    let history = history.as_deref().map(|history| -> &dyn Habit { history });
-    let has_activity_signs = user_presence::has_activity_signs();
-    let mut tracker = presence.tracker();
-    tracker.note_activity_signs(has_activity_signs, now);
-    tracker.reading(until.0, history, now)
+) -> Result<PresenceReading, String> {
+    off_worker(move || {
+        let presence = app.state::<Presence>();
+        let now = Moment::now();
+        let history = presence.history().for_forecast(until.0, now.wall);
+        let history = history.as_deref().map(|history| -> &dyn Habit { history });
+        let has_activity_signs = user_presence::has_activity_signs();
+        let mut tracker = presence.tracker();
+        tracker.note_activity_signs(has_activity_signs, now);
+        Ok(tracker.reading(until.0, history, now))
+    })
+    .await
 }
 
 /// The user typed or clicked in a PADE window.
