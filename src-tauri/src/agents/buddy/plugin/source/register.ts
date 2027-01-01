@@ -99,25 +99,34 @@ function withChild({ node, index, child }: Step & { readonly child: unknown }) {
   };
 }
 
-/** The pet's element with its speech taken out. */
-function silenced(element: unknown) {
-  const speaking = SpeakingElement.parse(element);
-  const { props } = speaking;
+/** `node` without its child `index`: the bubble is an element of its own, so
+ *  taking only its words out would leave an empty frame beside the pet. */
+function withoutChild({ node, index }: Step) {
+  if (Array.isArray(node)) {
+    return node.toSpliced(index, 1);
+  }
+
   return {
-    ...speaking,
-    props: {
-      ...props,
-      props: Object.fromEntries(Object.entries(props.props).filter(([key]) => key !== SPEECH_PROP))
-    }
+    ...ParentElement.parse(node),
+    children: []
   };
 }
 
-/** The tree with the pet left silent: PADE draws its speech above it, so
+/** The tree without the pet's bubble: PADE draws its speech above it, so
  *  Claude no longer paints the bubble over the chat. Only the path down to the
- *  pet's element is copied; the rest is the tree as drawn. */
+ *  bubble is copied; the rest is the tree as drawn. */
 function withoutSpeech(path: readonly Step[]) {
-  let rebuilt: unknown = silenced(path.at(-1)?.node);
-  for (let i = path.length - 1; i > 0; i--) {
+  const speaking = path.at(-1);
+  const holder = path.at(-2);
+  if (speaking === undefined || holder === undefined) {
+    return null;
+  }
+
+  let rebuilt: unknown = withoutChild({
+    node: holder.node,
+    index: speaking.index
+  });
+  for (let i = path.length - 2; i > 0; i--) {
     rebuilt = withChild({
       node: path.at(i - 1)?.node,
       index: path.at(i)?.index ?? 0,
