@@ -7,6 +7,7 @@
 
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 
+import { latestOnlyByKey } from "@/lib/util/async/latest-only";
 import { normalizePath } from "@/lib/util/paths";
 
 /** How many project paths each row lookup keeps cached - comfortably more than
@@ -36,7 +37,8 @@ export function createVisiblePathBatch<Value>({
 }) {
   const values = new SvelteMap<string, Value | null>();
   const originalPaths = new SvelteMap<string, string>();
-  const latestRequests = new SvelteMap<string, symbol>();
+  /** The newest load per path wins, whether a batch or a one-path refresh. */
+  const settleLoad = latestOnlyByKey<string>();
   const refreshRequests = new SvelteMap<string, symbol>();
   const pending = new SvelteSet<string>();
   // Cached values still shown, but re-asked the next time their row is on screen.
@@ -69,7 +71,20 @@ export function createVisiblePathBatch<Value>({
     if (oldest !== undefined) {
       values.delete(oldest);
       originalPaths.delete(oldest);
-      latestRequests.delete(oldest);
+    }
+  }
+
+  /** One batch's outcome, never rejecting: every path in it settles against
+   *  the same answer, and a failure leaves them unresolved for a later retry. */
+  async function loadOutcome(paths: string[]) {
+    try {
+      return {
+        isLoaded: true,
+        loaded: await load(paths)
+      } as const;
+    } catch (error) {
+      console.warn("pade: project row lookup failed, will retry on the next mount", error);
+      return { isLoaded: false } as const;
     }
   }
 
@@ -83,29 +98,27 @@ export function createVisiblePathBatch<Value>({
     const keys = [...pending];
     pending.clear();
     const paths = keys.map(key => originalPaths.get(key) ?? key);
-    const requests = keys.map(key => {
-      const request = Symbol(key);
-      latestRequests.set(key, request);
-      return request;
-    });
+    const loading = loadOutcome(paths);
     isLoading = true;
-    try {
-      const loaded = await load(paths);
-      for (const [i, key] of keys.entries()) {
-        if (latestRequests.get(key) !== requests[i]) {
-          continue;
-        }
-
-        publish({
+    const answers = await Promise.all(
+      keys.map(key =>
+        settleLoad({
           key,
-          value: loaded[paths[i]] ?? null
+          promise: loading,
+          isCurrent: () => true
+        })
+      )
+    );
+    isLoading = false;
+
+    for (const [i, answer] of answers.entries()) {
+      const isPublishable = answer.isFresh && answer.value.isLoaded;
+      if (isPublishable) {
+        publish({
+          key: keys[i],
+          value: answer.value.loaded[paths[i]] ?? null
         });
       }
-    } catch (error) {
-      // Leave the paths unresolved so a later mount can retry them.
-      console.warn("pade: project row lookup failed, will retry on the next mount", error);
-    } finally {
-      isLoading = false;
     }
 
     if (pending.size > 0) {
@@ -197,13 +210,16 @@ export function createVisiblePathBatch<Value>({
   async function refresh(path: string) {
     const key = normalizePath(path);
     const refreshRequest = Symbol(key);
-    latestRequests.set(key, refreshRequest);
     refreshRequests.set(key, refreshRequest);
     pending.delete(key);
 
-    let loaded: Record<string, Value>;
+    let answer: Awaited<ReturnType<typeof settleLoad<Record<string, Value>>>>;
     try {
-      loaded = await load([path]);
+      answer = await settleLoad({
+        key,
+        promise: load([path]),
+        isCurrent: () => true
+      });
     } catch {
       return undefined;
     } finally {
@@ -212,11 +228,11 @@ export function createVisiblePathBatch<Value>({
       }
     }
 
-    const loadedValue = loaded[path] ?? null;
-    if (latestRequests.get(key) !== refreshRequest) {
+    if (!answer.isFresh) {
       return value(path);
     }
 
+    const loadedValue = answer.value[path] ?? null;
     publish({
       key,
       value: loadedValue
