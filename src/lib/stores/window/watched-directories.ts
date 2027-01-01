@@ -52,10 +52,10 @@ export function createWatchedDirectories() {
   return function watchDirectories(request: WatchRequest) {
     const own = { ...request };
     requests.add(own);
-    sync();
+    queueMicrotask(async () => await sync());
     return () => {
       requests.delete(own);
-      sync();
+      queueMicrotask(async () => await sync());
     };
   };
 }

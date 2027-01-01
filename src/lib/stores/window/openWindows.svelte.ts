@@ -77,8 +77,9 @@ export function createOpenWindows() {
     trackers += 1;
 
     if (trackers === 1) {
-      subscription = onMessage(EventType.WINDOWS_CHANGED, invalidate);
-      startListening(subscription);
+      const own = onMessage(EventType.WINDOWS_CHANGED, invalidate);
+      subscription = own;
+      queueMicrotask(async () => await startListening(own));
     }
 
     let isTracking = true;
