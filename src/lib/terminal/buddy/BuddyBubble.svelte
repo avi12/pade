@@ -58,6 +58,7 @@
     // pane opens mid-bubble), so no line lands between the two.
     async function readCurrentSpeech() {
       await stopListening.ready();
+
       if (!isCurrent) {
         return;
       }
