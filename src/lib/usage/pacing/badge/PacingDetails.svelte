@@ -5,6 +5,7 @@
   // overrides, and what pacing did - in that order.
 
   import { adaptedChoice } from "@/lib/stores/usage/usageAdapt.svelte";
+  import { minuteTime, secondTime } from "@/lib/usage/clock";
   import type { pacingStatus } from "@/lib/stores/usage/pacingStatus.svelte";
   import PacedSession from "@/lib/usage/pacing/badge/PacedSession.svelte";
   import PacingActions from "@/lib/usage/pacing/badge/PacingActions.svelte";
@@ -18,8 +19,6 @@
     resume: ReturnType<typeof pacingResume>;
   } = $props();
 
-  const COUNTDOWN_TICK_MS = 1000;
-
   const lines = $derived(
     pacingFacts({
       verdict: status.verdict,
@@ -31,27 +30,21 @@
   // countdown, and back (CSS swaps the two spans).
   const countdownToggleId = $derived(`pacing-countdown-${sessionId}`);
   let isCountdown = $state(false);
-  let now = $state(Date.now());
+  // A countdown counts down, so it reads the second clock; a clock time only
+  // needs the minute one.
+  const now = $derived.by(() => {
+    if (isCountdown) {
+      return secondTime();
+    }
+
+    return minuteTime();
+  });
   const history = $derived(
     status.history.map(entry => `${spokenTime({
       time: entry.at,
       now
     })} ${entry.text}`)
   );
-
-  // A countdown counts down: while it shows, the clock ticks each second. A
-  // clock time needs no tick.
-  $effect(() => {
-    if (!isCountdown) {
-      return;
-    }
-
-    now = Date.now();
-    const timer = setInterval(() => {
-      now = Date.now();
-    }, COUNTDOWN_TICK_MS);
-    return () => clearInterval(timer);
-  });
 </script>
 
 <h4 class="section-label">Usage pacing</h4>

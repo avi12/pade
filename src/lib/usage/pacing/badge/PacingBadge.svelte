@@ -7,6 +7,7 @@
   import { adaptedChoice } from "@/lib/stores/usage/usageAdapt.svelte";
   import { pacingStatus } from "@/lib/stores/usage/pacingStatus.svelte";
   import { hint } from "@/lib/ui/tooltip/hint.svelte";
+  import { minuteTime } from "@/lib/usage/clock";
   import PacingDetails from "@/lib/usage/pacing/badge/PacingDetails.svelte";
   import { pacingFactText, pacingResume } from "@/lib/usage/pacing/engine/steps/pacing-policy";
 
@@ -40,7 +41,7 @@
 
     return pacingFactText({
       fact: resume,
-      now: Date.now()
+      now: minuteTime()
     });
   });
   const popoverId = $derived(`pacing-${sessionId}`);

@@ -4,6 +4,7 @@
   // button - greyed out while there is nothing for it to clear.
   import { askToResetLimits } from "@/lib/stores/usage/limitReset.svelte";
   import type { LimitReset } from "@/lib/types/usage";
+  import { minuteTime } from "@/lib/usage/clock";
   import { limitResetExpiry, limitResetKind, NOTHING_TO_RESET } from "@/lib/usage/limit-reset/limit-reset-kind";
   import { formatCount } from "@/lib/util/format";
 
@@ -15,7 +16,7 @@
   const expiry = $derived(
     limitResetExpiry({
       offer,
-      now: Date.now()
+      now: minuteTime()
     })
   );
 </script>
