@@ -116,4 +116,71 @@ describe("followProjects", () => {
     expect(onchange).toHaveBeenCalledWith(API);
     expect(store.projectLanguageShares(API)).toEqual([share("Go")]);
   });
+
+  it("runs one recount per project at a time, so a mix moves once", async () => {
+    let apiLanguage = "TypeScript";
+    const slowCounts: PromiseWithResolvers<void>[] = [];
+    let isSlow = false;
+    mocks.sendMessage.mockImplementation(async (command, data) => {
+      if (command !== Command.IDE_PROJECT_LANGUAGES) {
+        return undefined;
+      }
+
+      if (isSlow) {
+        const gate = Promise.withResolvers<void>();
+        slowCounts.push(gate);
+        await gate.promise;
+      }
+
+      const { paths } = LANGUAGES_ARGUMENTS.parse(data);
+      return Object.fromEntries(paths.map(path => [path, [share(apiLanguage)]]));
+    });
+    const fresh = await freshStore();
+    const onchange = vi.fn(async () => undefined);
+    fresh.store.followProjects({
+      paths: [API],
+      onchange
+    });
+    await vi.advanceTimersByTimeAsync(WATCH_SETTLE_MS);
+
+    isSlow = true;
+    apiLanguage = "Go";
+    fresh.announceChange(API);
+    await vi.advanceTimersByTimeAsync(RECOUNT_SETTLE_MS);
+    fresh.announceChange(API);
+    await vi.advanceTimersByTimeAsync(RECOUNT_SETTLE_MS);
+    while (slowCounts.length > 0) {
+      slowCounts.shift()?.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+    }
+
+    expect(onchange).toHaveBeenCalledTimes(1);
+  });
+
+  it("subscribes again after the backend refused the listener", async () => {
+    mocks.sendMessage.mockResolvedValue({});
+    const fresh = await freshStore();
+    const stop = vi.fn();
+    mocks.onMessage.mockReturnValueOnce(
+      Object.assign(stop, {
+        async ready() {
+          throw new Error("refused");
+        }
+      })
+    );
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+
+    fresh.store.followProjects({
+      paths: [APP],
+      async onchange() {}
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    fresh.store.followProjects({
+      paths: [APP],
+      async onchange() {}
+    });
+
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(mocks.onMessage.mock.calls.filter(([type]) => type === EventType.LANGUAGES_CHANGED)).toHaveLength(2);
+  });
 });

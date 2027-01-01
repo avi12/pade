@@ -8,7 +8,9 @@
 import { untrack } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 
+import type { MessageSubscription } from "@/lib/ipc/define-tauri-messaging";
 import { Command, EventType, onMessage, sendMessage } from "@/lib/ipc/messaging";
+import { invalidateEditors } from "@/lib/stores/workspace/active-project/editors.svelte";
 import { frontProject } from "@/lib/stores/workspace/active-project/frontProject.svelte";
 import { isFollowedProject, watchedProjectPaths } from "@/lib/stores/workspace/project-rows/followed-projects";
 import { refreshCachedProjectIcon } from "@/lib/stores/workspace/project-rows/projectIcons.svelte";
@@ -17,6 +19,7 @@ import {
   PROJECT_ROW_CACHE_LIMIT
 } from "@/lib/stores/workspace/project-rows/visiblePathBatch.svelte";
 import type { LanguageShare } from "@/lib/types/editor";
+import { createKeyedSerialQueue } from "@/lib/util/async/serial-queue";
 
 /** Rows scroll past in bursts; the watch follows them once the list settles. */
 const WATCH_SETTLE_MS = 300;
@@ -26,7 +29,10 @@ const RECOUNT_SETTLE_MS = 1_500;
 
 let watchTimer: ReturnType<typeof setTimeout> | undefined;
 const recountTimers = new SvelteMap<string, ReturnType<typeof setTimeout>>();
-let isListening = false;
+let stopChanges: MessageSubscription | undefined;
+/** One recount per project at a time, so each one's before/after compares
+ *  against the count the previous one published. */
+const enqueueRecount = createKeyedSerialQueue<string>();
 let visiblePaths: string[] = [];
 /** The projects the window follows and what to do when one's languages change. */
 let followed: {
@@ -80,26 +86,41 @@ async function recount(path: string) {
   }
 }
 
-async function listenForChanges() {
-  await onMessage(EventType.LANGUAGES_CHANGED, ({ data: path }) => {
+/** Forget a listener the backend refused, so the next caller subscribes again. */
+async function releaseIfRefused(subscription: MessageSubscription) {
+  try {
+    await subscription.ready();
+  } catch (error) {
+    subscription();
+    const isStillOwn = stopChanges === subscription;
+    if (isStillOwn) {
+      stopChanges = undefined;
+    }
+
+    console.warn("pade: could not listen for language changes, the next row retries", error);
+  }
+}
+
+function ensureListening() {
+  if (stopChanges) {
+    return;
+  }
+
+  const subscription = onMessage(EventType.LANGUAGES_CHANGED, ({ data: path }) => {
     clearTimeout(recountTimers.get(path));
     recountTimers.set(
       path,
       setTimeout(async () => {
         recountTimers.delete(path);
-        await recount(path);
+        await enqueueRecount({
+          key: path,
+          operation: async () => await recount(path)
+        });
       }, RECOUNT_SETTLE_MS)
     );
-  }).ready();
-}
-
-function ensureListening() {
-  if (isListening) {
-    return;
-  }
-
-  isListening = true;
-  queueMicrotask(listenForChanges);
+  });
+  stopChanges = subscription;
+  queueMicrotask(async () => await releaseIfRefused(subscription));
 }
 
 const projectLanguages = createVisiblePathBatch<LanguageShare[]>({
@@ -148,6 +169,7 @@ $effect.root(() => {
       followProjects({
         paths: path === "" ? [] : [path],
         async onchange(changed) {
+          invalidateEditors(changed);
           await onFrontProjectChange?.(changed);
         }
       })
