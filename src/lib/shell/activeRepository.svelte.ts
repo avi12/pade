@@ -8,6 +8,7 @@ import { Command, sendMessage } from "@/lib/ipc/messaging";
 import { activeMemberIn } from "@/lib/stores/workspace/active-project/workspaceMembers.svelte";
 import { latestOnly } from "@/lib/util/async/latest-only";
 import { settledValue } from "@/lib/util/async/settled";
+import { remoteUrls } from "@/panels/vcs/remoteUrls.svelte";
 
 export function createActiveRepository({
   project
@@ -23,7 +24,8 @@ export function createActiveRepository({
   // The checked-out branch - the branch pill (empty when the project isn't a git
   // repo or HEAD is detached).
   let currentBranch = $state("");
-  // Whether the repo has a remote - a local-only repo has nothing to open in a
+  // Whether the repo has a remote, read through the side panels' one home for
+  // each project's remote URL - a local-only repo has nothing to open in a
   // browser, so the pill's Ctrl-click-opens-on-remote affordance is suppressed.
   let hasRemote = $state(false);
 
@@ -61,10 +63,7 @@ export function createActiveRepository({
         promise: sendMessage(Command.VCS_BRANCH_OF, { paths: [member] }),
         fallback: {}
       }),
-      settledValue<string | null>({
-        promise: sendMessage(Command.VCS_REMOTE_URL, { cwd: member }),
-        fallback: null
-      })
+      remoteUrls.load(member)
     ]);
     const clearsAtStart = clearCount;
     const answer = await settleLoad({
