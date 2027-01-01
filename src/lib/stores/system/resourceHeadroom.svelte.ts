@@ -196,7 +196,25 @@ export function createResourceHeadroom(host: ResourceHeadroomHost) {
     tellInBackground(requests);
   }
 
-  async function sample() {
+  // Bumped by every start and dispose, so a reading that lands after the store
+  // was stopped (or restarted) is dropped instead of acting on the sessions.
+  let runGeneration = 0;
+  let isSampling = false;
+
+  async function sampleOnce() {
+    if (isSampling) {
+      return;
+    }
+
+    isSampling = true;
+    try {
+      await sample(runGeneration);
+    } finally {
+      isSampling = false;
+    }
+  }
+
+  async function sample(generation: number) {
     const isAnyHeadroomSet = HeadroomResource.options.some(resource => host.headroom(resource) !== null);
     if (!isAnyHeadroomSet) {
       latestLoad = null;
@@ -212,6 +230,11 @@ export function createResourceHeadroom(host: ResourceHeadroomHost) {
       load = await sendMessage(Command.SYSTEM_LOAD);
     } catch (error) {
       console.warn("pade: could not read the machine's load", error);
+      return;
+    }
+
+    const isStaleRun = generation !== runGeneration;
+    if (isStaleRun) {
       return;
     }
 
@@ -258,11 +281,19 @@ export function createResourceHeadroom(host: ResourceHeadroomHost) {
   return {
     /** Start reading the machine's load. */
     start() {
-      queueMicrotask(sample);
-      timer = setInterval(sample, SAMPLE_INTERVAL_MILLISECONDS);
+      const isRunning = timer !== undefined;
+      if (isRunning) {
+        return;
+      }
+
+      runGeneration += 1;
+      queueMicrotask(sampleOnce);
+      timer = setInterval(sampleOnce, SAMPLE_INTERVAL_MILLISECONDS);
     },
     dispose() {
+      runGeneration += 1;
       clearInterval(timer);
+      timer = undefined;
     }
   };
 }
