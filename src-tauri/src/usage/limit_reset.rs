@@ -14,7 +14,7 @@
 use crate::util::off_worker;
 use crate::util::off_worker_or_default;
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Mutex, PoisonError};
 use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
@@ -159,38 +159,95 @@ pub(crate) async fn limit_reset_claim(grant_id: GrantId) -> Result<LimitResetOut
     off_worker(move || claim(&grant_id)).await
 }
 
-/// The last offers the endpoint answered, and when. Cached as long as a meter
-/// reading ([`USAGE_CACHE_TTL`]): the offers come off the same rate-limited
-/// usage endpoint, and asking on every reading as well got the endpoint
-/// refusing both.
-static OFFER_CACHE: Mutex<Option<(Instant, Vec<LimitReset>)>> = Mutex::new(None);
+/// The last offers the endpoint answered, and when, plus a generation a claim
+/// bumps. Cached as long as a meter reading ([`USAGE_CACHE_TTL`]): the offers
+/// come off the same rate-limited usage endpoint, and asking on every reading
+/// as well got the endpoint refusing both.
+#[derive(Default)]
+struct OfferCache {
+    generation: u64,
+    answered: Option<(Instant, Vec<LimitReset>)>,
+}
 
-/// The offers, from the cache while it is fresh. A failed request (offline, or
-/// the endpoint refusing a burst) keeps the last answer rather than hiding
-/// resets the account still holds.
-fn fetch_offers() -> Vec<LimitReset> {
-    let cached = OFFER_CACHE.lock().ok().and_then(|guard| guard.clone());
-    if let Some((read_at, offers)) = &cached {
-        let is_cache_fresh = read_at.elapsed() < USAGE_CACHE_TTL;
-        if is_cache_fresh {
-            return offers.clone();
+impl OfferCache {
+    const fn new() -> Self {
+        Self {
+            generation: 0,
+            answered: None,
         }
     }
 
-    let Ok(offers) = request_offers() else {
-        return cached.map_or_default(|(_, offers)| offers);
-    };
-    if let Ok(mut guard) = OFFER_CACHE.lock() {
-        *guard = Some((Instant::now(), offers.clone()));
+    fn fresh(&self, now: Instant) -> Option<Vec<LimitReset>> {
+        let (read_at, offers) = self.answered.as_ref()?;
+        let is_fresh = now.saturating_duration_since(*read_at) < USAGE_CACHE_TTL;
+        is_fresh.then(|| offers.clone())
     }
-    offers
+
+    /// Settle an ask that started at `generation`. An answer that a claim
+    /// overtook may still list the grant just spent, so it is neither cached
+    /// nor shown. A failed ask (offline, or the endpoint refusing a burst)
+    /// keeps the last answer rather than hiding resets the account still holds.
+    fn settle(&mut self, settled: SettledAsk) -> Vec<LimitReset> {
+        if settled.generation != self.generation {
+            return Vec::new();
+        }
+        let Ok(offers) = settled.answer else {
+            return self
+                .answered
+                .as_ref()
+                .map_or_default(|(_, offers)| offers.clone());
+        };
+        self.answered = Some((settled.answered_at, offers.clone()));
+        offers
+    }
+
+    /// Drop the cached answer and outdate any ask in flight - after a claim.
+    fn invalidate(&mut self) {
+        self.generation = self.generation.wrapping_add(1);
+        self.answered = None;
+    }
+}
+
+/// One finished offer ask, as [`OfferCache::settle`] takes it.
+struct SettledAsk {
+    generation: u64,
+    answer: Result<Vec<LimitReset>, OfferUnanswered>,
+    answered_at: Instant,
+}
+
+static OFFER_CACHE: Mutex<OfferCache> = Mutex::new(OfferCache::new());
+
+fn offer_cache() -> std::sync::MutexGuard<'static, OfferCache> {
+    OFFER_CACHE.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The offers, from the cache while it is fresh. A miss asks under Claude's
+/// usage fetch gate, so concurrent misses (and the meter's own reading of the
+/// same endpoint) wait for one ask instead of each firing their own.
+fn fetch_offers() -> Vec<LimitReset> {
+    if let Some(offers) = offer_cache().fresh(Instant::now()) {
+        return offers;
+    }
+    let gate = super::fetch_gate(super::UsageAgent::Claude);
+    let _asking = gate.lock().unwrap_or_else(PoisonError::into_inner);
+    let generation = {
+        let cache = offer_cache();
+        if let Some(offers) = cache.fresh(Instant::now()) {
+            return offers;
+        }
+        cache.generation
+    };
+    let answer = request_offers();
+    offer_cache().settle(SettledAsk {
+        generation,
+        answer,
+        answered_at: Instant::now(),
+    })
 }
 
 /// Forget the cached offer, so the next read asks again - after a claim.
 fn forget_offer() {
-    if let Ok(mut guard) = OFFER_CACHE.lock() {
-        *guard = None;
-    }
+    offer_cache().invalidate();
 }
 
 /// The offer request got no answer: offline, signed out, or refused.

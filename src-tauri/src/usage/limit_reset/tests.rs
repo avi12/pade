@@ -1,5 +1,6 @@
 use crate::usage::limit_reset::{
-    offered_resets, GrantId, LimitReset, LimitResetOutcome, ResetKind, ResetStatus,
+    offered_resets, GrantId, LimitReset, LimitResetOutcome, OfferCache, OfferUnanswered, ResetKind,
+    ResetStatus, SettledAsk,
 };
 
 fn is_grant_id(text: &str) -> bool {
@@ -209,4 +210,55 @@ fn a_grant_id_is_lowercase_word_characters_only() {
     assert!(is_grant_id("opus55-launch-promax-20260921"));
     assert!(!is_grant_id("bad\"id"));
     assert!(!is_grant_id(""));
+}
+
+fn one_offer() -> Vec<LimitReset> {
+    vec![LimitReset {
+        grant_id: "grant-1".into(),
+        label: String::new(),
+        resets_left: 1,
+        ends_at: None,
+        kind: ResetKind::Session,
+        has_usage_to_clear: true,
+    }]
+}
+
+/// An offer ask that a claim overtook must not cache (or show) the grant the
+/// claim just spent.
+#[test]
+fn an_ask_overtaken_by_a_claim_is_dropped() {
+    let mut cache = OfferCache::new();
+    let started = cache.generation;
+    cache.invalidate();
+    let now = std::time::Instant::now();
+    let shown = cache.settle(SettledAsk {
+        generation: started,
+        answer: Ok(one_offer()),
+        answered_at: now,
+    });
+    crate::test_support::assert_empty(&shown);
+    assert!(cache.fresh(now).is_none());
+}
+
+#[test]
+fn a_current_ask_is_cached_and_a_failed_one_keeps_it() {
+    let mut cache = OfferCache::new();
+    let now = std::time::Instant::now();
+    let generation = cache.generation;
+    let answer = Ok(one_offer());
+    assert_eq!(
+        cache.settle(SettledAsk {
+            generation,
+            answer,
+            answered_at: now
+        }),
+        one_offer()
+    );
+    assert_eq!(cache.fresh(now), Some(one_offer()));
+    let failed = SettledAsk {
+        generation,
+        answer: Err(OfferUnanswered),
+        answered_at: now,
+    };
+    assert_eq!(cache.settle(failed), one_offer());
 }
