@@ -10,6 +10,11 @@ use std::sync::Mutex;
 pub(crate) struct Requests(AtomicU64);
 
 impl Requests {
+    /// No request begun yet; `const` so a `static` can hold one.
+    pub(crate) const fn new() -> Self {
+        Self(AtomicU64::new(0))
+    }
+
     /// Take a ticket for a new request, superseding every earlier one.
     pub(crate) fn begin(&self) -> u64 {
         self.0.fetch_add(1, Ordering::SeqCst) + 1
