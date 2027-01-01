@@ -102,4 +102,27 @@ describe("createDefaultFollower", () => {
       })
     ).toEqual([]);
   });
+
+  it("forgets a closed session, so an id seen again counts as new", () => {
+    const follow = createDefaultFollower();
+    follow({
+      sessions,
+      prefs: {}
+    });
+    follow({
+      sessions: [],
+      prefs: {}
+    });
+
+    expect(
+      follow({
+        sessions,
+        prefs: {
+          agentModelGlobal: {
+            claude: sonnet
+          }
+        }
+      })
+    ).toEqual([]);
+  });
 });

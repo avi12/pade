@@ -8,7 +8,8 @@ import type { Prefs } from "@/lib/types/settings";
 /** A tracker to call whenever the sessions or prefs change. It returns the
  *  switches for the sessions whose default changed since the last call - a
  *  session seen for the first time already launched on its own, and a cleared
- *  default leaves it running what it has. */
+ *  default leaves it running what it has. A closed session is forgotten, so
+ *  the memory holds only the sessions still open. */
 export function createDefaultFollower() {
   const seenBySession = new Map<string, string>();
 
@@ -34,6 +35,13 @@ export function createDefaultFollower() {
           session,
           choice
         });
+      }
+    }
+
+    const openIds = new Set(sessions.map(session => session.id));
+    for (const id of seenBySession.keys()) {
+      if (!openIds.has(id)) {
+        seenBySession.delete(id);
       }
     }
 
