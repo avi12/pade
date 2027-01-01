@@ -10,14 +10,13 @@
   import { hint } from "@/lib/ui/tooltip/hint.svelte";
 
   // Draggable divider between the terminal area and the side panel. The
-  // persisted width lives in prefs (SSOT); `width` is the local mirror the drag
-  // moves live without a backend write per frame, bound up to the `.body` grid
-  // that lays the column out (capped at 60% of the window by a CSS clamp, so the
-  // terminal is never swallowed). Mirrors the design's `panelW` +
-  // `startPanelResize`/`resetPanelW`.
-  let { width = $bindable(), isResizing = $bindable() }: {
-    width: number;
-    isResizing: boolean;
+  // persisted width lives in prefs (SSOT). `dragWidth` is the width a live drag
+  // holds without a backend write per frame, null otherwise, bound up to the
+  // `.body` grid that derives its column from it (capped at 60% of the window by
+  // a CSS clamp, so the terminal is never swallowed). Mirrors the design's
+  // `panelW` + `startPanelResize`/`resetPanelW`.
+  let { dragWidth = $bindable(null) }: {
+    dragWidth?: number | null;
   } = $props();
 
   const NUDGE_PIXELS = 16;
@@ -26,21 +25,15 @@
 
   let elResizer = $state<HTMLDivElement>();
 
-  // Adopt a width persisted in prefs (e.g. loaded at boot, or reset) - but never
-  // while a drag is live, so the pointer stays in charge of the frame.
-  $effect(() => {
-    const persisted = effective.sidePanelWidth;
-    if (!isResizing) {
-      width = persisted;
-    }
-  });
+  // While dragging the pointer is in charge of the frame; otherwise prefs are.
+  const width = $derived(dragWidth ?? effective.sidePanelWidth);
 
-  // `updatePrefs` assigns `prefs` synchronously before its first await, so
-  // calling this before clearing `isResizing` means the adopt-effect already sees
-  // the new value and won't briefly revert the drag. A failed settings write just
-  // keeps the width on screen; there is nothing to undo.
-  async function persistWidth() {
-    await Promise.allSettled([updatePrefs({ sidePanelWidth: Math.round(width) })]);
+  // `updatePrefs` holds the new width as pending at once, before its first
+  // await, so releasing the drag right after calling this never shows the old
+  // width. A failed settings write just keeps the width on screen; there is
+  // nothing to undo.
+  async function persistWidth(next: number) {
+    await Promise.allSettled([updatePrefs({ sidePanelWidth: Math.round(next) })]);
   }
 
   // Clamp a proposed width to [min, 60% of the body] - the same ceiling the CSS
@@ -53,13 +46,11 @@
   }
 
   async function nudge(delta: number) {
-    width = clampWidth(width + delta);
-    await persistWidth();
+    await persistWidth(clampWidth(width + delta));
   }
 
   async function reset() {
-    width = SIDE_PANEL_DEFAULT_WIDTH;
-    await persistWidth();
+    await persistWidth(SIDE_PANEL_DEFAULT_WIDTH);
   }
 </script>
 
@@ -102,7 +93,7 @@
     e.preventDefault();
     const elHandle = e.currentTarget;
     elHandle.setPointerCapture(e.pointerId);
-    isResizing = true;
+    dragWidth = width;
     document.body.style.cursor = "col-resize";
     document.body.style.userSelect = "none";
 
@@ -112,7 +103,7 @@
         return;
       }
 
-      width = clampWidth(elBody.getBoundingClientRect().right - move.clientX);
+      dragWidth = clampWidth(elBody.getBoundingClientRect().right - move.clientX);
     }
     async function finish() {
       elHandle.removeEventListener("pointermove", onMove);
@@ -120,10 +111,10 @@
       elHandle.removeEventListener("pointercancel", finish);
       document.body.style.cursor = "";
       document.body.style.userSelect = "";
-      // Persist first (updates prefs synchronously), then release the drag
-      // guard so the adopt-effect sees the final width, not the old.
-      const persisting = persistWidth();
-      isResizing = false;
+      // Persist first (prefs hold it at once), then release the drag, so the
+      // derived width moves straight to the final value, never the old one.
+      const persisting = persistWidth(width);
+      dragWidth = null;
       await persisting;
     }
     elHandle.addEventListener("pointermove", onMove);

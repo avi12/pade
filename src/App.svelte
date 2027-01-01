@@ -44,8 +44,6 @@
   let workspaceScreen = $state<WorkspaceScreen>();
   // The open side panel (lib/shell/side-panels); `null` means none is open.
   let side = $state<Side | null>(Side.FEED);
-  // The side column's width, which SidePanelResizer moves live during a drag.
-  let sidePanelWidth = $state(effective.sidePanelWidth);
   // Only the focused window publishes Discord presence (see windowServices).
   let isWindowFocused = $state(document.hasFocus());
 
@@ -341,7 +339,6 @@
       {windowSessions}
       bind:elPanes
       bind:side
-      bind:sidePanelWidth
     />
   {:else}
     <BootSplash />

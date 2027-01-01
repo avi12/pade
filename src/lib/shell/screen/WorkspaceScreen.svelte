@@ -5,7 +5,7 @@
   import type { StoredChatRegistry } from "@/lib/session/chats/chat-registry";
   import { paneIdsAfterSplit, sessionsAfterReorder } from "@/lib/session/panes/pane-layout";
   import SessionTabs from "@/lib/session/SessionTabs.svelte";
-  import { SIDE_PANEL_MAXIMUM_FRACTION, SIDE_PANEL_MINIMUM_WIDTH } from "@/lib/settings/prefs.svelte";
+  import { effective, SIDE_PANEL_MAXIMUM_FRACTION, SIDE_PANEL_MINIMUM_WIDTH } from "@/lib/settings/prefs.svelte";
   import type { createActiveRepository } from "@/lib/shell/activeRepository.svelte";
   import { animatePaneIn, paneDropAt } from "@/lib/shell/screen/pane-dom";
   import RecoveryNotes from "@/lib/shell/screen/RecoveryNotes.svelte";
@@ -48,7 +48,6 @@
     projectLabel,
     isTemp,
     side = $bindable(),
-    sidePanelWidth = $bindable(),
     elPanes = $bindable(),
     chatRegistry,
     elsewhereSessions,
@@ -79,8 +78,6 @@
     isTemp: boolean;
     /** The open side panel; `null` means none is open. */
     side: Side | null;
-    /** The side column's width, which SidePanelResizer moves live during a drag. */
-    sidePanelWidth: number;
     /** The panes container, so a drop's pointer can be hit-tested against the panes. */
     elPanes?: HTMLElement;
     /** Every project's persisted chats, for the left rail. */
@@ -113,7 +110,10 @@
   // pane out of the split (see TerminalPanes' `onpopout`). Reported by the
   // dragged pane's Terminal via the same engine hint the tab-split path uses.
   let isPaneDragOverTabs = $state(false);
-  let isResizingSidePanel = $state(false);
+  /** The width a live side-panel drag holds, null while no drag runs. */
+  let sidePanelDragWidth = $state<number | null>(null);
+  const sidePanelWidth = $derived(sidePanelDragWidth ?? effective.sidePanelWidth);
+  const isResizingSidePanel = $derived(sidePanelDragWidth !== null);
 
   // Active agent id - Config shows only its files, and the usage panel's pacing
   // reads its account.
@@ -269,7 +269,7 @@
       />
 
       {#if side !== null}
-        <SidePanelResizer bind:width={sidePanelWidth} bind:isResizing={isResizingSidePanel} />
+        <SidePanelResizer bind:dragWidth={sidePanelDragWidth} />
         <SidePanel agent={activeAgent} agents={realAgents} {onshowpicker} {project} {side} />
       {/if}
     </main>
