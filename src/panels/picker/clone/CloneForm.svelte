@@ -30,9 +30,8 @@
   const REMOTE_PROBE_DEBOUNCE_MILLISECONDS = 500;
 
   let cloneUrl = $state("");
-  let cloneName = $state("");
-  // Auto-fill the folder name from the URL only until the user edits it.
-  let isCloneNameEdited = $state(false);
+  // What the user typed as the folder name; until then it follows the URL.
+  let typedCloneName = $state<string | null>(null);
   let cloneUsername = $state("");
   let clonePassword = $state("");
   let isCloning = $state(false);
@@ -50,9 +49,20 @@
   });
 
   const cloneUrlValid = $derived(isCloneUrl(cloneUrl));
-  const cloneNameValid = $derived(isProjectName(cloneName));
   const remoteSettled = $derived(cloneUrlValid && remoteProbe.url === cloneUrl.trim());
   const remoteReachable = $derived(remoteSettled && remoteProbe.reachable);
+  const cloneName = $derived.by(() => {
+    if (typedCloneName !== null) {
+      return typedCloneName;
+    }
+
+    if (!remoteReachable) {
+      return "";
+    }
+
+    return repositoryFolderName(cloneUrl);
+  });
+  const cloneNameValid = $derived(isProjectName(cloneName));
   const remoteChecking = $derived(cloneUrlValid && !remoteSettled);
   const remoteUnreachable = $derived(remoteSettled && !remoteProbe.reachable);
   // An SSH-style URL with no key on disk can't authenticate - offer HTTPS
@@ -99,14 +109,6 @@
       }
     });
   });
-
-  $effect(() => {
-    if (isCloneNameEdited) {
-      return;
-    }
-
-    cloneName = remoteReachable ? repositoryFolderName(cloneUrl) : "";
-  });
 </script>
 
 <form
@@ -152,10 +154,9 @@
         id="clone-name"
         class="new-project-name"
         autocomplete="off"
-        oninput={() => (isCloneNameEdited = true)}
         placeholder="repo"
         spellcheck="false"
-        bind:value={cloneName}
+        bind:value={() => cloneName, typed => (typedCloneName = typed)}
       />
     </div>
   </div>

@@ -59,15 +59,12 @@
   }
 
   let isListOpen = $state(false);
-  // The selected suggestion. One option is always selected while the list is
-  // visible - the reconciler effect below enforces it; -1 only while hidden.
-  let activeIndex = $state(-1);
-  // What was last selected, remembered across re-filters so the reconciler can
+  // What was last selected, remembered across re-filters so the selection can
   // follow the same folder to its new position (or fall to the nearest one).
-  let lastSelected: {
+  let lastSelected = $state.raw<{
     directory: string;
     index: number;
-  } | null = null;
+  } | null>(null);
   let elList = $state<HTMLUListElement | null>(null);
 
   // The OS path separator - appended when a highlighted suggestion is Tab-accepted
@@ -82,6 +79,27 @@
     probe.result.suggestions.filter(directory => normalizePath(directory) !== normalizePath(probe.path))
   );
   const listVisible = $derived(isListOpen && suggestions.length > 0);
+  // While the list shows, one option is always selected, by one formula:
+  //
+  //   next = survivorIndex ≥ 0 ? survivorIndex : min(previousIndex, lastIndex)
+  //
+  // - a surviving option is followed by value to its new position; a vanished
+  // one falls to the nearest remaining position (its old index, clamped to the
+  // new end - a removed bottom selects the new bottom); no previous selection
+  // means previousIndex 0, the top. -1 only while hidden.
+  const activeIndex = $derived.by(() => {
+    if (!listVisible) {
+      return -1;
+    }
+
+    const survivorIndex = lastSelected ? suggestions.indexOf(lastSelected.directory) : -1;
+    if (survivorIndex >= 0) {
+      return survivorIndex;
+    }
+
+    const previousIndex = lastSelected?.index ?? 0;
+    return Math.min(previousIndex, suggestions.length - 1);
+  });
   const activeId = $derived.by(() => {
     if (activeIndex < 0) {
       return undefined;
@@ -136,34 +154,14 @@
     }
   });
 
-  // Move the selection - shared by the arrow keys and the reconciler, so the
-  // remembered selection always matches what's highlighted.
+  // Move the selection - the arrow keys remember the folder they highlight, so
+  // the selection follows it across re-filters.
   function select(index: number) {
-    activeIndex = index;
     lastSelected = {
       directory: suggestions[index],
       index
     };
   }
-
-  // While the list shows, one option is always selected, by one formula:
-  //
-  //   next = survivorIndex ≥ 0 ? survivorIndex : min(previousIndex, lastIndex)
-  //
-  // - a surviving option is followed by value to its new position; a vanished
-  // one falls to the nearest remaining position (its old index, clamped to the
-  // new end - a removed bottom selects the new bottom); no previous selection
-  // means previousIndex 0, the top.
-  $effect(() => {
-    if (!listVisible) {
-      return;
-    }
-
-    const survivorIndex = lastSelected ? suggestions.indexOf(lastSelected.directory) : -1;
-    const previousIndex = lastSelected?.index ?? 0;
-    const lastIndex = suggestions.length - 1;
-    select(survivorIndex >= 0 ? survivorIndex : Math.min(previousIndex, lastIndex));
-  });
 
   /** Focus the field - how a host lands the user here (the quick-start form's
    *  "New root folder…" jump, or a folder dropped on the local field). */
@@ -176,7 +174,6 @@
   function pick(directory: string) {
     value = directory;
     isListOpen = false;
-    activeIndex = -1;
     lastSelected = null;
     elInput?.focus();
   }
@@ -243,7 +240,6 @@
       // not close on the same press that only dismisses the suggestions.
       e.preventDefault();
       isListOpen = false;
-      activeIndex = -1;
       lastSelected = null;
     }
   }}
