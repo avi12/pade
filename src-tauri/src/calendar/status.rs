@@ -1,5 +1,6 @@
 //! What the windows are told about the connection.
 
+use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use serde::Serialize;
@@ -117,8 +118,16 @@ pub(super) fn current_status(app: &AppHandle) -> CalendarStatus {
     }
 }
 
-/// Tell every window. Same threads as [`current_status`].
+/// Serialises [`announce`]: the sign-in, disconnect and sync threads each take
+/// a snapshot and emit it, and without this an older snapshot could be emitted
+/// after a newer one and leave every window showing a stale status.
+static ANNOUNCING: Mutex<()> = Mutex::new(());
+
+/// Tell every window. Same threads as [`current_status`]. The snapshot is
+/// taken and emitted under [`ANNOUNCING`], so the last announce to start is the
+/// last one the windows see. Callers hold no calendar lock here.
 pub(super) fn announce(app: &AppHandle) {
+    let _announcing = ANNOUNCING.lock().unwrap_or_else(PoisonError::into_inner);
     if let Err(error) = app.emit(STATUS_EVENT, current_status(app)) {
         eprintln!("[pade] calendar: could not tell the windows: {error}");
     }
