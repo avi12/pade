@@ -36,6 +36,9 @@ const CHECK_EVERY: Duration = Duration::from_hours(6);
 
 /// After a failed check (no network at sign-in, GitHub down).
 const RETRY_AFTER: Duration = Duration::from_mins(30);
+/// How long one manifest fetch may take before the check gives up and retries
+/// later, so a stalled connection never wedges the watch thread.
+const FETCH_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// The folder a checkout builds into - an exe under it is a development build.
 const BUILD_DIRECTORY: &str = "target";
@@ -54,8 +57,18 @@ impl UpdateState {
             .clone()
     }
 
-    fn set_newer(&self, offer: Offer) {
-        *self.newer.lock().unwrap_or_else(PoisonError::into_inner) = Some(offer);
+    /// Keep `offer` unless an equal or newer one is already held: two checks
+    /// can overlap, and the older manifest may answer last. Answers whether
+    /// `offer` is now the one held.
+    fn set_newer(&self, offer: Offer) -> bool {
+        let mut newer = self.newer.lock().unwrap_or_else(PoisonError::into_inner);
+        let is_newest = newer
+            .as_ref()
+            .is_none_or(|held| offer.version > held.version);
+        if is_newest {
+            *newer = Some(offer);
+        }
+        is_newest
     }
 }
 
@@ -159,18 +172,19 @@ fn check(state: &UpdateState) -> Result<Option<Offer>, String> {
     let floor = state
         .newer()
         .map_or(current, |offer| offer.version.max(current));
-    let manifest = ureq::get(&feed_url())
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(FETCH_TIMEOUT))
+        .build()
+        .into();
+    let manifest = agent
+        .get(&feed_url())
         .header("User-Agent", &user_agent())
         .call()
         .map_err(|error| error.to_string())?
         .body_mut()
         .read_to_string()
         .map_err(|error| error.to_string())?;
-    let offer = offer_from(&manifest, floor);
-    if let Some(offer) = &offer {
-        state.set_newer(offer.clone());
-    }
-    Ok(offer)
+    Ok(offer_from(&manifest, floor).filter(|offer| state.set_newer(offer.clone())))
 }
 
 /// Start the watch: check at start and every few hours while PADE runs.
