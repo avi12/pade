@@ -17,9 +17,12 @@ const ignoredPaths = vi.hoisted(() => {
   const value: string[] = [];
   /** Runs while the backend is still answering. */
   const whileAsked: (() => void)[] = [];
+  /** Answers handed out in order before `value`, to resolve them out of order. */
+  const pending: Promise<string[]>[] = [];
   return {
     value,
-    whileAsked
+    whileAsked,
+    pending
   };
 });
 const gitignore = vi.hoisted(() => ({ isPresent: false }));
@@ -37,7 +40,7 @@ vi.mock("@/lib/ipc/messaging", async importOriginal => {
           happen();
         }
 
-        return ignoredPaths.value;
+        return ignoredPaths.pending.shift() ?? ignoredPaths.value;
       }
 
       if (command === messaging.Command.WATCH_STATUS) {
@@ -211,6 +214,38 @@ describe("feed per project", () => {
     expect(feedStore.events.find(event => event.id === late.id)?.isIgnored).toBe(true);
   });
 
+  it("keeps the newest ignore answer when an older one resolves late", async () => {
+    keepFeedsOf([FRONT]);
+    const generated = change({
+      root: FRONT,
+      name: "generated.ts"
+    });
+    await land(generated);
+    const older = Promise.withResolvers<string[]>();
+    const newer = Promise.withResolvers<string[]>();
+    ignoredPaths.pending.push(older.promise, newer.promise);
+    const announce = handlers.get(EventType.FEED_IGNORE_CHANGED);
+
+    const olderRemark = announce?.({
+      data: {
+        root: FRONT
+      }
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    const newerRemark = announce?.({
+      data: {
+        root: FRONT
+      }
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    newer.resolve([generated.path]);
+    await newerRemark;
+    older.resolve([]);
+    await olderRemark;
+
+    expect(feedStore.events.map(event => event.isIgnored)).toEqual([true]);
+  });
+
   it("offers the ignored switch only while the project has a .gitignore", async () => {
     keepFeedsOf([FRONT]);
     expect(feedStore.hasGitignore).toBe(false);
@@ -240,5 +275,42 @@ describe("feed per project", () => {
 
     expect(sendMessage).toHaveBeenCalledWith(Command.WATCH_STATUS, { root: FRONT });
     expect(sendMessage).toHaveBeenCalledWith(Command.WATCH_STATUS, { root: BEHIND });
+  });
+});
+
+describe("feed subscription", () => {
+  it("rolls back every listener when one is refused, so a retry hears each event once", async () => {
+    vi.resetModules();
+    handlers.clear();
+    const messaging = await import("@/lib/ipc/messaging");
+    vi.mocked(messaging.onMessage).mockImplementation((event, handler) => {
+      const key: string = event;
+      handlers.set(key, handler);
+      const stop = fakeSubscription(() => handlers.delete(key));
+      const isRefused = key === EventType.FEED_IGNORE_CHANGED && !handlers.has("refused-once");
+      if (!isRefused) {
+        return stop;
+      }
+
+      handlers.set("refused-once", () => undefined);
+      return Object.assign(() => stop(), {
+        async ready() {
+          throw new Error("refused");
+        }
+      });
+    });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const fresh = await import("@/lib/stores/workspace/change-feed/feed.svelte");
+
+    fresh.keepFeedsOf([FRONT]);
+    await vi.waitFor(() => expect(warn).toHaveBeenCalled());
+    expect(handlers.has(EventType.FEED_CHANGE)).toBe(false);
+    fresh.keepFeedsOf([FRONT]);
+    await vi.waitFor(() => expect(handlers.has(EventType.FEED_IGNORE_CHANGED)).toBe(true));
+
+    expect(vi.mocked(messaging.onMessage).mock.calls.filter(([event]) => event === EventType.FEED_CHANGE)).toHaveLength(
+      2
+    );
+    expect(handlers.has(EventType.FEED_CHANGE)).toBe(true);
   });
 });

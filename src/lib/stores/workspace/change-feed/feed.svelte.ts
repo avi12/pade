@@ -17,6 +17,7 @@ import { eventsForLiveWatch, readFeedSnapshot, saveFeedSnapshot } from "@/lib/fe
 import { Command, EventType, onMessage, sendMessage } from "@/lib/ipc/messaging";
 import { frontProject } from "@/lib/stores/workspace/active-project/frontProject.svelte";
 import type { ChangeEvent } from "@/lib/types/feed";
+import { latestOnlyByKey } from "@/lib/util/async/latest-only";
 import { baseName } from "@/lib/util/paths";
 
 // Editor/tool scratch files that churn during an atomic save (write to a temp
@@ -42,7 +43,7 @@ const feedsByProject = new SvelteMap<string, ChangeEvent[]>();
 const armedAtByProject = new SvelteMap<string, number>();
 
 // The stream is subscribed exactly once for the process lifetime.
-let isSubscribed = false;
+let stopFeedSubscription: (() => void) | undefined;
 
 /** The front project's live feed - newest-first and capped. Reactive, so the
  *  panel re-renders as events land whether or not it is currently mounted, and
@@ -180,6 +181,8 @@ function fileChange(event: ChangeEvent) {
 // comes back, and the "hide ignored" switch appears or goes with the file.
 // The backend is the one authority on "ignored" (git's own rules in a repo, the
 // root .gitignore + tech inference otherwise); the store only asks.
+const settleIgnored = latestOnlyByKey<string>();
+
 async function remarkIgnored(root: string) {
   await liveArmedAt(root);
   const events = feedsByProject.get(root) ?? NO_EVENTS;
@@ -189,11 +192,18 @@ async function remarkIgnored(root: string) {
   }
 
   const asked = new Set(paths);
-  const nowIgnored = new Set(await sendMessage(Command.FEED_IGNORED, { paths }));
+  const answer = await settleIgnored({
+    key: root,
+    promise: sendMessage(Command.FEED_IGNORED, { paths }),
+    isCurrent: () => feedsByProject.has(root)
+  });
   const current = feedsByProject.get(root);
-  if (current === undefined) {
+  const isApplicable = answer.isFresh && current !== undefined;
+  if (!isApplicable) {
     return;
   }
+
+  const nowIgnored = new Set(answer.value);
 
   feedsByProject.set(
     root,
@@ -215,19 +225,34 @@ async function remarkIgnored(root: string) {
 /** Subscribe once to the backend feed stream. Idempotent - a second call is a
  *  no-op - and never unsubscribed, so events accumulate across panel remounts. */
 async function startFeedSubscription() {
-  if (isSubscribed) {
+  if (stopFeedSubscription) {
     return;
   }
 
-  isSubscribed = true;
+  const subscriptions = [
+    onMessage(EventType.FEED_CHANGE, ({ data: event }) => fileChange(event)),
+    onMessage(EventType.FEED_IGNORE_CHANGED, async ({ data: { root } }) => await remarkIgnored(root))
+  ];
+  function stopAll() {
+    for (const stop of subscriptions) {
+      stop();
+    }
+    removeEventListener("pagehide", saveFeedsOnUnload);
+  }
+
+  stopFeedSubscription = stopAll;
   addEventListener("pagehide", saveFeedsOnUnload);
   try {
-    await onMessage(EventType.FEED_CHANGE, ({ data: event }) => fileChange(event)).ready();
-    await onMessage(EventType.FEED_IGNORE_CHANGED, async ({ data: { root } }) => await remarkIgnored(root)).ready();
-  } catch {
-    // Re-arm on a failed subscribe so the next held-set change can try again.
-    isSubscribed = false;
-    removeEventListener("pagehide", saveFeedsOnUnload);
+    await Promise.all(subscriptions.map(async subscription => await subscription.ready()));
+  } catch (error) {
+    // Roll back every listener, so a retry never leaves one hearing twice.
+    stopAll();
+    const isStillOwn = stopFeedSubscription === stopAll;
+    if (isStillOwn) {
+      stopFeedSubscription = undefined;
+    }
+
+    console.warn("pade: could not subscribe to the change feed, the next held-set change retries", error);
   }
 }
 
