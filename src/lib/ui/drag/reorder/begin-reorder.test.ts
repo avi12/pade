@@ -1,3 +1,4 @@
+/// <reference types="node" />
 // Characterizes the gesture `beginReorder` runs, with the DOM helpers stubbed so it
 // needs no browser: what a press, a move, a release, an Escape and a drop-out each
 // commit, report and clean up. Pins behaviour so the engine can be split safely.

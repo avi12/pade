@@ -56,21 +56,21 @@
     });
     // Listening first, then reading what the pet already says (a reattached
     // pane opens mid-bubble), so no line lands between the two.
-    async function readCurrentSpeech() {
+    async function readCurrentSpeech(id: string) {
       await stopListening.ready();
 
       if (!isCurrent) {
         return;
       }
 
-      const speech = await sendMessage(Command.AGENT_BUDDY_SPEECH, { conversationId: conversation });
+      const speech = await sendMessage(Command.AGENT_BUDDY_SPEECH, { conversationId: id });
       const isAnswerFresh = isCurrent && !isEventSeen;
       if (isAnswerFresh) {
         line = speech;
       }
     }
 
-    queueMicrotask(readCurrentSpeech);
+    queueMicrotask(async () => await readCurrentSpeech(conversation));
     return () => {
       isCurrent = false;
       stopListening();
