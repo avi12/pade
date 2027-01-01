@@ -16,6 +16,7 @@ import { sessionStatus } from "@/lib/stores/session/sessions.svelte";
 import { SessionStatus } from "@/lib/types/agent";
 import type { Agent, AgentSession, ModelChoice } from "@/lib/types/agent";
 import type { Settings } from "@/lib/types/settings";
+import { createSerialQueue } from "@/lib/util/async/serial-queue";
 import { normalizePath } from "@/lib/util/paths";
 
 /** What a resumed session that was mid-turn is told, so its turn goes on. */
@@ -68,6 +69,11 @@ export type Relocator = ReturnType<typeof createRelocator>;
 /** Move/rename/delete entry points for one app shell, sharing the lock-handling
  *  flow. */
 export function createRelocator(host: RelocateHost) {
+  // One relocation at a time: each one kills, moves and resumes over the same
+  // session list, so a second one interleaved would kill sessions the first is
+  // resuming or move a folder the first still holds.
+  const enqueueRelocation = createSerialQueue();
+
   function isOpenWorkspaceUnder(base: string) {
     return isUnderDirectory({
       directory: host.currentProject(),
@@ -170,7 +176,11 @@ export function createRelocator(host: RelocateHost) {
     }
   }
 
-  async function relocate({ from, run }: { from: string; run: () => Promise<string> }) {
+  async function relocate(target: { from: string; run: () => Promise<string> }) {
+    return await enqueueRelocation(async () => await relocateInTurn(target));
+  }
+
+  async function relocateInTurn({ from, run }: { from: string; run: () => Promise<string> }) {
     const toResume = await releaseLock(from);
 
     // Run the backend move/rename (also re-points every external reference).
@@ -271,7 +281,11 @@ export function createRelocator(host: RelocateHost) {
    *  resume, and the shell lets go of it if it was the open project.
    *  `removeFromDisk` is the backend removal - owned-only for `remove`, ungated
    *  for `removeDirectory`. */
-  async function deleteVia({
+  async function deleteVia(target: { path: string; removeFromDisk: (path: string) => Promise<Settings> }) {
+    return await enqueueRelocation(async () => await deleteInTurn(target));
+  }
+
+  async function deleteInTurn({
     path,
     removeFromDisk
   }: {

@@ -104,4 +104,37 @@ describe("createRelocator", () => {
     await expect(moveWorkspace(fake.relocateHost)).rejects.toThrow("lookup failed");
     expect(fake.relaunched).toEqual(["a"]);
   });
+
+  it("runs a second relocation only once the first has resumed its sessions", async () => {
+    const calls: string[] = [];
+    const moves: (() => void)[] = [];
+    backend.mockImplementation(async command => {
+      calls.push(command);
+
+      if (command === Command.WORKSPACE_MOVE) {
+        await new Promise<void>(resolve => {
+          moves.push(resolve);
+        });
+        return DESTINATION;
+      }
+
+      return [];
+    });
+    const fake = host();
+    const relocator = createRelocator(fake.relocateHost);
+    const target = {
+      from: SOURCE,
+      destinationDirectory: "C:\\work"
+    };
+    const first = relocator.move(target);
+    const second = relocator.move(target);
+    await vi.waitFor(() => expect(moves).toHaveLength(1));
+    const killsBeforeFirstMove = calls.filter(command => command === Command.PTY_KILL);
+    expect(killsBeforeFirstMove).toHaveLength(2);
+    moves[0]();
+    await vi.waitFor(() => expect(moves).toHaveLength(2));
+    expect(fake.relaunched).toEqual(["a", "b"]);
+    moves[1]();
+    await Promise.all([first, second]);
+  });
 });
