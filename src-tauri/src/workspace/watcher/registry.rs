@@ -273,6 +273,9 @@ pub(crate) fn release_watches_under(app: &AppHandle, folder: &Path) {
     let window_watch_sets: Vec<Arc<WindowWatches>> = windows.values().cloned().collect();
     drop(windows);
     for watches in window_watch_sets {
+        // Outdate any `watch_projects` still asking git: it would otherwise
+        // re-arm a watch inside the folder right after this releases it.
+        watches.arm_requests.begin();
         let released: Vec<Arc<ProjectWatch>> = {
             let Ok(mut projects) = watches.projects.lock() else {
                 continue;
