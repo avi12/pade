@@ -76,10 +76,12 @@ interface RunningSession {
 
 function fakeHost({
   registry = EMPTY_REGISTRY,
-  running = []
+  running = [],
+  frontProject = () => PROJECT
 }: {
   registry?: StoredChatRegistry;
   running?: RunningSession[];
+  frontProject?: () => string;
 } = {}) {
   const launches: Launch[] = [];
   const labels: {
@@ -108,7 +110,8 @@ function fakeHost({
     isOpen: id => running.some(session => session.id === id) || launches.some(launch => launch.sessionId === id),
     setLabel: target => labels.push(target),
     sessions: () => running,
-    launchFreshChat: options => freshChats.push(options)
+    launchFreshChat: options => freshChats.push(options),
+    frontProject
   };
   return {
     host,
@@ -354,6 +357,22 @@ describe("joinProjectChats", () => {
 });
 
 describe("enterProjectChats", () => {
+  it("launches nothing once the window has moved on to another project", async () => {
+    const fake = fakeHost({
+      registry: PERSISTED_REGISTRY,
+      frontProject: () => "C:\\repositories\\elsewhere"
+    });
+    await enterProjectChats({
+      host: fake.host,
+      target: {
+        path: PROJECT,
+        initialPrompt: "build it"
+      }
+    });
+    expect(fake.launches).toEqual([]);
+    expect(fake.freshChats).toEqual([]);
+  });
+
   it("restores persisted chats without a fresh one", async () => {
     const fake = fakeHost({ registry: PERSISTED_REGISTRY });
     await enterProjectChats({

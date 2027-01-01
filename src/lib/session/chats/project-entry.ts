@@ -8,6 +8,7 @@
 
 import { persistedChat } from "@/lib/session/chats/chat-registry";
 import {
+  isStillInFront,
   launchArgumentsFrom,
   restoreChat,
   restoreProjectChats,
@@ -196,6 +197,14 @@ export async function enterProjectChats({ host, target }: { host: ProjectEntryHo
     host,
     target
   });
+  const hasWindowMovedOn = !isStillInFront({
+    host,
+    project: target.path
+  });
+  if (hasWindowMovedOn) {
+    return;
+  }
+
   if (target.resume !== undefined) {
     resumeRecordedConversation({
       host,

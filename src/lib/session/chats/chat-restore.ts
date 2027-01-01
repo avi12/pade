@@ -7,6 +7,7 @@
 import { Command, sendMessage } from "@/lib/ipc/messaging";
 import { chatsForProject } from "@/lib/session/chats/chat-registry";
 import type { PersistedChat, StoredChatRegistry } from "@/lib/session/chats/chat-registry";
+import { isSameProject } from "@/lib/session/chats/session-projects";
 import type { Agent, ModelChoice } from "@/lib/types/agent";
 import { settledValue } from "@/lib/util/async/settled";
 
@@ -27,6 +28,18 @@ export interface ChatRestoreHost {
   select: (id: string) => void;
   isOpen: (id: string) => boolean;
   setLabel: (target: { id: string; label: string }) => void;
+  /** The project the window has in front right now, re-read after every
+   *  await so a restore stops once the window has moved on. */
+  frontProject: () => string;
+}
+
+/** Whether the window still has `project` in front, so a restore that
+ *  awaited may still launch into it. */
+export function isStillInFront({ host, project }: { host: Pick<ChatRestoreHost, "frontProject">; project: string }) {
+  return isSameProject({
+    left: host.frontProject(),
+    right: project
+  });
 }
 
 /** The arguments that reopen this chat's conversation, or none when its
@@ -56,8 +69,14 @@ export function launchArgumentsFrom(resumeArguments: string[]) {
 /** Relaunch one persisted chat on its own conversation, beside whatever the
  *  window already runs. Its session id is kept, so the chat stays itself. */
 export async function restoreChat(target: Parameters<typeof lookUpChat>[0]) {
+  const found = await lookUpChat(target);
+  const isOpenedMeanwhile = target.host.isOpen(found.chat.id);
+  if (isOpenedMeanwhile) {
+    return;
+  }
+
   launchChat({
-    ...(await lookUpChat(target)),
+    ...found,
     host: target.host,
     project: target.project
   });
@@ -154,8 +173,16 @@ export async function restoreProjectChats({
     );
   for (const lookup of lookups) {
     const found = await lookup;
-    // Something else may have opened the chat while it was being looked up.
-    if (host.isOpen(found.chat.id)) {
+    const hasWindowMovedOn = !isStillInFront({
+      host,
+      project
+    });
+    if (hasWindowMovedOn) {
+      return true;
+    }
+
+    const isOpenedMeanwhile = host.isOpen(found.chat.id);
+    if (isOpenedMeanwhile) {
       continue;
     }
 

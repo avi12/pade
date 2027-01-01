@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { sendMessage } from "@/lib/ipc/messaging";
 import type * as messagingModule from "@/lib/ipc/messaging";
 import type { StoredChatRegistry } from "@/lib/session/chats/chat-registry";
-import { restoreProjectChats, shouldStartFreshChat } from "@/lib/session/chats/chat-restore";
+import { restoreChat, restoreProjectChats, shouldStartFreshChat } from "@/lib/session/chats/chat-restore";
 import type { ChatRestoreHost } from "@/lib/session/chats/chat-restore";
 
 vi.mock("@/lib/ipc/messaging", async importOriginal => {
@@ -43,6 +43,7 @@ function registry() {
 
 function host(chats: StoredChatRegistry) {
   const launched: string[] = [];
+  const front = { project: PROJECT };
   const labels: {
     id: string;
     label: string;
@@ -57,10 +58,12 @@ function host(chats: StoredChatRegistry) {
     },
     select: id => selected.push(id),
     isOpen: id => launched.includes(id),
-    setLabel: target => labels.push(target)
+    setLabel: target => labels.push(target),
+    frontProject: () => front.project
   };
   return {
     restoreHost,
+    front,
     launched,
     labels,
     selected
@@ -142,6 +145,34 @@ describe("restoreProjectChats", () => {
     expect(fake.launched).toEqual(["a", "b"]);
   });
 
+  it("stops launching once the window has moved on during the lookups", async () => {
+    const stored = registry();
+    stored.chats.push({
+      ...stored.chats[0],
+      id: "b"
+    });
+    const answers: ((resumeArguments: string[]) => void)[] = [];
+    async function holdAnswer() {
+      return await new Promise<string[]>(resolve => {
+        answers.push(resolve);
+      });
+    }
+
+    vi.mocked(sendMessage).mockImplementationOnce(holdAnswer).mockImplementationOnce(holdAnswer);
+    const fake = host(stored);
+    const restoring = restoreProjectChats({
+      host: fake.restoreHost,
+      project: PROJECT
+    });
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    fake.front.project = "";
+    answers[0]([]);
+    answers[1]([]);
+    await restoring;
+    expect(fake.launched).toEqual([]);
+    expect(fake.selected).toEqual([]);
+  });
+
   it("still restores a chat whose resume lookup failed, and the ones after it", async () => {
     const stored = registry();
     stored.chats.push({
@@ -179,5 +210,29 @@ describe("restoreProjectChats", () => {
     });
     expect(restored).toBe(false);
     expect(fake.launched).toEqual([]);
+  });
+});
+
+describe("restoreChat", () => {
+  it("skips the launch when the chat was opened while it was looked up", async () => {
+    let answer: ((resumeArguments: string[]) => void) | undefined;
+    vi.mocked(sendMessage).mockImplementationOnce(
+      async () =>
+        await new Promise<string[]>(resolve => {
+          answer = resolve;
+        })
+    );
+    const stored = registry();
+    const fake = host(stored);
+    const restoring = restoreChat({
+      host: fake.restoreHost,
+      project: PROJECT,
+      chat: stored.chats[0]
+    });
+    await vi.waitFor(() => expect(answer).toBeDefined());
+    fake.launched.push("a");
+    answer?.([]);
+    await restoring;
+    expect(fake.launched).toEqual(["a"]);
   });
 });
