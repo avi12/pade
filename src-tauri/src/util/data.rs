@@ -3,6 +3,7 @@
 
 pub(crate) mod digest;
 pub(crate) mod encoding;
+pub(crate) mod file_lock;
 pub(crate) mod json;
 pub(crate) mod lenient;
 pub(crate) mod validated;

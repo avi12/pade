@@ -17,6 +17,7 @@ pub(crate) use self::data::digest::{instance_key, short_digest};
 pub(crate) use self::data::encoding::{
     base64_encode, base64_url_encode, lowercase_hex, percent_decode, percent_encode,
 };
+pub(crate) use self::data::file_lock::with_file_lock;
 pub(crate) use self::data::json::json_string_field;
 pub(crate) use self::data::json::{read_json, read_jsonc, write_atomically, write_json_atomically};
 pub(crate) use self::data::{lenient, validated};

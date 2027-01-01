@@ -2,14 +2,20 @@
 
 use std::io;
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::Serialize;
 
+/// Numbers each temporary file this process writes, so two threads writing
+/// the same file never share one.
+static NEXT_TEMPORARY: AtomicU64 = AtomicU64::new(0);
+
 /// Write `bytes` to `path` atomically: a temporary file beside it, named by this
-/// process so two writers never share one, renamed over it - so a reader never
-/// sees half a file.
+/// process and this call so two writers never share one, renamed over it - so a
+/// reader never sees half a file.
 pub(crate) fn write_atomically(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    let temporary = path.with_extension(format!("{}.tmp", std::process::id()));
+    let call = NEXT_TEMPORARY.fetch_add(1, Ordering::Relaxed);
+    let temporary = path.with_extension(format!("{}-{call}.tmp", std::process::id()));
     std::fs::write(&temporary, bytes)?;
     std::fs::rename(&temporary, path)
 }
