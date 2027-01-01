@@ -178,6 +178,7 @@ pub(crate) fn on_destroyed(window: &Window) {
     crate::platform::recovery::disarm(window.label());
     if !crate::platform::recovery::is_recreate_pending() {
         crate::terminal::pty::kill_owned(window.app_handle(), window.label());
+        crate::terminal::runner::kill_owned(window.app_handle(), window.label());
         handoff::forget(window.app_handle(), window.label());
     }
     broadcast_windows_changed(window.app_handle());

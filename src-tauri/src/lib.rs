@@ -283,5 +283,6 @@ pub fn run() {
             if let Some(host) = handle.try_state::<terminal::pty_host::client::HostClient>() {
                 terminal::pty::kill_all(host.inner());
             }
+            terminal::runner::kill_all(handle);
         });
 }

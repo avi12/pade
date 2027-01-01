@@ -14,6 +14,7 @@
 //! dock row receives them.
 
 mod lines;
+mod registry;
 
 use crate::util::off_worker;
 use std::collections::HashMap;
@@ -22,6 +23,7 @@ use std::process::{Child, Stdio};
 use std::sync::mpsc::{self, Receiver};
 
 use lines::CappedLines;
+use registry::{is_superseded, retire, take_owned, RunnerIdentity};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -149,8 +151,19 @@ struct PumpRequest<R: BufRead> {
     app: AppHandle,
     owner: String,
     id: String,
+    identity: RunnerIdentity,
     stream: RunnerStream,
     reader: R,
+}
+
+/// Whether a runner's thread may still speak for its id: true until a newer
+/// runner has taken the id over (a stopped runner may still finish its output).
+fn is_still_current(app: &AppHandle, identity: &RunnerIdentity) -> bool {
+    let state = app.state::<RunnerState>();
+    state
+        .0
+        .lock()
+        .is_ok_and(|runners| !is_superseded(&runners, identity))
 }
 
 /// The frame a terminal would leave on a line after in-place `\r` redraws: the
@@ -195,6 +208,7 @@ fn pump_stream<R: BufRead + Send + 'static>(
         app,
         owner,
         id,
+        identity,
         stream,
         reader,
     }: PumpRequest<R>,
@@ -211,6 +225,9 @@ fn pump_stream<R: BufRead + Send + 'static>(
 
     while let Ok(first) = receiver.recv() {
         let batch = collect_batch(first, &receiver);
+        if !is_still_current(&app, &identity) {
+            continue;
+        }
         let _ = app.emit_to(
             &owner,
             RUNNER_DATA_EVENT,
@@ -269,49 +286,53 @@ pub(crate) async fn runner_start(
         let mut child = process.spawn().map_err(|error| error.to_string())?;
         let stdout = child.stdout.take().ok_or("failed to capture stdout")?;
         let stderr = child.stderr.take().ok_or("failed to capture stderr")?;
-
-        let stdout_pump = PumpRequest {
-            app: app.clone(),
-            owner: owner.clone(),
-            id: id.clone(),
-            stream: RunnerStream::Stdout,
-            reader: BufReader::new(stdout),
-        };
-        std::thread::spawn(move || pump_stream(stdout_pump));
-
-        let stderr_pump = PumpRequest {
-            app: app.clone(),
-            owner: owner.clone(),
-            id: id.clone(),
-            stream: RunnerStream::Stderr,
-            reader: BufReader::new(stderr),
-        };
-        std::thread::spawn(move || pump_stream(stderr_pump));
-
         let child = Arc::new(Mutex::new(child));
-        spawn_exit_waiter(app.clone(), owner.clone(), id.clone(), Arc::clone(&child));
 
         let info = RunnerInfo {
-            id,
+            id: id.clone(),
             command,
             cwd,
             started_at: now_milliseconds(),
         };
-        let mut runners = state.0.lock().map_err(|error| error.to_string())?;
-        let access = owner_access(
-            runners
-                .get(&registry_id)
-                .map(|runner| runner.owner.as_str()),
-            &owner,
-        );
-        let is_vacant = access == OwnerAccess::Vacant;
-        if is_vacant {
-            runners.insert(registry_id, Runner { owner, child, info });
+        let access = {
+            let mut runners = state.0.lock().map_err(|error| error.to_string())?;
+            let access = owner_access(
+                runners
+                    .get(&registry_id)
+                    .map(|runner| runner.owner.as_str()),
+                &owner,
+            );
+            if access == OwnerAccess::Vacant {
+                let runner = Runner {
+                    owner: owner.clone(),
+                    child: Arc::clone(&child),
+                    info,
+                };
+                runners.insert(registry_id.clone(), runner);
+            }
+            access
+        };
+
+        let identity = RunnerIdentity {
+            registry_id,
+            child: Arc::clone(&child),
+        };
+        let is_inserted = access == OwnerAccess::Vacant;
+        if is_inserted {
+            let watched = WatchedRunner {
+                app: &app,
+                owner: &owner,
+                id: &id,
+                identity: &identity,
+            };
+            watched.spawn_pump(RunnerStream::Stdout, BufReader::new(stdout));
+            watched.spawn_pump(RunnerStream::Stderr, BufReader::new(stderr));
+            spawn_exit_waiter(app.clone(), owner, id, identity);
             return Ok(());
         }
 
         // A concurrent start won the race: stop this duplicate outside the lock.
-        drop(runners);
+        // It never had pumps or a waiter, so it cannot speak for the winner's id.
         if let Ok(mut duplicate) = child.lock() {
             stop_process_tree(&mut duplicate);
         }
@@ -324,12 +345,36 @@ pub(crate) async fn runner_start(
     .await
 }
 
-/// Wait for a runner's process to exit and emit its code. Polling, rather than
-/// a blocking `wait`, avoids holding the child lock while the process runs.
-fn spawn_exit_waiter(app: AppHandle, owner: String, id: String, child: Arc<Mutex<Child>>) {
+/// A runner that won its map slot, borrowed while its threads are started.
+struct WatchedRunner<'a> {
+    app: &'a AppHandle,
+    owner: &'a str,
+    id: &'a str,
+    identity: &'a RunnerIdentity,
+}
+
+impl WatchedRunner<'_> {
+    fn spawn_pump<R: BufRead + Send + 'static>(&self, stream: RunnerStream, reader: R) {
+        let pump = PumpRequest {
+            app: self.app.clone(),
+            owner: self.owner.to_owned(),
+            id: self.id.to_owned(),
+            identity: self.identity.clone(),
+            stream,
+            reader,
+        };
+        std::thread::spawn(move || pump_stream(pump));
+    }
+}
+
+/// Wait for a runner's process to exit, retire its map entry and emit its
+/// code. Polling, rather than a blocking `wait`, avoids holding the child lock
+/// while the process runs. The exit is announced only while no newer runner
+/// holds the id, so a restart never sees the old process's exit.
+fn spawn_exit_waiter(app: AppHandle, owner: String, id: String, identity: RunnerIdentity) {
     std::thread::spawn(move || {
         let code = loop {
-            let poll = child.lock().map(|mut child| child.try_wait());
+            let poll = identity.child.lock().map(|mut child| child.try_wait());
             match poll {
                 // Exited: report the code (`None` if killed by a signal).
                 Ok(Ok(Some(status))) => break status.code(),
@@ -339,6 +384,15 @@ fn spawn_exit_waiter(app: AppHandle, owner: String, id: String, child: Arc<Mutex
                 Ok(Err(_)) | Err(_) => break None,
             }
         };
+        let state = app.state::<RunnerState>();
+        let Ok(mut runners) = state.0.lock() else {
+            return;
+        };
+        if !retire(&mut runners, &identity) {
+            return;
+        }
+        // Emitted while the map is still locked, so a restart of this id cannot
+        // start and announce itself between the check and this exit.
         let _ = app.emit_to(&owner, RUNNER_EXIT_EVENT, RunnerExit { id, code });
     });
 }
@@ -412,6 +466,47 @@ pub(crate) fn runner_list(
         .filter(|runner| runner.owner == window.label())
         .map(|runner| runner.info.clone())
         .collect())
+}
+
+/// Stop the process trees of runners taken out of the map, each on its own
+/// thread since `taskkill` blocks, and wait for all of them.
+fn stop_all(runners: Vec<Runner>) {
+    std::thread::scope(|scope| {
+        for runner in &runners {
+            scope.spawn(|| {
+                if let Ok(mut child) = runner.child.lock() {
+                    stop_process_tree(&mut child);
+                }
+            });
+        }
+    });
+}
+
+/// A window closed for good: stop every runner it owned, so no dev server keeps
+/// running where no window can reach it. The kill runs off the calling (main)
+/// thread.
+pub(crate) fn kill_owned(app: &AppHandle, owner: &str) {
+    let state = app.state::<RunnerState>();
+    let taken = match state.0.lock() {
+        Ok(mut runners) => take_owned(&mut runners, owner),
+        Err(_) => return,
+    };
+    if taken.is_empty() {
+        return;
+    }
+    std::thread::spawn(move || stop_all(taken));
+}
+
+/// The app is exiting: stop every runner's process tree before it goes.
+pub(crate) fn kill_all(app: &AppHandle) {
+    let Some(state) = app.try_state::<RunnerState>() else {
+        return;
+    };
+    let taken: Vec<Runner> = match state.0.lock() {
+        Ok(mut runners) => runners.drain().map(|(_, runner)| runner).collect(),
+        Err(_) => return,
+    };
+    stop_all(taken);
 }
 
 pub(crate) fn init(app: &AppHandle) {
