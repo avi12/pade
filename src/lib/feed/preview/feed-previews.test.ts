@@ -98,3 +98,49 @@ describe("feed previews", () => {
     expect(previews.paneOf("e4")).toBe(PreviewPane.PREVIEW);
   });
 });
+
+describe("createFeedPreviews in flight", () => {
+  it("shares one fetch between two opens of the same card", async () => {
+    const clip = Promise.withResolvers<null>();
+    const video = vi.fn(async () => clip.promise);
+    const previews = createFeedPreviews({
+      diff: async () => [],
+      image: async () => null,
+      video,
+      text: async () => null
+    });
+    const card = {
+      id: "clip",
+      path: "C:/work/out.mp4"
+    };
+
+    const first = previews.loadCardPreview(card);
+    const second = previews.loadCardPreview(card);
+    clip.resolve(null);
+    await Promise.all([first, second]);
+
+    expect(video).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a failed diff failed after the card's document loads", async () => {
+    const previews = createFeedPreviews({
+      async diff() {
+        throw new Error("gone");
+      },
+      image: async () => null,
+      video: async () => null,
+      text: async () => "# Title"
+    });
+    const card = {
+      id: "doc",
+      path: "C:/work/README.md"
+    };
+
+    await previews.loadCardPreview(card);
+    await previews.loadPreviewDocument(card);
+
+    expect(previews.failedIds.has(card.id)).toBe(true);
+    previews.paneById.set(card.id, PreviewPane.PREVIEW);
+    expect(previews.failedIds.has(card.id)).toBe(false);
+  });
+});

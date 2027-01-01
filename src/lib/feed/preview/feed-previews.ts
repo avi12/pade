@@ -45,6 +45,19 @@ async function transcodeVideo(path: string) {
   return sendMessage(Command.FEED_VIDEO, { path });
 }
 
+/** The fetches a card can make; each fails (and is retried) on its own. */
+const PreviewKind = {
+  DIFF: "diff",
+  IMAGE: "image",
+  VIDEO: "video",
+  DOCUMENT: "document"
+} as const;
+type PreviewKind = (typeof PreviewKind)[keyof typeof PreviewKind];
+
+function fetchKey({ kind, id }: { kind: PreviewKind; id: string }) {
+  return `${kind}:${id}`;
+}
+
 /** One card whose previews are cached under `id`. */
 export interface PreviewCard {
   id: string;
@@ -89,34 +102,102 @@ export function createFeedPreviews(source = FEED_SOURCE) {
   // The sandbox-ready srcdoc (a full HTML document for markdown, the raw file
   // text for HTML), or `null` when its text couldn't be fetched.
   const documentCache = new SvelteMap<string, string | null>();
-  // Ids whose fetch failed, so a re-opened previously-failed card shows
-  // "Couldn't load" rather than the empty-cache "No preview" message.
-  const failedIds = new SvelteSet<string>();
+  // Fetches that failed, per kind and id, so a re-opened previously-failed card
+  // shows "Couldn't load" rather than the empty-cache "No preview" message - and
+  // a document that loads never clears a diff that failed, or the reverse.
+  const failedFetches = new SvelteSet<string>();
   // The pane each previewable card shows, Code until switched.
   const paneById = new SvelteMap<string, PreviewPane>();
+  // Fetches under way, so a card opened twice (or two views of one card) shares
+  // one fetch - one video transcode, not two. Bookkeeping, never rendered.
+  const inFlight = new Map<string, Promise<void>>();
+  // The card kind each id was loaded as, for `failedIds`. Bookkeeping.
+  const cardKinds = new Map<string, PreviewKind>();
+
+  /** Whether the fetch behind the pane a card shows failed. */
+  const failedIds = {
+    has(id: string) {
+      const isPreviewPane = paneById.get(id) === PreviewPane.PREVIEW;
+      const kind = isPreviewPane ? PreviewKind.DOCUMENT : (cardKinds.get(id) ?? PreviewKind.DIFF);
+      return failedFetches.has(
+        fetchKey({
+          kind,
+          id
+        })
+      );
+    }
+  };
+
+  /** Run `operation` for one kind and id once at a time, sharing it with any caller
+   *  that asks while it runs; a failure is recorded against that kind only. */
+  async function fetchOnce({
+    kind,
+    id,
+    isCached,
+    operation
+  }: {
+    kind: PreviewKind;
+    id: string;
+    isCached: boolean;
+    operation: (outcome: { recordSuccess: () => void }) => Promise<void>;
+  }) {
+    const key = fetchKey({
+      kind,
+      id
+    });
+    const running = inFlight.get(key);
+    if (running) {
+      return running;
+    }
+
+    if (isCached) {
+      return;
+    }
+
+    async function run() {
+      try {
+        await operation({ recordSuccess: () => failedFetches.delete(key) });
+      } catch {
+        failedFetches.add(key);
+      } finally {
+        inFlight.delete(key);
+      }
+    }
+
+    const pending = run();
+    inFlight.set(key, pending);
+    return pending;
+  }
 
   // Fill `cache` for `id` from `load` once, recording a failure instead of
-  // rejecting - the shared lazy fetch behind every preview.
+  // rejecting - the shared lazy fetch behind every card preview.
   async function loadOnce<Preview>({
+    kind,
     cache,
     id,
     load
   }: {
+    kind: PreviewKind;
     cache: SvelteMap<string, Preview | null>;
     id: string;
     load: () => Promise<Preview | null>;
   }) {
-    if (cache.has(id)) {
-      return;
-    }
+    cardKinds.set(id, kind);
+    await fetchOnce({
+      kind,
+      id,
+      isCached: cache.has(id),
+      async operation({ recordSuccess }) {
+        try {
+          cache.set(id, await load());
+        } catch (error) {
+          cache.set(id, null);
+          throw error;
+        }
 
-    try {
-      cache.set(id, await load());
-      failedIds.delete(id);
-    } catch {
-      failedIds.add(id);
-      cache.set(id, null);
-    }
+        recordSuccess();
+      }
+    });
   }
 
   /** Fill the preview cache for one card - the picture for an image, the clip
@@ -124,6 +205,7 @@ export function createFeedPreviews(source = FEED_SOURCE) {
   async function loadCardPreview({ id, path }: PreviewCard) {
     if (isImagePath(path)) {
       await loadOnce({
+        kind: PreviewKind.IMAGE,
         cache: imageCache,
         id,
         load: async () => (await source.image(path))?.dataUrl ?? null
@@ -133,6 +215,7 @@ export function createFeedPreviews(source = FEED_SOURCE) {
 
     if (isVideoPath(path)) {
       await loadOnce({
+        kind: PreviewKind.VIDEO,
         cache: videoCache,
         id,
         load: () => source.video(path)
@@ -141,6 +224,7 @@ export function createFeedPreviews(source = FEED_SOURCE) {
     }
 
     await loadOnce({
+      kind: PreviewKind.DIFF,
       cache: diffCache,
       id,
       load: () => source.diff(path)
@@ -163,31 +247,36 @@ export function createFeedPreviews(source = FEED_SOURCE) {
   /** Fetch a markdown/HTML card's text and cache its srcdoc, on the first
    *  switch to Preview only. Never rejects. */
   async function loadPreviewDocument({ id, path }: PreviewCard) {
-    if (documentCache.has(id)) {
-      return;
-    }
+    await fetchOnce({
+      kind: PreviewKind.DOCUMENT,
+      id,
+      isCached: documentCache.has(id),
+      async operation({ recordSuccess }) {
+        let text: string | null;
+        try {
+          text = await source.text(path);
+        } catch (error) {
+          documentCache.set(id, null);
+          throw error;
+        }
 
-    try {
-      const text = await source.text(path);
-      // Nothing to render is not a failure - and not a success either, so an
-      // earlier failure for this card still reads as one.
-      if (text === null) {
-        documentCache.set(id, null);
-        return;
+        // Nothing to render is not a failure - and not a success either, so an
+        // earlier failure for this card still reads as one.
+        if (text === null) {
+          documentCache.set(id, null);
+          return;
+        }
+
+        documentCache.set(
+          id,
+          previewDocument({
+            path,
+            text
+          })
+        );
+        recordSuccess();
       }
-
-      documentCache.set(
-        id,
-        previewDocument({
-          path,
-          text
-        })
-      );
-      failedIds.delete(id);
-    } catch {
-      failedIds.add(id);
-      documentCache.set(id, null);
-    }
+    });
   }
 
   return {
