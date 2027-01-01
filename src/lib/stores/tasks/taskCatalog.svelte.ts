@@ -9,6 +9,7 @@ import { frontProject } from "@/lib/stores/workspace/active-project/frontProject
 import type { ChangeEvent } from "@/lib/types/feed";
 import { ManifestMatch } from "@/lib/types/terminal";
 import type { TaskGroup, TaskManifestDescriptor } from "@/lib/types/terminal";
+import { latestOnly } from "@/lib/util/async/latest-only";
 import { baseName } from "@/lib/util/paths";
 
 export type TaskCatalogSnapshot = Readonly<{
@@ -53,7 +54,8 @@ export function createTaskCatalog(dependencies: TaskCatalogDependencies = defaul
     error: null
   });
 
-  let requestVersion = 0;
+  /** The newest scan of the project still in front wins. */
+  const settleGroups = latestOnly();
   let unlisten: UnlistenFn | undefined;
   let initialization: Promise<void> | undefined;
   let initializationError: string | null = null;
@@ -61,7 +63,10 @@ export function createTaskCatalog(dependencies: TaskCatalogDependencies = defaul
   const currentProject = dependencies.project;
 
   async function refresh(project = currentProject()) {
-    const version = ++requestVersion;
+    const scan = settleGroups({
+      promise: project ? dependencies.list(project) : Promise.resolve([]),
+      isCurrent: () => project === currentProject()
+    });
     if (!project) {
       snapshot = {
         ...snapshot,
@@ -73,24 +78,18 @@ export function createTaskCatalog(dependencies: TaskCatalogDependencies = defaul
     }
 
     try {
-      const groups = await dependencies.list(project);
-      const isStaleResponseOnRefresh = version !== requestVersion || project !== currentProject();
-      if (isStaleResponseOnRefresh) {
+      const answer = await scan;
+      if (!answer.isFresh) {
         return;
       }
 
       snapshot = {
         ...snapshot,
         project,
-        groups,
+        groups: answer.value,
         error: initializationError
       };
     } catch (caughtError) {
-      const isStaleResponse = version !== requestVersion || project !== currentProject();
-      if (isStaleResponse) {
-        return;
-      }
-
       snapshot = {
         ...snapshot,
         project,
