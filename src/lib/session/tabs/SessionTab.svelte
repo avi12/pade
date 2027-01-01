@@ -14,7 +14,7 @@
     namingReturnText,
     toggleNaming
   } from "@/lib/stores/session/sessionNaming.svelte";
-  import { sessionStatus } from "@/lib/stores/session/sessions.svelte";
+  import { shownSessionStatus } from "@/lib/stores/session/shown-status";
   import type { AgentSession } from "@/lib/types/agent";
   import { hint } from "@/lib/ui/tooltip/hint.svelte";
   import PacingBadge from "@/lib/usage/pacing/badge/PacingBadge.svelte";
@@ -99,7 +99,7 @@
       agentId={session.agent.id}
       {isAwaitingChoice}
       sessionId={session.id}
-      status={sessionStatus(session.id)}
+      status={shownSessionStatus(session.id)}
     />
     <span class="label">{sessionLabel(session.id) ?? session.agent.label}</span>
   </button>

@@ -4,7 +4,7 @@
 // boxes and a chat row's dot can never disagree.
 
 import type { SidebarChat } from "@/lib/session/chats/sidebar-projects";
-import { sessionStatus } from "@/lib/stores/session/sessions.svelte";
+import { shownSessionStatus } from "@/lib/stores/session/shown-status";
 import { pacingPause } from "@/lib/stores/usage/pacingPause.svelte";
 import { SessionStatus } from "@/lib/types/agent";
 
@@ -27,7 +27,7 @@ const SHOWN_CHAT_LIMIT = 5;
 /** A chat's status: the one another window reported, else this window's own
  *  reading (reactive). */
 export function chatStatus(chat: Pick<SidebarChat, "id" | "status">) {
-  return chat.status ?? sessionStatus(chat.id);
+  return chat.status ?? shownSessionStatus(chat.id);
 }
 
 /** What a chat is doing: a live agent usage pacing paused is paused (it

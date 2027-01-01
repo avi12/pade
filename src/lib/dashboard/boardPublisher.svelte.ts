@@ -21,7 +21,7 @@ import type { WindowSessions } from "@/lib/shell/sessions/windowSessions.svelte"
 import { sessionModel } from "@/lib/stores/agent/context.svelte";
 import { awaitingChoice } from "@/lib/stores/session/sessionAttention.svelte";
 import { sessionLabel } from "@/lib/stores/session/sessionLabels.svelte";
-import { sessionStatus } from "@/lib/stores/session/sessions.svelte";
+import { shownSessionStatus } from "@/lib/stores/session/shown-status";
 import { feedStore } from "@/lib/stores/workspace/change-feed/feed.svelte";
 import type { AgentSession, SessionStatus } from "@/lib/types/agent";
 
@@ -87,7 +87,7 @@ export function publishToBoard({
       name: sessionLabel(session.id) ?? session.agent.label,
       project: session.project,
       conversationId: session.conversationId,
-      status: sessionStatus(session.id),
+      status: shownSessionStatus(session.id),
       isAwaitingChoice: awaitingChoice(session.id),
       model: running && modelLabel(running),
       summary: summary.text,
@@ -140,7 +140,7 @@ export function publishToBoard({
     });
 
     for (const session of windowSessions.sessions) {
-      const status = sessionStatus(session.id);
+      const status = shownSessionStatus(session.id);
       if (statusSince.get(session.id)?.status !== status) {
         statusSince.set(session.id, {
           status,
@@ -170,7 +170,7 @@ export function publishToBoard({
     await summaryQueue.pulse({
       sessions: windowSessions.sessions,
       statusOf: session => ({
-        status: sessionStatus(session.id),
+        status: shownSessionStatus(session.id),
         statusSince: statusSinceOf(session.id)
       }),
       now: Date.now()

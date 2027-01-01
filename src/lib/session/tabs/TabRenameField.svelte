@@ -4,7 +4,7 @@
 
   import AgentStatusGlyph from "@/lib/session/AgentStatusGlyph.svelte";
   import { sessionLabel, setSessionLabel } from "@/lib/stores/session/sessionLabels.svelte";
-  import { sessionStatus } from "@/lib/stores/session/sessions.svelte";
+  import { shownSessionStatus } from "@/lib/stores/session/shown-status";
   import type { AgentSession } from "@/lib/types/agent";
   import { Key } from "@/lib/ui/keyboard/keys";
   import { parseInput, SessionName } from "@/lib/validate";
@@ -56,7 +56,7 @@
     agentId={session.agent.id}
     {isAwaitingChoice}
     sessionId={session.id}
-    status={sessionStatus(session.id)}
+    status={shownSessionStatus(session.id)}
   />
   <input
     class="rename-input"

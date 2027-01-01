@@ -2,7 +2,7 @@
   // Per-session status dot - mirrors the SessionBadge states. Marks only the
   // collapsed tiers: the strip's overflow dots and the "+N" menu's rows.
 
-  import { sessionStatus } from "@/lib/stores/session/sessions.svelte";
+  import { shownSessionStatus } from "@/lib/stores/session/shown-status";
 
   const { sessionId, isAwaitingChoice }: {
     sessionId: string;
@@ -11,7 +11,7 @@
   } = $props();
 </script>
 
-<span class="dot {sessionStatus(sessionId)}" class:awaiting-choice={isAwaitingChoice}></span>
+<span class="dot {shownSessionStatus(sessionId)}" class:awaiting-choice={isAwaitingChoice}></span>
 
 <style>
   /* Under `.tabs` so the rule keeps the specificity it had in the strip. */
