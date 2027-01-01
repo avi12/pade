@@ -1,6 +1,43 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { namingSignal } from "@/lib/agent/auto-name";
+import type { MessageSubscription } from "@/lib/ipc/define-tauri-messaging";
+
+const feed: {
+  opened: number;
+  stopped: number;
+  confirm: () => void;
+} = vi.hoisted(() => ({
+  opened: 0,
+  stopped: 0,
+  confirm: () => undefined
+}));
+
+vi.mock("@/lib/ipc/messaging", () => ({
+  Command: {},
+  EventType: {
+    FEED_CHANGE: "feed://change"
+  },
+  onMessage() {
+    feed.opened += 1;
+    const subscription: MessageSubscription = Object.assign(
+      () => {
+        feed.stopped += 1;
+      },
+      {
+        async ready() {
+          await new Promise<void>(resolve => {
+            feed.confirm = resolve;
+          });
+          return subscription;
+        }
+      }
+    );
+    return subscription;
+  },
+  sendMessage: async () => null
+}));
+
+const { createAutoNamer, namingSignal } = await import("@/lib/agent/auto-name");
 
 const PROJECT = "C:\\pade\\workspaces\\temp-42";
 
@@ -57,5 +94,22 @@ describe("namingSignal", () => {
     });
 
     expect(signal).toBeNull();
+  });
+});
+
+describe("createAutoNamer", () => {
+  it("stops a listener disposed before the backend confirmed it, and never starts again", async () => {
+    const namer = createAutoNamer({
+      isOptedOut: () => false,
+      labelOf: () => undefined
+    });
+    const starting = namer.start();
+    namer.dispose();
+    feed.confirm();
+    await starting;
+    await namer.start();
+
+    expect(feed.opened).toBe(1);
+    expect(feed.stopped).toBe(1);
   });
 });

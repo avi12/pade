@@ -8,8 +8,7 @@
 // labels via `AutoNameHost` and owns the mount lifecycle; the watcher
 // subscription lives here.
 
-import type { UnlistenFn } from "@tauri-apps/api/event";
-
+import type { MessageSubscription } from "@/lib/ipc/define-tauri-messaging";
 import { Command, EventType, onMessage, sendMessage } from "@/lib/ipc/messaging";
 import { sendSettingsMessage } from "@/lib/settings/settings-requests";
 import { frontProject } from "@/lib/stores/workspace/active-project/frontProject.svelte";
@@ -51,7 +50,8 @@ export interface AutoNameHost {
 export function createAutoNamer(host: AutoNameHost) {
   const touchedByProject = new Map<string, Set<string>>();
   const namedProjects = new Set<string>();
-  let unlisten: UnlistenFn | undefined;
+  let subscription: MessageSubscription | undefined;
+  let isDisposed = false;
 
   function isNamingCandidate(project: string) {
     const isAlreadyNamed = namedProjects.has(project) || Boolean(host.labelOf(project));
@@ -117,14 +117,21 @@ export function createAutoNamer(host: AutoNameHost) {
   // window's projects by the shell - `windowServices` sends `watch_projects`
   // whenever the set it holds changes - so the namer only listens for the
   // changes they produce; it never arms on the (drift-prone) cwd.
+  // Subscribed at once, so a dispose that lands before the backend confirmed
+  // the listener still stops it; started once, and never after a dispose.
   async function start() {
-    unlisten = await onMessage(EventType.FEED_CHANGE, ({ data }) => {
-      void consider(data);
-    }).ready();
+    const isStartable = !isDisposed && subscription === undefined;
+    if (!isStartable) {
+      return;
+    }
+
+    subscription = onMessage(EventType.FEED_CHANGE, async ({ data }) => await consider(data));
+    await subscription.ready();
   }
 
   function dispose() {
-    unlisten?.();
+    isDisposed = true;
+    subscription?.();
   }
 
   return {
