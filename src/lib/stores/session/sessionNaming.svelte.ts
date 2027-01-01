@@ -217,17 +217,30 @@ async function generate({ id, isForced = false }: { id: string; isForced?: boole
   // Stamp the time up front so a concurrent trigger during the in-flight request
   // can't slip a second one in.
   controller.lastGeneratedAt = Date.now();
+  // Naming turned off and on again, a restart or a fresh conversation replaces
+  // the controller: an answer that lands after that belongs to a run that is over.
+  function isCurrentRun() {
+    return controllers.get(id) === controller;
+  }
+
   try {
     // The dashboard's summaries spend the same chats.
-    if (await noticePause()) {
+    const isPaused = await noticePause();
+    const isOver = isPaused || !isCurrentRun();
+    if (isOver) {
+      return;
+    }
+
+    const prompts = await requestPrompts({
+      id,
+      namer
+    });
+    if (!isCurrentRun()) {
       return;
     }
 
     const { isDue, basis } = judgeTopic({
-      prompts: await requestPrompts({
-        id,
-        namer
-      }),
+      prompts,
       basis: controller.basis,
       label: sessionLabel(id),
       isForced
@@ -237,9 +250,14 @@ async function generate({ id, isForced = false }: { id: string; isForced?: boole
       return;
     }
 
+    const reply = await requestName(id);
+    if (!isCurrentRun()) {
+      return;
+    }
+
     await applyGeneratedName({
       id,
-      reply: await requestName(id),
+      reply,
       controller,
       basis
     });
@@ -402,8 +420,11 @@ export function resetNaming(id: string) {
   clearSessionLabel(id);
   const controller = controllers.get(id);
   if (controller !== undefined) {
-    controller.basis = undefined;
-    controller.lastGeneratedAt = NEVER_GENERATED;
+    controllers.set(id, {
+      ...controller,
+      basis: undefined,
+      lastGeneratedAt: NEVER_GENERATED
+    });
   }
 }
 

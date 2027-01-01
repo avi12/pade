@@ -12,6 +12,7 @@ import {
   isNaming,
   isNamingUnavailable,
   namingReturnText,
+  resetNaming,
   setNaming,
   toggleNaming
 } from "@/lib/stores/session/sessionNaming.svelte";
@@ -21,11 +22,18 @@ import { SessionStatus } from "@/lib/types/agent";
 const mocks = vi.hoisted(() => {
   const pauses: { returnsAt: number }[] = [];
   const sent: string[] = [];
-  return {
+  const state: {
+    pauses: typeof pauses;
+    sent: string[];
+    replyKind: string;
+    nameGate: Promise<void> | null;
+  } = {
     pauses,
     sent,
-    replyKind: "named"
+    replyKind: "named",
+    nameGate: null
   };
+  return state;
 });
 
 vi.mock("@/lib/ipc/messaging", async importOriginal => ({
@@ -46,6 +54,7 @@ vi.mock("@/lib/ipc/messaging", async importOriginal => ({
       ];
     }
 
+    await mocks.nameGate;
     const isSpent = mocks.replyKind === "allowanceSpent";
     if (isSpent) {
       mocks.pauses.push({ returnsAt: Date.UTC(2026, 9, 22) });
@@ -175,6 +184,31 @@ describe("an unusable reply", () => {
     );
     expect(sessionLabel("b")).toBeUndefined();
     mocks.replyKind = "named";
+  });
+});
+
+describe("a name that lands after the conversation started over", () => {
+  it("is dropped, so the fresh conversation keeps no label from the old one", async () => {
+    mocks.sent.length = 0;
+    const gate = Promise.withResolvers<void>();
+    mocks.nameGate = gate.promise;
+    setSessionStatus({
+      id: "a",
+      status: SessionStatus.enum.working
+    });
+    const naming = toggleNaming({
+      id: "a",
+      agent: "claude",
+      conversationId: "conversation"
+    });
+    await vi.waitFor(() => expect(mocks.sent).toContain("session_generate_name"));
+
+    resetNaming("a");
+    gate.resolve();
+    mocks.nameGate = null;
+    await naming;
+
+    expect(sessionLabel("a")).toBeUndefined();
   });
 });
 
