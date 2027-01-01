@@ -32,7 +32,7 @@ export async function watchAppUpdate() {
   await onMessage(EventType.UPDATE_AVAILABLE, ({ data }) => {
     status = data;
     showToast(INSTALL_MSIX_NOTICE);
-  });
+  }).ready();
   status = await sendMessage(Command.UPDATE_STATUS);
 }
 

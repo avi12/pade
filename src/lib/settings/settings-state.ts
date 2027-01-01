@@ -36,28 +36,3 @@ export function createVersionedAdopter<T>({ adopt }: { adopt: (fresh: T) => void
     }
   };
 }
-
-async function runAfter<T>({ previous, operation }: { previous: Promise<unknown>; operation: () => Promise<T> }) {
-  await previous;
-  return operation();
-}
-
-/** Resolves once `promise` settles either way - the queue's tail must keep
- *  moving past a failed operation, whose rejection its own caller handles. */
-async function settled(promise: Promise<unknown>) {
-  await Promise.allSettled([promise]);
-}
-
-/** Start each enqueued operation only after the previous one has finished. */
-export function createSerialQueue() {
-  let tail: Promise<unknown> = Promise.resolve();
-
-  return function enqueue<T>(operation: () => Promise<T>) {
-    const request = runAfter({
-      previous: tail,
-      operation
-    });
-    tail = settled(request);
-    return request;
-  };
-}

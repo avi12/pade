@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { fakeSubscription } from "@/lib/ipc/fake-subscription";
 import { Command } from "@/lib/ipc/messaging";
 import type * as messagingModule from "@/lib/ipc/messaging";
 import { forgetSession } from "@/lib/session/lifecycle/session-scope";
@@ -150,7 +151,7 @@ describe("createAutoHandoff", () => {
       return await answerMessage(command);
     });
     function stopListening() {}
-    mocks.onMessage.mockResolvedValue(stopListening);
+    mocks.onMessage.mockReturnValue(fakeSubscription(stopListening));
     let successorSeed: string | undefined;
     const handoff = createAutoHandoff({
       sessions: () => [predecessor],

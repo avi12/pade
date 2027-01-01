@@ -54,7 +54,7 @@
     const stop = await onMessage(EventType.CALENDAR_STATUS_CHANGED, async ({ data }) => {
       status = data;
       await rereadPresence(agent);
-    });
+    }).ready();
     if (isGone) {
       stop();
       return;

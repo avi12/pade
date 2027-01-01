@@ -120,7 +120,7 @@ export function createAutoNamer(host: AutoNameHost) {
   async function start() {
     unlisten = await onMessage(EventType.FEED_CHANGE, ({ data }) => {
       void consider(data);
-    });
+    }).ready();
   }
 
   function dispose() {

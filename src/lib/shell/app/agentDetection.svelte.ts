@@ -52,7 +52,7 @@ export function createAgentDetection() {
   onMount(async () => {
     unlistenDetected = await onMessage(EventType.AGENTS_DETECTED, ({ data }) => {
       agents = data;
-    });
+    }).ready();
   });
   onDestroy(() => unlistenDetected?.());
 

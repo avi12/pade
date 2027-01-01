@@ -97,7 +97,7 @@
       if (root === project) {
         await loadRemote(project);
       }
-    });
+    }).ready();
   });
 
   // The window arms its watches after the panel can mount, so a status read on

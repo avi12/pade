@@ -47,7 +47,7 @@ async function listenForConversationChanges() {
         changedProject: data.project
       })
     );
-  });
+  }).ready();
 }
 
 async function rereadConversations(projects: readonly string[]) {

@@ -208,7 +208,7 @@
   // project re-asks for the visible rows.
   let unlistenGitState: UnlistenFn | undefined;
   onMount(async () => {
-    unlistenGitState = await onMessage(EventType.GIT_STATE, invalidateProjectBranches);
+    unlistenGitState = await onMessage(EventType.GIT_STATE, invalidateProjectBranches).ready();
   });
   onDestroy(() => unlistenGitState?.());
 
@@ -216,7 +216,7 @@
   // "open in another window" marks follow.
   let unlistenWindowsChanged: UnlistenFn | undefined;
   onMount(async () => {
-    unlistenWindowsChanged = await onMessage(EventType.WINDOWS_CHANGED, loadOpenWindows);
+    unlistenWindowsChanged = await onMessage(EventType.WINDOWS_CHANGED, loadOpenWindows).ready();
   });
   onDestroy(() => unlistenWindowsChanged?.());
 </script>

@@ -175,7 +175,7 @@ async function startListeners() {
           });
           return;
         }
-      })
+      }).ready()
     );
     // Nothing can be running under a PTY that has exited, and a fresh session
     // must be free to ask again at once - drop the dead session's throttle entries.
@@ -187,7 +187,7 @@ async function startListeners() {
             lastLivenessCheck.delete(checkKey);
           }
         }
-      })
+      }).ready()
     );
     listenerUnlistens = pendingUnlistens;
   } catch (caughtError) {

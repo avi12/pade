@@ -73,14 +73,14 @@
       if (root === project) {
         scheduledRefresh.schedule();
       }
-    });
+    }).ready();
     // A branch switch, remote change, or git init reshapes the status and the
     // log without necessarily touching a watched file - refresh on it too.
     unlistenGitState = await onMessage(EventType.GIT_STATE, ({ data: { root } }) => {
       if (root === project) {
         scheduledRefresh.schedule();
       }
-    });
+    }).ready();
   });
   onDestroy(() => {
     unlisten?.();

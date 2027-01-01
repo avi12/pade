@@ -168,7 +168,7 @@
     await refresh();
     createRoot ||= popularRoot(settings);
     isLoaded = true;
-    unlisten = await onMessage(EventType.DIRECTORIES_CHANGED, () => rescan.schedule());
+    unlisten = await onMessage(EventType.DIRECTORIES_CHANGED, () => rescan.schedule()).ready();
   });
 
   // Which projects other windows hold, kept live so their rows never offer a
@@ -176,7 +176,7 @@
   let unlistenWindows: (() => void) | undefined;
   onMount(async () => {
     await lifecycle.loadOpenWindows();
-    unlistenWindows = await onMessage(EventType.WINDOWS_CHANGED, () => lifecycle.loadOpenWindows());
+    unlistenWindows = await onMessage(EventType.WINDOWS_CHANGED, () => lifecycle.loadOpenWindows()).ready();
   });
 
   onDestroy(() => {

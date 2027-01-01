@@ -5,10 +5,10 @@
 
 import { Command, sendMessage } from "@/lib/ipc/messaging";
 import type { CommandProtocolMap, SettingsCommand } from "@/lib/ipc/messaging";
-import { createSerialQueue } from "@/lib/settings/settings-state";
 import { adoptSettings, beginSettingsRequest } from "@/lib/settings/settings.svelte";
 import type { Settings } from "@/lib/types/settings";
 import { AddRootStatus } from "@/lib/types/workspace";
+import { createSerialQueue } from "@/lib/util/async/serial-queue";
 
 const enqueueSettingsRequest = createSerialQueue();
 

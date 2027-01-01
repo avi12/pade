@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { fakeSubscription } from "@/lib/ipc/fake-subscription";
 import type * as messagingModule from "@/lib/ipc/messaging";
 import { createTaskCatalog } from "@/lib/stores/tasks/taskCatalog.svelte";
 import { knownTaskCommands, taskKey } from "@/lib/stores/tasks/taskRuns.svelte";
@@ -8,7 +9,7 @@ import type { TaskGroup } from "@/lib/types/terminal";
 
 const mocks = vi.hoisted(() => ({
   sendMessage: vi.fn(async () => undefined),
-  onMessage: vi.fn(async () => () => undefined)
+  onMessage: vi.fn(() => fakeSubscription())
 }));
 
 vi.mock("@/lib/ipc/messaging", async importOriginal => ({

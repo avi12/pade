@@ -53,7 +53,7 @@
         if (data.conversationId === id) {
           line = data.line;
         }
-      });
+      }).ready();
       if (!isCurrent) {
         stop();
         return;

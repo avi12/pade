@@ -47,7 +47,7 @@
       if (root === project) {
         await loadRemoteUrl();
       }
-    });
+    }).ready();
   });
 
   onDestroy(() => unlistenGitState?.());

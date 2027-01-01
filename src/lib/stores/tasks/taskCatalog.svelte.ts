@@ -31,7 +31,7 @@ const defaultDependencies: TaskCatalogDependencies = {
   project: frontProject,
   descriptors: () => sendMessage(Command.TASKS_DESCRIPTORS),
   list: project => sendMessage(Command.TASKS_LIST, { cwd: project }),
-  onChange: callback => onMessage(EventType.FEED_CHANGE, ({ data }) => callback(data))
+  onChange: async callback => await onMessage(EventType.FEED_CHANGE, ({ data }) => callback(data)).ready()
 };
 
 /** Whether a changed path is one of the manifests the backend reads - an exact

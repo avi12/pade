@@ -114,7 +114,7 @@ export function waitForFile({
             handler: () => finish(true),
             delayMs: HANDOFF_SETTLE_MS
           });
-        });
+        }).ready();
         pendingUnlistens.add(unlisten);
       } catch (error) {
         console.warn("pade: handoff doc watch failed to arm, relying on the disk poll", error);

@@ -90,7 +90,7 @@ async function listenForChanges() {
         await recount(path);
       }, RECOUNT_SETTLE_MS)
     );
-  });
+  }).ready();
 }
 
 function ensureListening() {

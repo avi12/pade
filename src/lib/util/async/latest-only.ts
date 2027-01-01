@@ -48,3 +48,28 @@ export function latestOnly() {
     }
   };
 }
+
+/**
+ * A latest-only channel per key (a project root, a path): a call supersedes
+ * only earlier calls for the same key, so refreshing one root never drops
+ * another root's answer.
+ */
+export function latestOnlyByKey<Key>() {
+  const channels = new Map<Key, ReturnType<typeof latestOnly>>();
+  return async function settle<T>({
+    key,
+    promise,
+    isCurrent
+  }: {
+    key: Key;
+    promise: Promise<T>;
+    isCurrent: () => boolean;
+  }) {
+    const channel = channels.get(key) ?? latestOnly();
+    channels.set(key, channel);
+    return channel({
+      promise,
+      isCurrent
+    });
+  };
+}

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { createAutoNamer } from "@/lib/agent/auto-name";
+import { fakeSubscription } from "@/lib/ipc/fake-subscription";
 import { EventType } from "@/lib/ipc/messaging";
 import type * as messagingModule from "@/lib/ipc/messaging";
 import { createTaskCatalog } from "@/lib/stores/tasks/taskCatalog.svelte";
@@ -17,9 +18,9 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/ipc/messaging", async importOriginal => ({
   ...(await importOriginal<typeof messagingModule>()),
   sendMessage: mocks.sendMessage,
-  onMessage: vi.fn(async (event: string, handler: (message: { data: unknown }) => void) => {
+  onMessage: vi.fn((event: string, handler: (message: { data: unknown }) => void) => {
     mocks.handlers.set(event, handler);
-    return () => mocks.handlers.delete(event);
+    return fakeSubscription(() => mocks.handlers.delete(event));
   })
 }));
 

@@ -86,7 +86,7 @@
       if (shown) {
         await open(shown);
       }
-    });
+    }).ready();
   });
   onDestroy(() => unlistenFileChanges?.());
 </script>

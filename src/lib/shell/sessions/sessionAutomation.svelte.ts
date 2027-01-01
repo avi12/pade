@@ -264,7 +264,7 @@ export function createSessionAutomation({
           await autoHandoff.restartForConfiguration(target);
         })
       );
-    });
+    }).ready();
   }
   onMount(refreshClaudeCompaction);
   onMount(subscribeToMcpChanges);

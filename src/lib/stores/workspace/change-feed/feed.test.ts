@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { FEED_BATCH_MS } from "@/lib/feed/watch/feed-batch";
+import { fakeSubscription } from "@/lib/ipc/fake-subscription";
 import { Command, EventType } from "@/lib/ipc/messaging";
 import type * as messagingModule from "@/lib/ipc/messaging";
 import { setFrontProjectSource } from "@/lib/stores/workspace/active-project/frontProject.svelte";
@@ -51,9 +52,9 @@ vi.mock("@/lib/ipc/messaging", async importOriginal => {
 
       throw new Error("no backend in tests");
     }),
-    onMessage: vi.fn(async (event: string, handler: (message: { data: unknown }) => unknown) => {
+    onMessage: vi.fn((event: string, handler: (message: { data: unknown }) => unknown) => {
       handlers.set(event, handler);
-      return () => handlers.delete(event);
+      return fakeSubscription(() => handlers.delete(event));
     })
   };
 });

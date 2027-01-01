@@ -65,7 +65,7 @@ export async function initNewProjectDetection() {
           scheduleMarkerDetection(project);
         }
       }
-    });
+    }).ready();
   } catch {
     // Project launch remains usable, and a later initializer can retry.
     unlistenEvidence = undefined;

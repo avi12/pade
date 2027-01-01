@@ -45,7 +45,7 @@ export async function ensureChoiceAttention() {
 
     awaiting.set(id, true);
     settledReady.delete(id);
-  });
+  }).ready();
 }
 
 /** Whether a session is waiting on the user to answer a multiple-choice prompt

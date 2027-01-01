@@ -51,7 +51,7 @@
     unlistenDirectories = await onMessage(EventType.DIRECTORIES_CHANGED, () => {
       clearTimeout(settleTimer);
       settleTimer = setTimeout(onvanish, SETTLE_MILLISECONDS);
-    });
+    }).ready();
   });
 
   onDestroy(() => {

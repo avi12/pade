@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { fakeSubscription } from "@/lib/ipc/fake-subscription";
+
 const backend = vi.hoisted(() => ({
   calls: new Array<string>(),
   theme: Promise.withResolvers<never>()
@@ -14,9 +16,9 @@ vi.mock("@/lib/ipc/messaging", () => ({
   EventType: {
     THEME_CHANGED: "theme://changed"
   },
-  async onMessage() {
+  onMessage() {
     backend.calls.push("listen");
-    return () => {};
+    return fakeSubscription();
   },
   async sendMessage(command: string) {
     backend.calls.push(command);

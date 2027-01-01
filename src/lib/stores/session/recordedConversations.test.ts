@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { fakeSubscription } from "@/lib/ipc/fake-subscription";
+
 const backend = vi.hoisted(() => ({
   calls: new Array<string>(),
   answers: new Map<string, (conversations: object[]) => void>()
@@ -12,9 +14,9 @@ vi.mock("@/lib/ipc/messaging", () => ({
   EventType: {
     AGENT_CONVERSATIONS_CHANGED: "agent://conversations-changed"
   },
-  async onMessage() {
+  onMessage() {
     backend.calls.push("listen");
-    return () => {};
+    return fakeSubscription();
   },
   sendMessage(_command: string, { project }: { project: string }) {
     backend.calls.push(project);

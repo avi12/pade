@@ -95,7 +95,7 @@ export function startWindowServices({
   });
   let unlistenSettings: (() => void) | undefined;
   async function subscribeToSettingsChanges() {
-    unlistenSettings = await onMessage(EventType.SETTINGS_CHANGED, rereadSettings);
+    unlistenSettings = await onMessage(EventType.SETTINGS_CHANGED, rereadSettings).ready();
   }
   onMount(subscribeToSettingsChanges);
   onDestroy(() => unlistenSettings?.());
@@ -170,7 +170,7 @@ export function startWindowServices({
       }
 
       await Promise.all([repository.load(), refreshMemberBranches()]);
-    });
+    }).ready();
   }
   onMount(subscribeToGitState);
   onDestroy(() => unlistenGitState?.());

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { latestOnly } from "@/lib/util/async/latest-only";
+import { latestOnly, latestOnlyByKey } from "@/lib/util/async/latest-only";
 
 const FAILURE = "boom";
 const STALE = { isFresh: false };
@@ -54,5 +54,38 @@ describe("latestOnly", () => {
       isCurrent: () => false
     });
     await expect(staleFailure).resolves.toEqual(STALE);
+  });
+});
+
+describe("latestOnlyByKey", () => {
+  it("drops a late answer for the same key but keeps another key's", async () => {
+    const settle = latestOnlyByKey<string>();
+    const older = Promise.withResolvers<string>();
+    const olderAnswer = settle({
+      key: "a",
+      promise: older.promise,
+      isCurrent: () => true
+    });
+    const newerAnswer = settle({
+      key: "a",
+      promise: Promise.resolve("newer"),
+      isCurrent: () => true
+    });
+    const otherAnswer = settle({
+      key: "b",
+      promise: Promise.resolve("other"),
+      isCurrent: () => true
+    });
+    older.resolve("older");
+
+    await expect(olderAnswer).resolves.toEqual({ isFresh: false });
+    await expect(newerAnswer).resolves.toEqual({
+      isFresh: true,
+      value: "newer"
+    });
+    await expect(otherAnswer).resolves.toEqual({
+      isFresh: true,
+      value: "other"
+    });
   });
 });

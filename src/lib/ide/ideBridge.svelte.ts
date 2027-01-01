@@ -177,7 +177,7 @@ export function followIdeBridge(windowSessions: FollowedSessions) {
         requestId: submit.requestId,
         outcome
       });
-    });
+    }).ready();
   });
   onDestroy(() => unlisten?.());
 }

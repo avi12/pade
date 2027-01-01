@@ -69,8 +69,8 @@
   onMount(async () => {
     unlistenDragOver = await onMessage(EventType.DRAG_OVER, ({ data: { position } }) => {
       isDropReady = isOverLocalField(position);
-    });
-    unlistenDragLeave = await onMessage(EventType.DRAG_LEAVE, () => (isDropReady = false));
+    }).ready();
+    unlistenDragLeave = await onMessage(EventType.DRAG_LEAVE, () => (isDropReady = false)).ready();
     unlistenDragDrop = await onMessage(EventType.DRAG_DROP, ({ data: { paths, position } }) => {
       const [dropped] = paths;
       const landsOnField = dropped !== undefined && isOverLocalField(position);
@@ -90,7 +90,7 @@
 
       localPath = path;
       elLocalInput?.focus();
-    });
+    }).ready();
   });
 
   onDestroy(() => {

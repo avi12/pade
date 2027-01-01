@@ -34,7 +34,7 @@
       if (isThisFolder) {
         step = data.step;
       }
-    });
+    }).ready();
   });
 
   onDestroy(() => {

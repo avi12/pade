@@ -82,11 +82,12 @@ describe("defineTauriMessaging", () => {
     mocks.listen.mockResolvedValue(unlisten);
     const handler = vi.fn();
 
-    await expect(onMessage("tick", handler)).resolves.toBe(unlisten);
-    const [subscription] = mocks.listen.mock.calls[0] ?? [];
-    expect(subscription?.event).toBe("tick");
-    expect(subscription?.target).toBe(WINDOW_LABEL);
-    const deliver = subscription?.handler;
+    const subscription = onMessage("tick", handler);
+    await expect(subscription.ready()).resolves.toBe(subscription);
+    const [listened] = mocks.listen.mock.calls[0] ?? [];
+    expect(listened?.event).toBe("tick");
+    expect(listened?.target).toBe(WINDOW_LABEL);
+    const deliver = listened?.handler;
 
     deliver?.({
       payload: {
@@ -105,5 +106,65 @@ describe("defineTauriMessaging", () => {
         }
       })
     ).toThrow();
+    subscription();
+  });
+
+  it("shares one listener between handlers and closes it when the last one stops", async () => {
+    const unlisten = vi.fn();
+    mocks.listen.mockResolvedValue(unlisten);
+    const first = vi.fn();
+    const second = vi.fn();
+
+    const stopFirst = onMessage("tick", first);
+    const stopSecond = onMessage("tick", second);
+    await stopSecond.ready();
+    expect(mocks.listen).toHaveBeenCalledTimes(1);
+    mocks.listen.mock.calls[0]?.[0].handler({
+      payload: {
+        count: 1
+      }
+    });
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(second).toHaveBeenCalledTimes(1);
+
+    stopFirst();
+    await vi.waitFor(() => expect(unlisten).not.toHaveBeenCalled());
+    stopSecond();
+    await vi.waitFor(() => expect(unlisten).toHaveBeenCalledTimes(1));
+  });
+
+  it("stops a listener the backend had not confirmed yet", async () => {
+    const unlisten = vi.fn();
+    const confirmed = Promise.withResolvers<() => void>();
+    mocks.listen.mockReturnValue(confirmed.promise);
+    const handler = vi.fn();
+
+    const stop = onMessage("tick", handler);
+    stop();
+    confirmed.resolve(unlisten);
+    await vi.waitFor(() => expect(unlisten).toHaveBeenCalledTimes(1));
+  });
+
+  it("keeps delivering to the other handlers when one throws", async () => {
+    const reported = vi.fn();
+    vi.stubGlobal("reportError", reported);
+    mocks.listen.mockResolvedValue(vi.fn());
+    const healthy = vi.fn();
+
+    const stopBroken = onMessage("tick", () => {
+      throw new Error("broken panel");
+    });
+    const stopHealthy = onMessage("tick", healthy);
+    await stopHealthy.ready();
+    mocks.listen.mock.calls[0]?.[0].handler({
+      payload: {
+        count: 2
+      }
+    });
+    expect(healthy).toHaveBeenCalledTimes(1);
+    expect(reported).toHaveBeenCalledTimes(1);
+    stopBroken();
+    stopHealthy();
+    vi.unstubAllGlobals();
   });
 });

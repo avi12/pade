@@ -234,7 +234,7 @@ export function createTerminalSession({
         if (chunk.id === session().id) {
           stream.accept(chunk);
         }
-      })
+      }).ready()
     ]);
     if (!isDataListening) {
       return false;
@@ -249,7 +249,7 @@ export function createTerminalSession({
         delivery.cancel();
         activity.markExited();
         onexit(id);
-      })
+      }).ready()
     ]);
     if (!isExitListening) {
       return false;

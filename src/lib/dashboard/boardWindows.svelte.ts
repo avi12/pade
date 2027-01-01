@@ -69,7 +69,7 @@ export function createBoardWindows({
   let unlistenWindows: UnlistenFn | undefined;
   onMount(async () => {
     await syncOpenWindows();
-    unlistenWindows = await onMessage(EventType.WINDOWS_CHANGED, syncOpenWindows);
+    unlistenWindows = await onMessage(EventType.WINDOWS_CHANGED, syncOpenWindows).ready();
   });
   onDestroy(() => {
     unlistenWindows?.();

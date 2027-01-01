@@ -222,8 +222,8 @@ async function startFeedSubscription() {
   isSubscribed = true;
   addEventListener("pagehide", saveFeedsOnUnload);
   try {
-    await onMessage(EventType.FEED_CHANGE, ({ data: event }) => fileChange(event));
-    await onMessage(EventType.FEED_IGNORE_CHANGED, async ({ data: { root } }) => await remarkIgnored(root));
+    await onMessage(EventType.FEED_CHANGE, ({ data: event }) => fileChange(event)).ready();
+    await onMessage(EventType.FEED_IGNORE_CHANGED, async ({ data: { root } }) => await remarkIgnored(root)).ready();
   } catch {
     // Re-arm on a failed subscribe so the next held-set change can try again.
     isSubscribed = false;

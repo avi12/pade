@@ -159,7 +159,7 @@ export function createWindowHandoffs(host: WindowHandoffsHost) {
   onMount(async () => {
     unlistenHandoff = await onMessage(EventType.WINDOW_HANDOFF, async () => {
       await takeHandoffs();
-    });
+    }).ready();
   });
   onDestroy(() => unlistenHandoff?.());
 

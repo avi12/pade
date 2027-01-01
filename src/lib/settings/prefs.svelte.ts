@@ -271,7 +271,7 @@ async function watchSystemTheme() {
   isSystemThemeWatched = true;
   await onMessage(EventType.THEME_CHANGED, ({ data }) => {
     installSystemScheme(schemeOf(data === Scheme.enum.dark));
-  });
+  }).ready();
 }
 
 /** Seed the OS scheme from the native window before anything reads it. The media

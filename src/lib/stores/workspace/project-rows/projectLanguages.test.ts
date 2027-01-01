@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 
+import type { MessageSubscription } from "@/lib/ipc/define-tauri-messaging";
+import { fakeSubscription } from "@/lib/ipc/fake-subscription";
 import { Command, EventType } from "@/lib/ipc/messaging";
 import type * as messagingModule from "@/lib/ipc/messaging";
 import { z } from "@/lib/zod";
@@ -14,7 +16,7 @@ type MessageHandler = (message: { data: unknown }) => void;
 
 const mocks = vi.hoisted<{
   sendMessage: Mock<(command: Command, data?: unknown) => Promise<unknown>>;
-  onMessage: Mock<(type: EventType, handler: MessageHandler) => Promise<() => void>>;
+  onMessage: Mock<(type: EventType, handler: MessageHandler) => MessageSubscription>;
 }>(() => ({
   sendMessage: vi.fn(),
   onMessage: vi.fn()
@@ -38,12 +40,12 @@ function share(language: string) {
 async function freshStore() {
   vi.resetModules();
   const handlers: MessageHandler[] = [];
-  mocks.onMessage.mockImplementation(async (type, handler) => {
+  mocks.onMessage.mockImplementation((type, handler) => {
     if (type === EventType.LANGUAGES_CHANGED) {
       handlers.push(handler);
     }
 
-    return () => undefined;
+    return fakeSubscription();
   });
   const store = await import("@/lib/stores/workspace/project-rows/projectLanguages.svelte");
   return {

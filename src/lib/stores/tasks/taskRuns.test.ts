@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 
+import type { MessageSubscription } from "@/lib/ipc/define-tauri-messaging";
+import { fakeSubscription } from "@/lib/ipc/fake-subscription";
 import { Command, EventType } from "@/lib/ipc/messaging";
 import type * as messagingModule from "@/lib/ipc/messaging";
 import { projectRunnerRows, runnerRows, stopRunner } from "@/lib/stores/tasks/runners.svelte";
@@ -18,7 +20,7 @@ const mocks = vi.hoisted<{
   runningChecks: number;
   backendRunners: RunnerInfo[];
   sendMessage: Mock<(command: Command, data?: unknown) => Promise<unknown>>;
-  onMessage: Mock<(type: EventType, handler: MessageHandler) => Promise<() => void>>;
+  onMessage: Mock<(type: EventType, handler: MessageHandler) => MessageSubscription>;
 }>(() => ({
   onData: undefined,
   taskRunning: true,
@@ -73,12 +75,12 @@ mocks.sendMessage.mockImplementation(async command => {
   return undefined;
 });
 
-mocks.onMessage.mockImplementation(async (type, handler) => {
+mocks.onMessage.mockImplementation((type, handler) => {
   if (type === EventType.PTY_DATA) {
     mocks.onData = chunk => handler({ data: chunk });
   }
 
-  return () => undefined;
+  return fakeSubscription();
 });
 
 /** Let the detector's liveness check and its attach settle - it is fired from a

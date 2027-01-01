@@ -106,7 +106,7 @@ export function createSessionReadings(session: () => AgentSession) {
           await readRunningModel();
           await readTurnFailure();
         }
-      });
+      }).ready();
     }
   };
 }

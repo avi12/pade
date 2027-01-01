@@ -105,7 +105,7 @@
           await tick();
         }
       });
-    });
+    }).ready();
   });
   onDestroy(() => unlistenWindowsChanged?.());
 </script>

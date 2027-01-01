@@ -37,10 +37,10 @@ export function listenForFileDrops({
   return Promise.all([
     onMessage(EventType.DRAG_OVER, ({ data: { position } }) => {
       onHoverChange(isOverShownElement(position));
-    }),
+    }).ready(),
     onMessage(EventType.DRAG_LEAVE, () => {
       onHoverChange(false);
-    }),
+    }).ready(),
     onMessage(EventType.DRAG_DROP, ({ data: { paths, position } }) => {
       onHoverChange(false);
       const isLandingHere = paths.length > 0 && isOverShownElement(position);
@@ -49,6 +49,6 @@ export function listenForFileDrops({
       }
 
       onDrop(paths);
-    })
+    }).ready()
   ]);
 }

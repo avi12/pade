@@ -156,7 +156,7 @@ export async function ensureRunnerListeners() {
       texts: lines,
       stream
     });
-  });
+  }).ready();
   await onMessage(EventType.RUNNER_EXIT, ({ data: { id, code } }) => {
     const row = rowByBackendId(id);
     if (!row) {
@@ -165,7 +165,7 @@ export async function ensureRunnerListeners() {
 
     row.isDone = true;
     row.isFailed = code !== null && code !== SUCCESS_EXIT_CODE;
-  });
+  }).ready();
 }
 
 /** Launch a task as a tracked runner streaming into the dock. */
