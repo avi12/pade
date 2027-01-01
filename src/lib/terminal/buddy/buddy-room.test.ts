@@ -56,6 +56,17 @@ describe("findRoom", () => {
     expect((box?.row ?? 0) + (box?.rows ?? 0)).toBeLessThanOrEqual(ROWS - 12);
   });
 
+  it("keeps a blank cell between its frame and the chat", () => {
+    // A 31-column bubble would end flush against this text's last column.
+    const textColumns = COLUMNS - 2 - 31;
+    const box = findRoom({
+      grid: gridOf(Array.from({ length: ROWS }, () => textColumns)),
+      line: LINE
+    });
+    expect(box).not.toBeNull();
+    expect(box?.column ?? 0).toBeGreaterThan(textColumns);
+  });
+
   it("finds nothing when every row is full", () => {
     expect(
       findRoom({

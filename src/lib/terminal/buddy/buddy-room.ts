@@ -11,6 +11,8 @@ const BUBBLE_WIDTHS = [WIDEST_BUBBLE_COLUMNS, 31, 23];
 const INLINE_INSET_COLUMNS = 2;
 /** And this many rows above and below it. */
 const BLOCK_INSET_ROWS = 1;
+/** Blank cells kept between the frame and any text around it. */
+const CLEAR_CELLS = 1;
 /** The pet's own cell beside the prompt: never covered. */
 const PET_COLUMNS = 13;
 const PET_ROWS = 5;
@@ -58,20 +60,65 @@ export function wrappedRows({ text, width }: { text: string; width: number }) {
   return rows;
 }
 
-/** Occupied cells (shown text, or the pet's cell) counted from the top-left,
- *  so any rectangle's count is four lookups. */
+/** Cells that show text, read off the grid once, row by row. */
+function shownText(grid: RoomGrid) {
+  const isShown = new Uint8Array(grid.rows * grid.columns);
+  for (let row = 0; row < grid.rows; row += 1) {
+    for (let column = 0; column < grid.columns; column += 1) {
+      const isText = !grid.isBlank({
+        row,
+        column
+      });
+      isShown[row * grid.columns + column] = isText ? 1 : 0;
+    }
+  }
+
+  return isShown;
+}
+
+/** Whether text shows within `CLEAR_CELLS` of a cell, so the frame never
+ *  stands flush against a line of chat. */
+function isNearText({
+  grid,
+  isShown,
+  row,
+  column
+}: {
+  grid: RoomGrid;
+  isShown: Uint8Array;
+  row: number;
+  column: number;
+}) {
+  const lastRow = Math.min(grid.rows - 1, row + CLEAR_CELLS);
+  const lastColumn = Math.min(grid.columns - 1, column + CLEAR_CELLS);
+  for (let near = Math.max(0, row - CLEAR_CELLS); near <= lastRow; near += 1) {
+    for (let across = Math.max(0, column - CLEAR_CELLS); across <= lastColumn; across += 1) {
+      if (isShown[near * grid.columns + across] === 1) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+/** Occupied cells (text, the blank cells around it, or the pet's cell)
+ *  counted from the top-left, so any rectangle's count is four lookups. */
 function occupiedSums(grid: RoomGrid) {
   const stride = grid.columns + 1;
   const sums = new Int32Array((grid.rows + 1) * stride);
   const petRow = grid.rows - PET_ROWS;
   const petColumn = grid.columns - PET_COLUMNS;
+  const isShown = shownText(grid);
   for (let row = 0; row < grid.rows; row += 1) {
     let rowCount = 0;
     for (let column = 0; column < grid.columns; column += 1) {
       const isPet = row >= petRow && column >= petColumn;
       const isOccupied =
         isPet ||
-        !grid.isBlank({
+        isNearText({
+          grid,
+          isShown,
           row,
           column
         });
