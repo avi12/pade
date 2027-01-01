@@ -167,6 +167,7 @@ import { resumeRequest } from "@/lib/usage/pacing/session-control/pause/resume-r
 import { ObservedKind, PacePhase } from "@/lib/usage/pacing/shadow-report/pacing-report";
 import { paceFactsOf } from "@/lib/usage/pacing/shadow-report/report-facts";
 import { afterDelay } from "@/lib/util/async/delay";
+import { createPollLoop } from "@/lib/util/async/poll-loop";
 
 /** How often working and paused sessions are checked against their account. The
  *  backend caches that read for ~3 minutes, so the endpoint is never hit faster. */
@@ -233,8 +234,10 @@ export interface PacingHost extends AdaptHost {
 /** The pacing loop, scoped to one app shell. The shell calls `check()` from a
  *  `$effect` and `dispose()` on destroy, and shows `pauses` while sessions wait. */
 export function createUsagePacing(host: PacingHost) {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let isDisposed = false;
+  const poll = createPollLoop({
+    run: scan,
+    intervalMs: POLL_MS
+  });
   const adapter = createUsageAdapter(host);
   // An account's slowdown is one decision over every window's sessions and
   // their subagents: this window reports its own each scan, and takes the steps
@@ -1841,6 +1844,10 @@ export function createUsagePacing(host: PacingHost) {
       now
     });
 
+    if (poll.isDisposed()) {
+      return;
+    }
+
     const accounts = new SvelteMap<string, Promise<AccountUsage | null>>();
     const sampled = new SvelteSet<string>();
     assessed.clear();
@@ -1861,6 +1868,10 @@ export function createUsagePacing(host: PacingHost) {
       if (assessment !== null) {
         assessed.set(session.id, assessment);
       }
+    }
+
+    if (poll.isDisposed()) {
+      return;
     }
 
     await syncStops();
@@ -1889,25 +1900,6 @@ export function createUsagePacing(host: PacingHost) {
     verdicts.delete(session.id);
     await resume(session.id);
     await adapter.restoreSession(session);
-  }
-
-  async function tick() {
-    timer = undefined;
-
-    if (isDisposed) {
-      return;
-    }
-
-    await scan();
-    schedule();
-  }
-
-  function schedule() {
-    if (isDisposed || timer !== undefined) {
-      return;
-    }
-
-    timer = setTimeout(tick, POLL_MS);
   }
 
   setPacingController({
@@ -2005,14 +1997,12 @@ export function createUsagePacing(host: PacingHost) {
     /** The user picks a paused session back up now, and pacing lets that run be. */
     continueNow: continueAnyway,
     /** Start the poll; reads nothing reactive, so the `$effect` runs it once. */
-    check: schedule,
+    check: poll.schedule,
     dispose() {
-      isDisposed = true;
+      poll.dispose();
       round.dispose();
       setPacingController(null);
       setSessionIdsSource(null);
-      clearTimeout(timer);
-      timer = undefined;
     }
   };
 }
