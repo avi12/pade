@@ -4,7 +4,6 @@
 // or by no longer being among the open windows when one closed without saying
 // so - and ask a window to bring one of its sessions forward.
 
-import type { UnlistenFn } from "@tauri-apps/api/event";
 import { onDestroy, onMount } from "svelte";
 
 import {
@@ -16,8 +15,9 @@ import {
   windowsStillOpen
 } from "@/lib/dashboard/board/board-protocol";
 import type { BoardMessage, BoardWindow } from "@/lib/dashboard/board/board-protocol";
-import { Command, EventType, onMessage, sendMessage } from "@/lib/ipc/messaging";
+import { Command, sendMessage } from "@/lib/ipc/messaging";
 import { windowLabel } from "@/lib/ipc/platform";
+import { openWindows } from "@/lib/stores/window/openWindows.svelte";
 
 export function createBoardWindows({
   announcement
@@ -29,35 +29,31 @@ export function createBoardWindows({
   const ownLabel = windowLabel();
   // Replaced whole on every change (the pure rules return a new map), so a raw
   // state of an immutable map is all the reactivity it needs.
-  let windows = $state.raw<ReadonlyMap<string, BoardWindow>>(NO_BOARD_WINDOWS);
+  let announced = $state.raw<ReadonlyMap<string, BoardWindow>>(NO_BOARD_WINDOWS);
   /** The open windows' labels in the switcher's order (`window_list`). */
-  let order = $state<string[]>([]);
+  const order = $derived(openWindows.rows.map(listed => listed.label));
+  // Until a list has landed, nothing can be known to have closed.
+  const windows = $derived.by(() => {
+    if (!openWindows.isLoaded) {
+      return announced;
+    }
+
+    return windowsStillOpen({
+      windows: announced,
+      openLabels: order
+    });
+  });
 
   function post(message: BoardMessage) {
     channel.postMessage(message);
-  }
-
-  /** Follow the open windows: their order, and which have closed. */
-  async function syncOpenWindows() {
-    try {
-      order = (await sendMessage(Command.WINDOW_LIST)).map(listed => listed.label);
-    } catch (error) {
-      console.warn("pade: could not list the open windows, keeping the board as it is", error);
-      return;
-    }
-
-    windows = windowsStillOpen({
-      windows,
-      openLabels: order
-    });
   }
 
   onMount(() => {
     channel.onmessage = event => {
       const parsed = parseBoardMessage(event.data);
       if (parsed.success) {
-        windows = windowsAfterMessage({
-          windows,
+        announced = windowsAfterMessage({
+          windows: announced,
           message: parsed.data,
           ownLabel
         });
@@ -66,15 +62,8 @@ export function createBoardWindows({
     post(announcement);
   });
 
-  let unlistenWindows: UnlistenFn | undefined;
-  onMount(async () => {
-    await syncOpenWindows();
-    unlistenWindows = await onMessage(EventType.WINDOWS_CHANGED, syncOpenWindows).ready();
-  });
-  onDestroy(() => {
-    unlistenWindows?.();
-    channel.close();
-  });
+  $effect(() => openWindows.track());
+  onDestroy(() => channel.close());
 
   return {
     get windows() {

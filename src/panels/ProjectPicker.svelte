@@ -1,15 +1,19 @@
 <script lang="ts">
+  import type { MessageSubscription } from "@/lib/ipc/define-tauri-messaging";
   import { Command, EventType, onMessage, sendMessage } from "@/lib/ipc/messaging";
   import { updatePrefs } from "@/lib/settings/prefs.svelte";
   import { addRoot as requestAddRoot, sendSettingsMessage } from "@/lib/settings/settings-requests";
   import { settings } from "@/lib/settings/settings.svelte";
   import { showToast } from "@/lib/stores/ui/toast.svelte";
+  import { openWindows } from "@/lib/stores/window/openWindows.svelte";
+  import { watchDirectories } from "@/lib/stores/window/watched-directories";
   import type { Agent } from "@/lib/types/agent";
   import type { Settings } from "@/lib/types/settings";
   import type { OpenTarget } from "@/lib/types/window";
   import { AddRootStatus } from "@/lib/types/workspace";
   import type { ProjectEntry } from "@/lib/types/workspace";
   import BrandMark from "@/lib/ui/brand/BrandMark.svelte";
+  import { coalesced } from "@/lib/util/async/coalesce";
   import { debounced } from "@/lib/util/async/debounce";
   import { settledValue } from "@/lib/util/async/settled";
   import { isTemporaryWorkspace } from "@/lib/util/paths";
@@ -26,7 +30,7 @@
   import { createWorkspaceLifecycle } from "@/panels/picker/workspace-rows/lifecycle.svelte";
   import RecentSection from "@/panels/picker/workspace-rows/RecentSection.svelte";
   import WorkspaceDialogs from "@/panels/picker/workspace-rows/WorkspaceDialogs.svelte";
-  import { onDestroy, onMount } from "svelte";
+  import { onMount } from "svelte";
 
   // Shown when the app wasn't launched inside a project. Manage root folders,
   // browse the projects inside them, open one, or create a new one - then hand
@@ -86,13 +90,15 @@
   // `ide_kind_options`) would stall the picker for nothing. The lifecycle ops and
   // the folder watcher use this; only mount and the Editors "Reload" button pay
   // for a full editor re-detect.
-  async function refreshProjects() {
+  // One run at a time, so an older scan never lands over a newer one; a call
+  // during a run queues exactly one more.
+  const refreshProjects = coalesced(async () => {
     // prune, not settings: a folder deleted outside PADE is forgotten here, so
     // its row leaves the page (collapsing out) instead of lingering as a link
     // to nothing.
     await sendSettingsMessage(Command.WORKSPACE_PRUNE);
     projectsByRoot = await scanRoots();
-  }
+  });
 
   // Full reload: everything, including the machine's editors + project kinds.
   // The project lists don't wait for the (much slower) editor detection.
@@ -130,7 +136,7 @@
     ondelete: path => ondelete(path),
     ondeleteproject: path => ondeleteproject(path),
     onrenamefolder: target => onrenamefolder(target),
-    openWindows: () => sendMessage(Command.WINDOW_LIST),
+    openWindows: () => openWindows.rows,
     // A rename/move/delete changes the project lists, not the installed editors -
     // so catch the lists up cheaply, without re-probing the machine for editors.
     refresh: refreshProjects
@@ -139,20 +145,15 @@
   // ── Watching the folders behind the rows ───────────────────────────────────
   // The page shouldn't go stale while it's open: a workspace deleted in Explorer
   // or from a terminal has to leave the list too. Re-armed whenever the watched
-  // list changes; the backend replaces the previous set. Nothing downstream
-  // waits on it, so a failure only costs liveness: the list still refreshes on
-  // its own actions, and the toast says the watch is off.
-  async function watchFolders(dirs: string[]) {
-    try {
-      await sendMessage(Command.WATCH_DIRS, { dirs });
-    } catch (error) {
-      showToast(`Folder watch unavailable - ${String(error)}`);
-    }
-  }
-
-  $effect(() => {
-    watchFolders(watchedDirectories(settings));
-  });
+  // list changes; the window's one watch owner sends the union with the left
+  // rail's folders. Nothing downstream waits on it, so a failure only costs
+  // liveness: the list still refreshes on its own actions, and the toast says
+  // the watch is off. Letting go on teardown means nothing holds a handle on
+  // the folders once the picker is no longer on screen.
+  $effect(() => watchDirectories({
+    dirs: watchedDirectories(settings),
+    onError: error => showToast(`Folder watch unavailable - ${String(error)}`)
+  }));
 
   // The filesystem answers in bursts (one delete lands as several events), so the
   // rescan is debounced - one refresh per settled change, not one per event.
@@ -162,31 +163,31 @@
     task: refreshProjects,
     delayMilliseconds: RESCAN_DEBOUNCE_MILLISECONDS
   });
-  let unlisten: (() => void) | undefined;
 
-  onMount(async () => {
+  async function loadAfter(subscription: MessageSubscription) {
+    await settledValue({
+      promise: subscription.ready(),
+      fallback: subscription
+    });
     await refresh();
     createRoot ||= popularRoot(settings);
     isLoaded = true;
-    unlisten = await onMessage(EventType.DIRECTORIES_CHANGED, () => rescan.schedule()).ready();
+  }
+
+  // Listen before the first scan, so a folder that changes while it runs
+  // still triggers a rescan.
+  onMount(() => {
+    const subscription = onMessage(EventType.DIRECTORIES_CHANGED, () => rescan.schedule());
+    loadAfter(subscription);
+    return () => {
+      rescan.cancel();
+      subscription();
+    };
   });
 
   // Which projects other windows hold, kept live so their rows never offer a
   // folder rename this window couldn't carry out.
-  let unlistenWindows: (() => void) | undefined;
-  onMount(async () => {
-    await lifecycle.loadOpenWindows();
-    unlistenWindows = await onMessage(EventType.WINDOWS_CHANGED, () => lifecycle.loadOpenWindows()).ready();
-  });
-
-  onDestroy(() => {
-    rescan.cancel();
-    unlisten?.();
-    unlistenWindows?.();
-    // Let the folders go: nothing should hold a handle on them once the picker is
-    // no longer on screen.
-    watchFolders([]);
-  });
+  $effect(() => openWindows.track());
 </script>
 
 <div class="picker">

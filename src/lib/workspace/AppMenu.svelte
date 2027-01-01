@@ -1,17 +1,15 @@
 <script lang="ts">
   import RelabelDialog from "@/lib/dialogs/RelabelDialog.svelte";
-  import { Command, EventType, onMessage, sendMessage } from "@/lib/ipc/messaging";
-  import type { WindowInfo } from "@/lib/types/window";
+  import { Command, sendMessage } from "@/lib/ipc/messaging";
+  import { openWindows } from "@/lib/stores/window/openWindows.svelte";
   import type { AddRootOutcome } from "@/lib/types/workspace";
   import { ToggleState, toggleStateOf } from "@/lib/ui/controls/toggle-state";
   import { arrowFocus } from "@/lib/ui/keyboard/roving-menu";
   import SaveWorkspaceCard from "@/lib/workspace/save/SaveWorkspaceCard.svelte";
-  import { windowRowsInOrder } from "@/lib/workspace/switcher/switcher-rows";
   import SwitcherTrigger from "@/lib/workspace/switcher/SwitcherTrigger.svelte";
   import { runListTransition } from "@/lib/workspace/switcher/windows/list-transition";
   import OpenWindowList from "@/lib/workspace/switcher/windows/OpenWindowList.svelte";
-  import type { UnlistenFn } from "@tauri-apps/api/event";
-  import { onDestroy, onMount, tick } from "svelte";
+  import { tick } from "svelte";
 
   // The top bar's project chip and its window menu. Switching projects lives in
   // the left rail; this menu keeps what has no other home: saving a throwaway
@@ -50,8 +48,6 @@
   const POPOVER_OPEN_SELECTOR = ":popover-open";
   const ARROW_STOP_SELECTOR = "[data-arrow-stop]";
 
-  // The open-window list is fetched when the menu opens.
-  let windowRows = $state<WindowInfo[]>([]);
   // Whether the popover is open - the save card prefills its name then.
   let isMenuOpen = $state(false);
   // The rows container, so a reorder animates through a view transition scoped
@@ -63,14 +59,6 @@
   // The relabel prompt starts from the workspace's PADE-only label, if any.
   const currentLabel = $derived(labels[path] ?? "");
 
-  async function loadOpenWindows() {
-    try {
-      windowRows = await sendMessage(Command.WINDOW_LIST);
-    } catch (error) {
-      console.warn("pade: keeping the last-known open windows", error);
-    }
-  }
-
   function hide() {
     const elMenu = document.getElementById(MENU_ID);
     if (elMenu?.matches(POPOVER_OPEN_SELECTOR)) {
@@ -78,36 +66,24 @@
     }
   }
 
-  // Load once up front so the menu never opens on an empty "Open windows" head;
-  // each open re-fetches.
-  onMount(loadOpenWindows);
+  $effect(() => openWindows.track());
 
   // Reflect open-windows changes made in OTHER windows live (their reorder lands
   // → this menu morphs to match), so two open menus never disagree.
-  let unlistenWindowsChanged: UnlistenFn | undefined;
-  onMount(async () => {
-    unlistenWindowsChanged = await onMessage(EventType.WINDOWS_CHANGED, async () => {
-      if (!isMenuOpen) {
-        return;
-      }
+  $effect(() => openWindows.presentWith(async apply => {
+    if (!isMenuOpen) {
+      await apply();
+      return;
+    }
 
-      let openWindows: WindowInfo[];
-      try {
-        openWindows = await sendMessage(Command.WINDOW_LIST);
-      } catch {
-        return;
+    await runListTransition({
+      elList: elWindowList,
+      async mutate() {
+        await apply();
+        await tick();
       }
-
-      await runListTransition({
-        elList: elWindowList,
-        async mutate() {
-          windowRows = openWindows;
-          await tick();
-        }
-      });
-    }).ready();
-  });
-  onDestroy(() => unlistenWindowsChanged?.());
+    });
+  }));
 </script>
 
 <span class="menu-host">
@@ -121,7 +97,7 @@
       isMenuOpen = toggleStateOf(e) === ToggleState.OPEN;
 
       if (isMenuOpen) {
-        await loadOpenWindows();
+        await openWindows.invalidate();
       }
     }}
     popover
@@ -156,16 +132,10 @@
       }}
       onreorder={async windowLabels => {
         // Persist the new order to the one backend source (which drives both
-        // this list and the Ctrl+Alt+[ / ] cycle), reflect it at once, then
-        // re-fetch so the rows match backend truth.
-        windowRows = windowRowsInOrder({
-          windowRows,
-          order: windowLabels
-        });
-        await sendMessage(Command.WINDOW_REORDER, { labels: windowLabels });
-        await loadOpenWindows();
+        // this list and the Ctrl+Alt+[ / ] cycle).
+        await openWindows.reorder(windowLabels);
       }}
-      {windowRows}
+      windowRows={openWindows.rows}
       bind:elList={elWindowList}
     />
 

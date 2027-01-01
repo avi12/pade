@@ -21,16 +21,14 @@
   import { revalidateProjectIcons } from "@/lib/stores/workspace/project-rows/projectIcons.svelte";
   import { revalidateProjectKinds } from "@/lib/stores/workspace/project-rows/projectKinds.svelte";
   import { revalidateProjectLanguages } from "@/lib/stores/workspace/project-rows/projectLanguages.svelte";
+  import { openWindows } from "@/lib/stores/window/openWindows.svelte";
   import type { AgentSession } from "@/lib/types/agent";
   import { WindowMode } from "@/lib/types/window";
-  import type { WindowInfo } from "@/lib/types/window";
   import { isNewWindowClick, otherWindowWith } from "@/lib/workspace/open-windows";
   import type { Relocator } from "@/lib/workspace/relocate/workspace-relocate";
   import SwitcherDialogs from "@/lib/workspace/switcher/dialogs/SwitcherDialogs.svelte";
   import FolderWatch from "@/lib/workspace/switcher/FolderWatch.svelte";
   import SwitcherFilter from "@/lib/workspace/switcher/SwitcherFilter.svelte";
-  import type { UnlistenFn } from "@tauri-apps/api/event";
-  import { onDestroy, onMount } from "svelte";
 
   // The left rail - the one place for projects. A search on top (Ctrl P), then
   // every project as the switcher's rich row (pins first, then the project in
@@ -91,9 +89,6 @@
   } = $props();
 
   let filter = $state("");
-  // The other PADE windows - a project one of them has open is focused there
-  // rather than opened twice, and can't have its folder renamed from here.
-  let windowRows = $state<WindowInfo[]>([]);
   // The instant every row's "last accessed" age is measured against - renewed
   // whenever the rail is looked at again, so the ages stay a glance, not a clock.
   let now = $state(Date.now());
@@ -163,14 +158,6 @@
     refreshRecordedConversations(projects);
   });
 
-  async function loadOpenWindows() {
-    try {
-      windowRows = await sendMessage(Command.WINDOW_LIST);
-    } catch (error) {
-      console.warn("pade: keeping the last-known open windows", error);
-    }
-  }
-
   /** Bring a project up: one another window has in front is focused there,
    *  Ctrl/Cmd/Shift opens a new window, and anything else starts a new session
    *  in it here, beside the ones already open - even in the project in front,
@@ -183,7 +170,7 @@
     // after picking a chat or starting a new one below).
     filter = "";
     const openWindow = otherWindowWith({
-      windowRows,
+      windowRows: openWindows.rows,
       path: picked
     });
     if (openWindow) {
@@ -202,23 +189,13 @@
     onopenproject(picked);
   }
 
-  onMount(loadOpenWindows);
-
   // Keep the branch chips honest: a branch switch or git init in any listed
   // project re-asks for the visible rows.
-  let unlistenGitState: UnlistenFn | undefined;
-  onMount(async () => {
-    unlistenGitState = await onMessage(EventType.GIT_STATE, invalidateProjectBranches).ready();
-  });
-  onDestroy(() => unlistenGitState?.());
+  $effect(() => onMessage(EventType.GIT_STATE, invalidateProjectBranches));
 
   // A window opened, closed or moved to another project elsewhere - the
   // "open in another window" marks follow.
-  let unlistenWindowsChanged: UnlistenFn | undefined;
-  onMount(async () => {
-    unlistenWindowsChanged = await onMessage(EventType.WINDOWS_CHANGED, loadOpenWindows).ready();
-  });
-  onDestroy(() => unlistenWindowsChanged?.());
+  $effect(() => openWindows.track());
 </script>
 
 <svelte:document
@@ -233,7 +210,7 @@
     revalidateProjectKinds();
     revalidateProjectIcons();
     revalidateProjectLanguages();
-    await loadOpenWindows();
+    await openWindows.invalidate();
   }}
 />
 
@@ -310,7 +287,7 @@
         await sendSettingsMessage(Command.WORKSPACE_SET_PINNED, target);
       }}
       {sections}
-      {windowRows}
+      windowRows={openWindows.rows}
     />
   {/if}
 

@@ -14,7 +14,7 @@ function host(overrides: Partial<LifecycleHost> = {}) {
     ondelete: vi.fn(),
     ondeleteproject: vi.fn(),
     onrenamefolder: vi.fn(async () => RENAMED),
-    openWindows: vi.fn(async () => []),
+    openWindows: vi.fn(() => []),
     refresh: vi.fn(async () => {}),
     ...overrides
   };
@@ -77,10 +77,10 @@ describe("folder rename", () => {
     expect(lifecycle.renameFolderTarget).toBeNull();
   });
 
-  it("is withheld for a project another window has open", async () => {
+  it("is withheld for a project another window has open", () => {
     const lifecycle = createWorkspaceLifecycle(
       host({
-        openWindows: async () => [
+        openWindows: () => [
           {
             label: "second",
             path: PROJECT,
@@ -89,33 +89,6 @@ describe("folder rename", () => {
         ]
       })
     );
-    expect(lifecycle.canRenameFolder(PROJECT)).toBe(true);
-    await lifecycle.loadOpenWindows();
-    expect(lifecycle.canRenameFolder(PROJECT)).toBe(false);
-  });
-
-  it("keeps the last-known windows when the list can't be read", async () => {
-    let isReadable = true;
-    const lifecycle = createWorkspaceLifecycle(
-      host({
-        async openWindows() {
-          if (!isReadable) {
-            throw new Error("window list unavailable");
-          }
-
-          return [
-            {
-              label: "second",
-              path: PROJECT,
-              isCurrent: false
-            }
-          ];
-        }
-      })
-    );
-    await lifecycle.loadOpenWindows();
-    isReadable = false;
-    await lifecycle.loadOpenWindows();
     expect(lifecycle.canRenameFolder(PROJECT)).toBe(false);
   });
 });

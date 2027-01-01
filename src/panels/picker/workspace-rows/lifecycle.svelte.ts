@@ -33,7 +33,7 @@ export interface LifecycleHost {
   /** Rename any project's folder where it stands, via the app's relocator. */
   onrenamefolder: Relocator["renameFolder"];
   /** The open PADE windows, so a project another one holds isn't moved. */
-  openWindows: () => Promise<WindowInfo[]>;
+  openWindows: () => readonly WindowInfo[];
   refresh: () => Promise<void>;
 }
 
@@ -47,20 +47,11 @@ export function createWorkspaceLifecycle(host: LifecycleHost) {
   let isDeleting = $state(false);
   let deleteError = $state<string | null>(null);
   let renameFolderTarget = $state<string | null>(null);
-  let windowRows = $state<WindowInfo[]>([]);
-
-  // A failed read keeps the last-known windows; the next change event retries.
-  async function loadOpenWindows() {
-    const [listing] = await Promise.allSettled([host.openWindows()]);
-    if (listing.status === "fulfilled") {
-      windowRows = listing.value;
-    }
-  }
 
   // Another window's agents hold its folder, and the picker can't stop them.
   function canRenameFolder(path: string) {
     return !isOpenInAnotherWindow({
-      windowRows,
+      windowRows: host.openWindows(),
       path
     });
   }
@@ -216,7 +207,6 @@ export function createWorkspaceLifecycle(host: LifecycleHost) {
     },
     renameFolder,
     canRenameFolder,
-    loadOpenWindows,
     get renameValue() {
       return renameValue;
     },
