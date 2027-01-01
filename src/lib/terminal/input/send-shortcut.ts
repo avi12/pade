@@ -6,10 +6,10 @@
 
 import { register, unregister } from "@tauri-apps/plugin-global-shortcut";
 
-import { Command, sendMessage } from "@/lib/ipc/messaging";
 import { focusWindow, readClipboardText } from "@/lib/ipc/platform";
 import { showToast } from "@/lib/stores/ui/toast.svelte";
 import { pastedText } from "@/lib/terminal/input/terminal-input";
+import { writeToSession } from "@/lib/terminal/pty/session-input";
 
 const SEND_SHORTCUT = "CommandOrControl+Alt+S";
 const PRESSED_STATE = "Pressed";
@@ -37,7 +37,7 @@ export async function registerSendShortcut(host: SendShortcutHost) {
       return;
     }
 
-    await sendMessage(Command.PTY_WRITE, {
+    await writeToSession({
       id: activeId,
       data: pastedText(text)
     });

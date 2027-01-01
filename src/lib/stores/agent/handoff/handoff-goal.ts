@@ -11,6 +11,7 @@ import { whenAgentSettled } from "@/lib/stores/agent/agentActivity.svelte";
 import type { HandoffContext } from "@/lib/stores/agent/handoff/handoff-doc-request";
 import { isGoalActive } from "@/lib/stores/agent/sessionGoals.svelte";
 import { ESCAPE } from "@/lib/terminal/input/terminal-sequences";
+import { writeToSession } from "@/lib/terminal/pty/session-input";
 import type { AgentSession } from "@/lib/types/agent";
 
 const GOAL_COMMAND = "/goal";
@@ -41,7 +42,7 @@ export async function suspendGoal({ context, session }: { context: HandoffContex
     return null;
   }
 
-  await sendMessage(Command.PTY_WRITE, {
+  await writeToSession({
     id: session.id,
     data: ESCAPE
   });

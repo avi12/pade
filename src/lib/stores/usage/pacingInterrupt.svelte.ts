@@ -10,8 +10,8 @@ import { SvelteMap } from "svelte/reactivity";
 import { interruptKeys } from "@/lib/agent/interrupt-keys";
 import type { KeyPress } from "@/lib/agent/interrupt-keys";
 import { submitPastedPrompt } from "@/lib/agent/submit-prompt";
-import { Command, sendMessage } from "@/lib/ipc/messaging";
 import { backgroundAgentCount } from "@/lib/stores/agent/agentActivity.svelte";
+import { withSessionInput } from "@/lib/terminal/pty/session-input";
 import type { AgentSession } from "@/lib/types/agent";
 import { RUNNING_SUBAGENT_MS } from "@/lib/usage/pacing/session-control/load/burn-split";
 import { subagentsWrittenSince } from "@/lib/usage/pacing/session-control/load/measured-burn";
@@ -32,20 +32,24 @@ const PRESS_GAP_MS = 600;
 /** Each session's sub agents pacing ended, until its resume names them. */
 const endedByPacing = new SvelteMap<string, readonly StoppedSubagent[]>();
 
+/** Press the chord as one hold of the session's input, so no other automated
+ *  write lands between its keystrokes. */
 async function press({ id, keyPress }: { id: string; keyPress: KeyPress }) {
-  for (let i = 0; i < keyPress.presses; i++) {
-    if (i > 0) {
-      await afterDelay(PRESS_GAP_MS);
-    }
+  await withSessionInput({
+    id,
+    async operation(write) {
+      for (let i = 0; i < keyPress.presses; i++) {
+        if (i > 0) {
+          await afterDelay(PRESS_GAP_MS);
+        }
 
-    for (const keystroke of keyPress.keystrokes) {
-      await sendMessage(Command.PTY_WRITE, {
-        id,
-        data: keystroke
-      });
-      await afterDelay(KEYSTROKE_GAP_MS);
+        for (const keystroke of keyPress.keystrokes) {
+          await write(keystroke);
+          await afterDelay(KEYSTROKE_GAP_MS);
+        }
+      }
     }
-  }
+  });
 }
 
 /** End a session's running turn with the interrupt alone. */

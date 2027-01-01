@@ -14,7 +14,6 @@
 
 import { SvelteDate, SvelteMap } from "svelte/reactivity";
 
-import { Command, sendMessage } from "@/lib/ipc/messaging";
 import { registerSessionState, SessionStateKey } from "@/lib/session/lifecycle/session-scope";
 import { isTurnRunningOnScreen } from "@/lib/stores/agent/agentActivity.svelte";
 import { createRecoveryLoop } from "@/lib/stores/agent/recoveryLoop.svelte";
@@ -23,6 +22,7 @@ import { sessionStatus } from "@/lib/stores/session/sessions.svelte";
 import { fetchAccountReading } from "@/lib/stores/usage/accountReadings.svelte";
 import { PROMPT_SUBMIT } from "@/lib/terminal/input/terminal-input";
 import { stripAnsi } from "@/lib/terminal/output/ansi";
+import { writeToSession } from "@/lib/terminal/pty/session-input";
 import { SessionStatus } from "@/lib/types/agent";
 import type { AgentSession } from "@/lib/types/agent";
 import { PacedWindowKind } from "@/lib/types/pacing";
@@ -346,7 +346,7 @@ export function createUsageResume(host: RecoveryHost) {
       return;
     }
 
-    await sendMessage(Command.PTY_WRITE, {
+    await writeToSession({
       id: session.id,
       data: CONTINUE_PROMPT
     });

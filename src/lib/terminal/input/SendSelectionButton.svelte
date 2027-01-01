@@ -1,6 +1,6 @@
 <script lang="ts">
   import Icon from "@/lib/Icon.svelte";
-  import { Command, sendMessage } from "@/lib/ipc/messaging";
+  import { writeToSession } from "@/lib/terminal/pty/session-input";
   import { pastedText, referencedSnippet } from "@/lib/terminal/input/terminal-input";
   import { focusTerminalPane } from "@/lib/ui/keyboard/focus";
   import { z } from "@/lib/zod";
@@ -85,7 +85,7 @@
     id: string;
     text: string;
   }) {
-    await sendMessage(Command.PTY_WRITE, {
+    await writeToSession({
       id,
       data: pastedText(text)
     });

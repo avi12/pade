@@ -23,12 +23,12 @@
 import { SvelteMap } from "svelte/reactivity";
 
 import { AgentId } from "@/lib/agent/agent-id";
-import { Command, sendMessage } from "@/lib/ipc/messaging";
 import { registerSessionState, SessionStateKey } from "@/lib/session/lifecycle/session-scope";
 import { createRecoveryLoop } from "@/lib/stores/agent/recoveryLoop.svelte";
 import type { RecoveryHit, RecoveryHost } from "@/lib/stores/agent/recoveryLoop.svelte";
 import { sessionStatus } from "@/lib/stores/session/sessions.svelte";
 import { CONTINUE_PROMPT, hasUsageLimit, isUsageLimitStop } from "@/lib/stores/usage/usageResume.svelte";
+import { writeToSession } from "@/lib/terminal/pty/session-input";
 import { SessionStatus } from "@/lib/types/agent";
 import type { AgentSession, TurnFailure } from "@/lib/types/agent";
 
@@ -194,7 +194,7 @@ function isPastRetrying(status: SessionStatus) {
  *  next tick nudges again. */
 async function nudge(id: string) {
   try {
-    await sendMessage(Command.PTY_WRITE, {
+    await writeToSession({
       id,
       data: CONTINUE_PROMPT
     });
