@@ -89,18 +89,52 @@ export function launchSession({ context, options }: { context: LifecycleContext;
   return session.id;
 }
 
+/** Kill each id's PTY together and wait for every kill to settle, so one
+ *  failure never leaves the others unreconciled. The ids whose kill failed. */
+async function killAll(ids: readonly string[]) {
+  const kills = await Promise.allSettled(ids.map(id => sendMessage(Command.PTY_KILL, { id })));
+  const failures: {
+    id: string;
+    reason: unknown;
+  }[] = [];
+  for (const [i, kill] of kills.entries()) {
+    if (kill.status === "rejected") {
+      failures.push({
+        id: ids[i],
+        reason: kill.reason
+      });
+    }
+  }
+
+  return failures;
+}
+
+function throwFirst(failures: readonly { reason: unknown }[]) {
+  const [first] = failures;
+  if (first !== undefined) {
+    throw first.reason;
+  }
+}
+
 // Kill these sessions' PTYs and detach them, claiming each exit event as a
-// hand-close so the exit handler never respawns or re-routes over it.
+// hand-close so the exit handler never respawns or re-routes over it. Every
+// one still open is detached even when a kill failed - the failure is
+// reported once the layout is reconciled.
 export async function closeSessions({ layout, ids }: { layout: SessionState; ids: readonly string[] }) {
   for (const id of ids) {
     layout.closingByHand.add(id);
   }
 
-  await Promise.all(ids.map(id => sendMessage(Command.PTY_KILL, { id })));
-
+  const failures = await killAll(ids);
   for (const id of ids) {
-    layout.detach(id);
+    if (layout.isOpen(id)) {
+      layout.detach(id);
+    } else {
+      layout.closingByHand.delete(id);
+    }
   }
+
+  throwFirst(failures);
 }
 
 // A DELIBERATE leave (switching project, going back to the picker) ends every
@@ -113,23 +147,26 @@ export async function closeSessions({ layout, ids }: { layout: SessionState; ids
 // stay alive and the next boot re-attaches them (session-restore). Each PTY
 // is then killed, reaping its child so the old workspace's cwd lock is
 // released.
+// The sessions to end are the ones open when the leave began: a tab opened
+// during the wait was never asked to finish, so it is not killed with them.
 export async function closeAllGracefully(layout: SessionState) {
-  const hasBusySession = layout.sessions.some(session => !isSessionIdle(session.id));
+  const ids = layout.sessions.map(session => session.id);
+  const hasBusySession = ids.some(id => !isSessionIdle(id));
   if (hasBusySession) {
     showToast("Waiting for the agent to finish before leaving…");
   }
 
   await Promise.all(
-    layout.sessions.map(session =>
+    ids.map(id =>
       whenSessionIdle({
-        id: session.id,
+        id,
         timeoutMs: GRACEFUL_LEAVE_TIMEOUT_MS
       })
     )
   );
   await closeSessions({
     layout,
-    ids: layout.sessions.map(session => session.id)
+    ids
   });
 }
 
@@ -211,15 +248,23 @@ export async function restartSessions({
   targets: readonly AgentSession[];
 }) {
   const { layout, host } = context;
-  await Promise.all(
-    targets.map(target => {
-      layout.closingByHand.add(target.id);
-      return sendMessage(Command.PTY_KILL, { id: target.id });
-    })
-  );
+  for (const target of targets) {
+    layout.closingByHand.add(target.id);
+  }
 
+  // A target whose kill failed still runs, so it keeps its id; one closed
+  // while the kills ran has nothing left to re-key. Both stop claiming their
+  // exit, and a failure is reported once the rest are re-keyed.
+  const failures = await killAll(targets.map(target => target.id));
+  const failedIds = new Set(failures.map(failure => failure.id));
   const rekeyed: Record<string, string> = {};
   for (const target of targets) {
+    const isRekeyable = !failedIds.has(target.id) && layout.isOpen(target.id);
+    if (!isRekeyable) {
+      layout.closingByHand.delete(target.id);
+      continue;
+    }
+
     const restartedId = crypto.randomUUID();
     rekeyed[target.id] = restartedId;
     // What outlives a restart - the tab's name, its ✦ auto-naming - moves to
@@ -240,6 +285,7 @@ export async function restartSessions({
       rekeyed
     })
   );
+  throwFirst(failures);
 }
 
 /** Take in sessions another window handed over, their PTYs already moved
