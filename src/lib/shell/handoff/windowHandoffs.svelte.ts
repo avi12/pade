@@ -6,9 +6,6 @@
 // moved session keeps its process - only its owner changes - and the
 // receiving window re-attaches its terminal.
 
-import type { UnlistenFn } from "@tauri-apps/api/event";
-import { onDestroy, onMount } from "svelte";
-
 import { Command, EventType, onMessage, sendMessage } from "@/lib/ipc/messaging";
 import { closeWindow } from "@/lib/ipc/platform";
 import { liveSessionOf, snapshotSessionOf } from "@/lib/session/lifecycle/session-restore";
@@ -25,10 +22,11 @@ import { showToast } from "@/lib/stores/ui/toast.svelte";
 import type { AgentSession } from "@/lib/types/agent";
 import { WindowMode } from "@/lib/types/window";
 import type { OpenTarget } from "@/lib/types/window";
+import { createSerialQueue } from "@/lib/util/async/serial-queue";
 
 /** What the shell lends the hand-offs. */
 interface WindowHandoffsHost {
-  windowSessions: WindowSessions;
+  windowSessions: Pick<WindowSessions, "activeId" | "adopt" | "release" | "sessions">;
   /** Enter a project beside the sessions already here (a conversation or chat
    *  handed to this window). */
   joinProject: (target: OpenTarget) => Promise<void>;
@@ -41,6 +39,10 @@ interface WindowHandoffsHost {
 
 export function createWindowHandoffs(host: WindowHandoffsHost) {
   const { windowSessions } = host;
+  // Taking hand-offs in and merging this window away run one at a time: each
+  // reads the session list, awaits, and then changes it, so two interleaved
+  // would adopt a hand-off twice or leave a just-adopted session behind.
+  const enqueueHandoff = createSerialQueue();
 
   /** The hand-off that carries these live sessions, labels and all. */
   function sessionsHandoff(sessions: readonly AgentSession[]) {
@@ -101,8 +103,19 @@ export function createWindowHandoffs(host: WindowHandoffsHost) {
   /** Move every session of this window into the open window `label`, then
    *  close this one - its sessions keep running there. */
   async function mergeInto(label: string) {
-    const sessions = [...windowSessions.sessions];
-    if (sessions.length > 0) {
+    await enqueueHandoff(async () => await mergeInTurn(label));
+  }
+
+  // A session opened here while a move was in flight is moved too, so none is
+  // left behind when the window closes.
+  async function mergeInTurn(label: string) {
+    const handedIds = new Set<string>();
+    function sessionsStillHere() {
+      return windowSessions.sessions.filter(session => !handedIds.has(session.id));
+    }
+
+    let sessions = sessionsStillHere();
+    while (sessions.length > 0) {
       const isMoved = await sendMessage(Command.WINDOW_HAND_OFF, {
         to: label,
         sessions: sessions.map(session => session.id),
@@ -113,7 +126,13 @@ export function createWindowHandoffs(host: WindowHandoffsHost) {
         return;
       }
 
-      windowSessions.release(sessions.map(session => session.id));
+      const ids = sessions.map(session => session.id);
+      for (const id of ids) {
+        handedIds.add(id);
+      }
+
+      windowSessions.release(ids);
+      sessions = sessionsStillHere();
     }
 
     await closeWindow();
@@ -146,6 +165,10 @@ export function createWindowHandoffs(host: WindowHandoffsHost) {
 
   /** Take every hand-off waiting for this window. True when there was any. */
   async function takeHandoffs() {
+    return await enqueueHandoff(takeInTurn);
+  }
+
+  async function takeInTurn() {
     const handoffs = parseHandoffs(await sendMessage(Command.WINDOW_TAKE_HANDOFFS));
     for (const handoff of handoffs) {
       await receive(handoff);
@@ -155,13 +178,11 @@ export function createWindowHandoffs(host: WindowHandoffsHost) {
   }
 
   // A running window is told when another hands it sessions (a merge).
-  let unlistenHandoff: UnlistenFn | undefined;
-  onMount(async () => {
-    unlistenHandoff = await onMessage(EventType.WINDOW_HANDOFF, async () => {
+  $effect(() =>
+    onMessage(EventType.WINDOW_HANDOFF, async () => {
       await takeHandoffs();
-    }).ready();
-  });
-  onDestroy(() => unlistenHandoff?.());
+    })
+  );
 
   return {
     moveToNewWindow,
