@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { Command, EventType, onMessage, sendMessage } from "@/lib/ipc/messaging";
+  import { Command, sendMessage } from "@/lib/ipc/messaging";
   import { rereadPresence } from "@/lib/stores/usage/accountReadings.svelte";
   import { CalendarState } from "@/lib/types/calendar";
   import type { CalendarStatus } from "@/lib/types/calendar";
   import { hint } from "@/lib/ui/tooltip/hint.svelte";
+  import { minuteTime } from "@/lib/usage/clock";
   import {
     calendarLine,
     calendarOpenAddress,
@@ -17,8 +18,9 @@
     SYNC_NOTES,
     syncLine
   } from "@/lib/usage/pacing/presence/calendar-line";
+  import { followCalendarStatus } from "@/lib/usage/pacing/settings/calendar-status-feed";
   import { openLink } from "@/lib/dashboard/open-link";
-  import { onDestroy, onMount } from "svelte";
+  import { createSerialQueue } from "@/lib/util/async/serial-queue";
 
   // The optional Google Calendar connection under the away switch: connect with
   // the user's own client, where it stands, and disconnect.
@@ -36,7 +38,7 @@
   const upcomingAddress = $derived(
     calendarOpenAddress({
       status,
-      now: Date.now()
+      now: minuteTime()
     })
   );
   const upcomingHint = $derived(calendarOpenHint(status));
@@ -44,41 +46,41 @@
   const synced = $derived(
     syncLine({
       status,
-      now: Date.now()
+      now: minuteTime()
     })
   );
-  let unlisten: (() => void) | null = null;
-  let isGone = false;
+  // The connect, sync and disconnect buttons run one at a time, so the note
+  // always says what the last of them did.
+  const enqueueAction = createSerialQueue();
 
-  onMount(async () => {
-    const stop = await onMessage(EventType.CALENDAR_STATUS_CHANGED, async ({ data }) => {
-      status = data;
-      await rereadPresence(agent);
-    }).ready();
-    if (isGone) {
-      stop();
-      return;
-    }
+  async function runAction(action: () => Promise<string>) {
+    await enqueueAction(async () => {
+      note = "";
+      note = await action();
+    });
+  }
 
-    unlisten = stop;
-  });
-
-  onDestroy(() => {
-    isGone = true;
-    unlisten?.();
-  });
-
-  // Asked each time the field comes into view (the usage panel opening), so
+  // Follows the status events for as long as the field lives, and reads it
+  // afresh each time the field comes into view (the usage panel opening), so
   // an edited .env shows up without a restart.
   function readWhenShown(element: Element) {
+    const feed = followCalendarStatus({
+      onStatus(next) {
+        status = next;
+      },
+      onChange: async () => await rereadPresence(agent)
+    });
     const observer = new IntersectionObserver(async entries => {
       const isShown = entries.some(entry => entry.isIntersecting);
       if (isShown) {
-        status = await sendMessage(Command.CALENDAR_STATUS);
+        await feed.read();
       }
     });
     observer.observe(element);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      feed.stop();
+    };
   }
 </script>
 
@@ -94,10 +96,7 @@
       {#if isCalendarConnectable(status)}
         <button
           class="action"
-          onclick={async () => {
-            note = "";
-            note = CONNECT_NOTES[await sendMessage(Command.CALENDAR_CONNECT)];
-          }}
+          onclick={async () => await runAction(async () => CONNECT_NOTES[await sendMessage(Command.CALENDAR_CONNECT)])}
           type="button"
         >
           Connect
@@ -107,11 +106,11 @@
         <button
           class="action"
           disabled={!canSync}
-          onclick={async () => {
-            if (canSync) {
+          onclick={async () =>
+            canSync &&
+            (await enqueueAction(async () => {
               note = SYNC_NOTES[await sendMessage(Command.CALENDAR_SYNC)];
-            }
-          }}
+            }))}
           type="button"
         >
           Sync now
@@ -120,10 +119,7 @@
       {#if isCalendarConnected(status)}
         <button
           class="action"
-          onclick={async () => {
-            note = "";
-            note = DISCONNECT_NOTES[await sendMessage(Command.CALENDAR_DISCONNECT)];
-          }}
+          onclick={async () => await runAction(async () => DISCONNECT_NOTES[await sendMessage(Command.CALENDAR_DISCONNECT)])}
           type="button"
         >
           Disconnect
@@ -151,14 +147,14 @@
     >
       {calendarLine({
         status,
-        now: Date.now()
+        now: minuteTime()
       })}
     </a>
   {:else}
     <output class="note">
       {calendarLine({
         status,
-        now: Date.now()
+        now: minuteTime()
       })}
     </output>
   {/if}
