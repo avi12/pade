@@ -31,8 +31,8 @@ describe("createTerminalFit", () => {
     const fit = createTerminalFit({
       terminal: () => grid,
       viewport: () => undefined,
-      resizeAgent: async () => {},
-      noteResize: () => {}
+      async resizeAgent() {},
+      noteResize() {}
     });
 
     fit.repaintAgent();
