@@ -31,6 +31,7 @@ import { isSessionIdle, whenSessionIdle } from "@/lib/stores/session/sessions.sv
 import { showToast } from "@/lib/stores/ui/toast.svelte";
 import type { AgentSession } from "@/lib/types/agent";
 import type { Scheme } from "@/lib/types/theme";
+import { createSerialQueue } from "@/lib/util/async/serial-queue";
 
 const SPAWN_THEMED_AGENTS = new Set<string>([AgentId.CODEX, AgentId.OPENCODE]);
 
@@ -58,12 +59,19 @@ export function createAgentRetheme(host: AgentRethemeHost) {
   // a busy agent kept painting its old scheme (dark diffs on a light terminal)
   // until the user happened to restart it by hand.
   const awaitingRetheme = new SvelteSet<string>();
+  // A session whose restart has begun: it is being replaced, so no later pass
+  // may restart it a second time while its old id is still listed.
+  const restartingSessions = new Set<string>();
+  // Publishing and restarting run one pass at a time, so two flips never
+  // interleave their restarts or land their publishes out of order.
+  const enqueue = createSerialQueue();
 
   registerSessionState({
     key: SessionStateKey.enum.retheme,
     state: {
       forget(id) {
         spawnSchemeBySession.delete(id);
+        restartingSessions.delete(id);
       }
     }
   });
@@ -85,7 +93,7 @@ export function createAgentRetheme(host: AgentRethemeHost) {
     }
 
     try {
-      await restartMismatchedAgents();
+      await enqueue(restartMismatchedAgents);
     } catch (error) {
       console.warn("pade: re-theming an idle agent failed, it keeps its old scheme", error);
     }
@@ -93,8 +101,17 @@ export function createAgentRetheme(host: AgentRethemeHost) {
 
   function isPaintedInStaleScheme(session: AgentSession) {
     return (
-      SPAWN_THEMED_AGENTS.has(session.agent.id) && spawnSchemeBySession.get(session.id) !== appearance.terminalScheme
+      SPAWN_THEMED_AGENTS.has(session.agent.id) &&
+      !restartingSessions.has(session.id) &&
+      spawnSchemeBySession.get(session.id) !== appearance.terminalScheme
     );
+  }
+
+  /** Still open, still idle and still in a stale scheme: each can change
+   *  while a restart awaits, so a target is checked again after every wait. */
+  function isStillRestartable(target: AgentSession) {
+    const current = host.sessions().find(session => session.id === target.id);
+    return current !== undefined && isSessionIdle(current.id) && isPaintedInStaleScheme(current);
   }
 
   async function restartMismatchedAgents() {
@@ -121,22 +138,51 @@ export function createAgentRetheme(host: AgentRethemeHost) {
         })
       }))
     );
-    for (const entry of resumable) {
-      host.applyResumeArgs(entry);
+    const restartable = targets.filter(isStillRestartable);
+    if (restartable.length === 0) {
+      return;
     }
 
-    const restartedLabel = targets.length === 1 ? targets[0].agent.label : `${targets.length} sessions`;
+    for (const entry of resumable) {
+      const isRestartable = restartable.some(target => target.id === entry.id);
+      if (isRestartable) {
+        host.applyResumeArgs(entry);
+      }
+    }
+
+    for (const target of restartable) {
+      restartingSessions.add(target.id);
+    }
+
+    const restartedLabel = restartable.length === 1 ? restartable[0].agent.label : `${restartable.length} sessions`;
     showToast(`Theme changed - restarting ${restartedLabel} to match`);
-    await host.restartSessions(targets);
+    try {
+      await host.restartSessions(restartable);
+    } catch (error) {
+      for (const target of restartable) {
+        restartingSessions.delete(target.id);
+      }
+
+      throw error;
+    }
   }
 
   // Live-themed agents repaint where they stand; the spawn-themed ones can only
   // be respawned. Publishing first means an agent that IS restarted also
   // launches into the new scheme.
+  async function publishAndRestart(scheme: Scheme) {
+    const isSupersededFlip = scheme !== appearance.terminalScheme;
+    if (isSupersededFlip) {
+      return;
+    }
+
+    await sendMessage(Command.AGENT_THEME_PUBLISH, { scheme });
+    await restartMismatchedAgents();
+  }
+
   async function followScheme(scheme: Scheme) {
     try {
-      await sendMessage(Command.AGENT_THEME_PUBLISH, { scheme });
-      await restartMismatchedAgents();
+      await enqueue(async () => await publishAndRestart(scheme));
     } catch (error) {
       console.warn("pade: following the terminal scheme failed, agents keep their old one", error);
     }
